@@ -43,3 +43,8 @@ paisiblefly.com/V-240-736-reservation.pdf
 paisiblefly.com/whatsapp-hub-token.txt
 paisiblefly.com/config/config.php
 paisiblefly.com/zip.zip
+
+# generated : dossiers clients, photos, PDF, journaux et clés, en local seulement
+paisiblefly.com/generated/*
+!paisiblefly.com/generated/.htaccess
+!paisiblefly.com/generated/.gitkeep
