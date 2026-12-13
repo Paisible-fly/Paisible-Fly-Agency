@@ -3,3 +3,12 @@ admin.paisiblefly.com/config/openai.key
 admin.paisiblefly.com/config/openai.json
 admin.paisiblefly.com/generated/openai.json
 admin.paisiblefly.com/data/auth.json
+
+# Espace work : comptes, sessions, clés push
+work.paisiblefly.com/data/auth.json
+work.paisiblefly.com/data/comptes.json
+work.paisiblefly.com/data/vapid.json
+work.paisiblefly.com/data/push-subs.json
+work.paisiblefly.com/data/resets.json
+work.paisiblefly.com/data/presence.json
+work.paisiblefly.com/data/push-cursor-v2.json
