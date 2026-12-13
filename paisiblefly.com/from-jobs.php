@@ -1579,7 +1579,7 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
 }
 ?>
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr"<?php echo $pfJobsEmbed ? ' class="is-work-embed"' : ''; ?>>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -2094,18 +2094,26 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
     .btn-go { width: 100%; max-width: none; min-width: 0; }
     .actions { padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }
     }
-    body.is-work-embed { background: #e8eef6; }
-    body.is-work-embed #pf-bg-video { display: none; }
-    body.is-work-embed .win { margin: 8px auto 20px; }
+    html.is-work-embed,
+    html.is-work-embed body {
+      background: transparent !important;
+      background-image: none !important;
+      color-scheme: normal;
+    }
+    html.is-work-embed body::before,
+    html.is-work-embed #pf-bg-video { display: none !important; }
+    html.is-work-embed .win { margin: 8px auto 20px; }
     body.is-work-embed select[data-locked],
     body.is-work-embed input[data-locked] { pointer-events: none; background: #f8fafc; }
   </style>
 </head>
 <body<?php echo $pfJobsEmbed ? ' class="is-work-embed"' : ''; ?>>
+  <?php if (!$pfJobsEmbed): ?>
   <video id="pf-bg-video" autoplay muted loop playsinline preload="auto">
     <source src="https://paisiblefly.com/jobs.mp4" type="video/mp4">
     <source src="https://paisiblefly.com/jobs" type="video/mp4">
   </video>
+  <?php endif; ?>
   <script>
   (function () {
     var v = document.getElementById('pf-bg-video');

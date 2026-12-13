@@ -2881,6 +2881,8 @@ if (!$pfMsgBureau) {
     body.app.is-tv .mob-menu{display:none !important}
     .tv-veil{display:none}
     body.app.is-tv .tv-veil{display:block !important;position:fixed;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg, rgba(238,242,247,.62), rgba(238,242,247,.74));-webkit-transform:translate3d(0,0,0);transform:translate3d(0,0,0)}
+    body.app.is-form .tv-veil{display:none !important}
+    body.app.is-form #work-job-view{background:transparent}
     body.app.is-tv .app-bg{-webkit-transform:translateZ(0);transform:translateZ(0)}
     body.app.is-tv .shell{position:relative;z-index:2}
     #work-profil{display:none}
@@ -3073,6 +3075,7 @@ if (!$pfMsgBureau) {
       body.app.is-tv .main{display:flex;flex-direction:column;padding:0 0 calc(92px + env(safe-area-inset-bottom));height:100%;min-height:0;overflow:hidden}
       body.app.is-app.is-tv .main{padding-top:max(36px, env(safe-area-inset-top))}
       body.app.is-tv .tv-veil{display:block !important}
+      body.app.is-form .tv-veil{display:none !important}
       body.app.is-tv #work-job-view{position:relative;z-index:1;flex:1 1 auto;left:auto;right:auto;top:auto;bottom:auto;width:100%;height:100%;min-height:0;max-height:none;border-radius:0}
       #work-inbox{height:calc(100vh - 196px)}
       .app-tab{display:flex;position:fixed;z-index:55;left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));align-items:center;gap:2px;min-height:74px;padding:8px 8px 8px 6px;background:#e60023;border-radius:32px;box-shadow:0 14px 34px rgba(160,0,24,.38)}
@@ -4094,7 +4097,7 @@ if (!$pfMsgBureau) {
       if (!frame) return;
       frame.hidden = true;
       frame.classList.remove('is-on');
-      document.body.classList.remove('is-tv');
+      document.body.classList.remove('is-tv', 'is-form');
       useTvBg(false);
       if (typeof setJobShare === 'function') setJobShare('');
     }
@@ -4624,6 +4627,7 @@ if (!$pfMsgBureau) {
       if (box) box.hidden = true;
       document.body.classList.remove('is-channel');
       document.body.classList.add('is-tv');
+      document.body.classList.toggle('is-form', job === 'formulaire');
       useTvBg(!!spec[2]);
       setMenu(false);
       if (dashHome) dashHome.classList.add('is-off');
