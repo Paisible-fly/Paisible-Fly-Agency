@@ -3035,6 +3035,12 @@ if (!$pfMsgBureau) {
     .p3{background:linear-gradient(135deg,#89a6ff,#6d8ef5)}
     .split{display:grid;grid-template-columns:1fr 1.35fr;gap:14px}
     .panel{background:#fff;border-radius:18px;padding:16px 16px 12px;box-shadow:0 10px 24px rgba(40,50,90,.05)}
+    #work-parrains{display:none}
+    #work-parrains.is-on{display:block}
+    .parrain-one{padding:12px 0;border-top:1px solid #eef2f7}
+    .parrain-one:first-child{border-top:0;padding-top:0}
+    .parrain-one b{display:block;color:#0f172a;font-size:.95rem}
+    .parrain-one span{display:block;margin-top:2px;color:#64748b;font-size:.82rem}
     .panel h3{font-size:1.15rem;color:#2a3142}
     .muted{color:#8b93a7;font-size:.86rem;margin:2px 0 12px}
     .task{display:flex;gap:10px;align-items:flex-start;padding:8px 0;color:#5c657a}
@@ -3145,7 +3151,11 @@ if (!$pfMsgBureau) {
       <button class="nav-btn" id="btn-nav-sec" type="button"><i class="fa-solid fa-folder-open"></i> Secrétariat</button>
       <button class="nav-btn" id="btn-nav-rdv" type="button"><i class="fa-regular fa-calendar-check"></i> Rendez-vous<span class="nav-msg-count" id="work-rdv-count" hidden>0</span></button>
       <button class="nav-btn" type="button"><i class="fa-regular fa-file-lines"></i> Rapport</button>
-      <button class="nav-btn" id="btn-nav-suivi" type="button"><i class="fa-solid fa-chart-line"></i> Suivi</button>
+      <button class="nav-btn" id="btn-nav-parrain" type="button" aria-expanded="false" aria-controls="nav-parrain"><i class="fa-solid fa-users"></i><span class="nav-label">Parrainages</span><i class="fa-solid fa-chevron-down nav-chev"></i></button>
+      <div class="nav-sub" id="nav-parrain" hidden>
+        <button class="nav-sub-item" id="btn-nav-agents" type="button"><i class="fa-solid fa-user-plus"></i><span>Agents parrainés</span></button>
+        <button class="nav-sub-item" id="btn-nav-suivi" type="button"><i class="fa-solid fa-chart-line"></i><span>Suivi</span></button>
+      </div>
       <button class="nav-btn" id="btn-nav-msg" type="button"><i class="fa-regular fa-comment"></i> Messages<span class="nav-msg-count" id="work-msg-total" hidden>0</span></button>
       <button class="nav-btn" id="btn-reglages" type="button"><i class="fa-solid fa-gear"></i> Réglages</button>
       <div class="side-card">
@@ -3271,6 +3281,10 @@ if (!$pfMsgBureau) {
         </section>
       </div>
       </div>
+      <section id="work-parrains" aria-label="Agents parrainés">
+        <h2 class="block-title">Agents parrainés</h2>
+        <div class="panel" id="work-parrain-list"><p class="muted">Chargement…</p></div>
+      </section>
       <iframe id="work-job-view" title="Tombola Visa" hidden allow="autoplay; web-share; clipboard-write"></iframe>
       <div id="pf-job-share" hidden>
         <button type="button" class="pf-share-btn" id="pfJobShareBtn" aria-expanded="false" aria-haspopup="true" aria-label="Partager">
@@ -4246,6 +4260,8 @@ if (!$pfMsgBureau) {
       if (top) top.classList.remove('is-off');
       if (dashHome) dashHome.classList.toggle('is-off', on);
       if (workProfil) workProfil.classList.toggle('is-on', on);
+      var parrainBox = document.getElementById('work-parrains');
+      if (parrainBox) parrainBox.classList.remove('is-on');
       var hello = document.querySelector('.hello-card');
       if (hello) hello.hidden = !!on;
     }
@@ -4271,9 +4287,68 @@ if (!$pfMsgBureau) {
       showProfil(false);
       setMenu(false);
     });
+    var parrainBtn = document.getElementById('btn-nav-parrain');
+    var parrainSub = document.getElementById('nav-parrain');
+    function setParrainMenu(on) {
+      if (parrainSub) parrainSub.hidden = !on;
+      if (parrainBtn) parrainBtn.setAttribute('aria-expanded', on ? 'true' : 'false');
+    }
+    function markParrain(id) {
+      document.querySelectorAll('#nav-parrain .nav-sub-item').forEach(function (b) {
+        b.classList.toggle('is-on', b.id === id);
+      });
+    }
+    function paintAgents(list) {
+      var box = document.getElementById('work-parrain-list');
+      if (!box) return;
+      list = list || [];
+      if (!list.length) {
+        box.innerHTML = '<p class="muted">Aucun agent parrainé pour le moment.</p>';
+        return;
+      }
+      box.innerHTML = list.map(function (p) {
+        var bits = [];
+        if (p.email) bits.push(esc(p.email));
+        if (p.tel) bits.push(esc(p.tel));
+        return '<div class="parrain-one"><b>' + esc(p.nom || 'Agent') + '</b><span>' + esc(p.code || '') + (bits.length ? ' · ' + bits.join(' · ') : '') + '</span></div>';
+      }).join('');
+    }
+    function showAgents() {
+      var side = document.querySelector('.side');
+      if (side) side.classList.remove('is-msg', 'is-work');
+      var inbox = document.getElementById('work-inbox');
+      if (inbox) inbox.hidden = true;
+      document.body.classList.remove('is-channel');
+      var top = document.getElementById('dash-top');
+      if (top) top.classList.remove('is-off');
+      if (dashHome) dashHome.classList.add('is-off');
+      if (workProfil) workProfil.classList.remove('is-on');
+      var hello = document.querySelector('.hello-card');
+      if (hello) hello.hidden = false;
+      var panel = document.getElementById('work-parrains');
+      if (panel) panel.classList.add('is-on');
+      setParrainMenu(true);
+      markParrain('btn-nav-agents');
+      setMenu(false);
+      var box = document.getElementById('work-parrain-list');
+      if (box) box.innerHTML = '<p class="muted">Chargement…</p>';
+      fetch('/?ajax=rdv_personnes', { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { paintAgents(j && j.parrains); })
+        .catch(function () {
+          if (box) box.innerHTML = '<p class="muted">Impossible de charger les agents parrainés.</p>';
+        });
+    }
+    if (parrainBtn) parrainBtn.addEventListener('click', function () {
+      setParrainMenu(!(parrainSub && !parrainSub.hidden));
+    });
+    var agentsBtn = document.getElementById('btn-nav-agents');
+    if (agentsBtn) agentsBtn.addEventListener('click', showAgents);
     var suiviBtn = document.getElementById('btn-nav-suivi');
     if (suiviBtn) suiviBtn.addEventListener('click', function () {
       if (boardBtn) boardBtn.click();
+      setParrainMenu(true);
+      markParrain('btn-nav-suivi');
       var card = document.querySelector('.proj.p2');
       if (card && card.scrollIntoView) {
         setTimeout(function () { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 40);
@@ -4398,6 +4473,8 @@ if (!$pfMsgBureau) {
       setMenu(false);
       if (dashHome) dashHome.classList.add('is-off');
       if (workProfil) workProfil.classList.remove('is-on');
+      var parrainPanel = document.getElementById('work-parrains');
+      if (parrainPanel) parrainPanel.classList.remove('is-on');
       var top = document.getElementById('dash-top');
       if (top) top.classList.add('is-off');
       var hello = document.querySelector('.hello-card');
@@ -4537,6 +4614,8 @@ if (!$pfMsgBureau) {
       setMenu(false);
       if (dashHome) dashHome.classList.add('is-off');
       if (workProfil) workProfil.classList.remove('is-on');
+      var parrainPanel = document.getElementById('work-parrains');
+      if (parrainPanel) parrainPanel.classList.remove('is-on');
       var top = document.getElementById('dash-top');
       if (top) top.classList.add('is-off');
       var hello = document.querySelector('.hello-card');
@@ -5453,6 +5532,9 @@ if (!$pfMsgBureau) {
         if (notifBtn) notifBtn.click();
         return;
       }
+      if (kind === 'parrainmenu') { setParrainMenu(true); return; }
+      if (kind === 'agents') { showAgents(); return; }
+      if (kind === 'suivi') { if (suiviBtn) suiviBtn.click(); return; }
       if (kind === 'board') { showProfil(false); markFind(el); return; }
       if (kind === 'reglages') {
         showProfil(true);
@@ -5483,11 +5565,18 @@ if (!$pfMsgBureau) {
         var target = document.getElementById('dash-home');
         if (btn.id === 'btn-nav-msg') { kind = 'msgmenu'; target = null; }
         else if (btn.id === 'btn-nav-work') { kind = 'workmenu'; target = null; }
+        else if (btn.id === 'btn-nav-parrain') { kind = 'parrainmenu'; target = null; }
         else if (btn.id === 'btn-reglages') { kind = 'reglages'; target = workProfil; }
         else if (/travail/i.test(name)) target = document.querySelector('.cal-top');
         else if (/rapport/i.test(name)) target = document.querySelector('.proj.p1');
         else if (/suivi/i.test(name)) target = document.querySelector('.projects');
         push(name, 'Menu', kind, target);
+      });
+      document.querySelectorAll('.side .nav-sub-item').forEach(function (btn) {
+        var title = btn.querySelector('span');
+        var name = title ? title.textContent : btn.textContent;
+        if (btn.id === 'btn-nav-agents') push(name, 'Parrainages', 'agents', null);
+        else if (btn.id === 'btn-nav-suivi') push(name, 'Parrainages', 'suivi', document.querySelector('.proj.p2'));
       });
       document.querySelectorAll('#work-job-nav .work-ch').forEach(function (btn) {
         var title = btn.querySelector('span');
