@@ -1,0 +1,22 @@
+﻿DEPLOIEMENT HOSTINGER — Paisible Fly Bourse
+==========================================
+
+1. Ouvrez File Manager Hostinger → public_html/
+2. Uploadez TOUT le contenu de ce ZIP dans public_html/
+   (formulaire-bourse.php doit être à la racine public_html/)
+
+3. Vérifiez que ces dossiers existent :
+   - includes/
+   - vendor/
+   - phpmailer/
+   - assets/
+   - uploads/
+   - generated/
+
+4. Test diagnostic :
+   https://paisiblefly.com/diagnostic-bourse.php
+
+5. Formulaire :
+   https://paisiblefly.com/formulaire-bourse.php
+
+6. SUPPRIMEZ diagnostic-bourse.php après le test.

@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Réservation d'Hôtel de Luxe - Paisible Fly</title>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;700&display=swap" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Montserrat', sans-serif;
+      background-color: #f9fafb;
+      color: #1f2937;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    /* Header avec images */
+    .header-section {
+      width: 100%;
+      max-width: 900px;
+      margin-bottom: 40px;
+    }
+
+    .hero-image {
+      width: 100%;
+      height: 280px;
+      object-fit: cover;
+      border-radius: 16px 16px 0 0;
+      display: block;
+    }
+
+    .room-thumbnails {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      padding: 20px;
+      background: white;
+      border-radius: 0 0 16px 16px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+
+    .thumbnail {
+      width: 100%;
+      height: 120px;
+      object-fit: cover;
+      border-radius: 12px;
+      border: 3px solid white;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      cursor: pointer;
+      transition: transform 0.3s ease;
+    }
+
+    .thumbnail:hover {
+      transform: scale(1.05);
+    }
+
+    /* Titre */
+    .title-section {
+      text-align: center;
+      margin-bottom: 30px;
+    }
+
+    .title-section h1 {
+      font-size: 32px;
+      font-weight: 700;
+      color: #1f2937;
+      margin-bottom: 8px;
+    }
+
+    .title-section p {
+      color: #6b7280;
+      font-size: 15px;
+    }
+
+    /* Container du formulaire */
+    .form-container {
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+      max-width: 900px;
+      width: 100%;
+      padding: 40px;
+      animation: fadeIn 0.6s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 24px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 8px;
+      font-weight: 600;
+      color: #1f2937;
+      font-size: 14px;
+    }
+
+    label.sublabel {
+      font-size: 12px;
+      color: #9ca3af;
+      font-weight: 400;
+      margin-top: 4px;
+      text-transform: capitalize;
+    }
+
+    input, select, textarea {
+      padding: 12px 14px;
+      background: #f9fafb;
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      font-size: 14px;
+      color: #1f2937;
+      font-family: 'Montserrat', sans-serif;
+      transition: all 0.3s ease;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: #10b981;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
+      background: white;
+    }
+
+    button[type="submit"] {
+      margin-top: 30px;
+      padding: 16px;
+      width: 100%;
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      color: white;
+      font-size: 15px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+    }
+
+    button[type="submit"]:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(16, 185, 129, 0.3);
+    }
+
+    button[type="submit"]:active {
+      transform: translateY(0);
+    }
+
+    .instruction-box {
+      background-color: #fef3c7;
+      border: 1px solid #fcd34d;
+      padding: 16px;
+      margin-top: 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      line-height: 1.6;
+      grid-column: 1 / -1;
+    }
+
+    .instruction-box h4 {
+      color: #b45309;
+      margin-bottom: 8px;
+      font-weight: 600;
+    }
+
+    .instruction-box p {
+      color: #78350f;
+      margin-bottom: 4px;
+    }
+
+    .hidden { display: none; }
+
+    textarea { 
+      resize: vertical; 
+      min-height: 100px;
+    }
+
+    .form-group.full {
+      grid-column: 1 / -1;
+    }
+
+    .form-group.half {
+      grid-column: span 1;
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 20px;
+      grid-column: 1 / -1;
+    }
+
+    .radio-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      grid-column: 1 / -1;
+    }
+
+    .radio-group label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 500;
+      cursor: pointer;
+      margin-bottom: 0;
+    }
+
+    .radio-group input[type="radio"] {
+      width: 18px;
+      height: 18px;
+      cursor: pointer;
+      accent-color: #10b981;
+    }
+
+    .error-message {
+      color: #dc2626;
+      font-size: 13px;
+      margin-top: 6px;
+    }
+
+    .success-message {
+      color: #059669;
+      font-size: 13px;
+      margin-top: 6px;
+    }
+
+    @media (max-width: 768px) {
+      .form-container { padding: 24px 16px; }
+      .title-section h1 { font-size: 24px; }
+      .form-grid {
+        grid-template-columns: 1fr;
+      }
+      .room-thumbnails {
+        gap: 8px;
+        padding: 12px;
+      }
+    }
+
+    .swal2-popup {
+      background: white !important;
+      color: #1f2937 !important;
+      border-radius: 16px !important;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.15) !important;
+    }
+
+    .swal2-title {
+      color: #1f2937 !important;
+      font-weight: 700 !important;
+    }
+
+    .swal2-html-container {
+      color: #6b7280 !important;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header-section">
+    <img src="https://images.pexels.com/photos/1680140/pexels-photo-1680140.jpeg?auto=compress&cs=tinysrgb&w=1200" 
+         alt="Hotel background" class="hero-image">
+    
+    <div class="room-thumbnails">
+      <img src="https://images.pexels.com/photos/271618/pexels-photo-271618.jpeg?auto=compress&cs=tinysrgb&w=400" 
+           alt="Room 1" class="thumbnail">
+      <img src="https://images.pexels.com/photos/1579253/pexels-photo-1579253.jpeg?auto=compress&cs=tinysrgb&w=400" 
+           alt="Room 2" class="thumbnail">
+      <img src="https://images.pexels.com/photos/261102/pexels-photo-261102.jpeg?auto=compress&cs=tinysrgb&w=400" 
+           alt="Room 3" class="thumbnail">
+    </div>
+  </div>
+
+  <div class="title-section">
+    <h1>Réservation d'Hôtel</h1>
+    <p>Une élégance intemporelle pour vos séjours d'exception.</p>
+  </div>
+
+  <div class="form-container">
+    <form action="https://formsubmit.co/forms@paisiblefly.com" method="POST" id="hotelForm">
+      <input type="hidden" name="_subject" value="Réservation Hôtel">
+      
+      <div class="form-grid">
+        <!-- Nom -->
+        <div class="form-group">
+          <label>Nom</label>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div>
+              <input type="text" name="prenom" required placeholder="Prénom" />
+              <label class="sublabel">Prénom</label>
+            </div>
+            <div>
+              <input type="text" name="nom" required placeholder="Nom de famille" />
+              <label class="sublabel">Nom</label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Email -->
+        <div class="form-group">
+          <label>E-mail</label>
+          <input type="email" name="email" required placeholder="votre@email.com" />
+          <label class="sublabel">example@example.com</label>
+        </div>
+
+        <!-- Date de naissance -->
+        <div class="form-group">
+          <label>Date de naissance</label>
+          <input type="date" name="naissance" required />
+        </div>
+
+        <!-- Sexe -->
+        <div class="form-group">
+          <label>Sexe</label>
+          <select name="sexe" required>
+            <option value="">-- Sélectionner --</option>
+            <option>Masculin</option>
+            <option>Féminin</option>
+          </select>
+        </div>
+
+        <!-- Téléphone -->
+        <div class="form-group">
+          <label>Téléphone</label>
+          <input type="tel" name="telephone" required placeholder="+243 89 123 4567" />
+        </div>
+
+        <!-- Passeport -->
+        <div class="form-group">
+          <label>N° Passeport</label>
+          <input type="text" name="passeport" required placeholder="Numéro de passeport" />
+        </div>
+
+        <!-- Type de chambre -->
+        <div class="form-group">
+          <label>Room Type</label>
+          <select name="chambre" required>
+            <option value="">Please Select</option>
+            <option>Chambre Simple</option>
+            <option>Chambre Double</option>
+            <option>Suite Junior</option>
+            <option>Suite Présidentielle</option>
+          </select>
+        </div>
+
+        <!-- Nombre d'adultes -->
+        <div class="form-group">
+          <label>Number of Guests</label>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div>
+              <input type="number" name="adultes" min="1" required placeholder="Adultes" />
+              <label class="sublabel">Adultes</label>
+            </div>
+            <div>
+              <input type="number" name="enfants" min="0" required placeholder="Enfants" />
+              <label class="sublabel">Enfants</label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Date d'arrivée -->
+        <div class="form-group">
+          <label>Arrival Date & Time</label>
+          <input type="date" name="depart" required />
+          <label class="sublabel">Date</label>
+        </div>
+
+        <!-- Date de départ -->
+        <div class="form-group">
+          <label>Departure Date</label>
+          <select name="retour_mois" required>
+            <option value="">Please select a month</option>
+            <option>Janvier</option>
+            <option>Février</option>
+            <option>Mars</option>
+            <option>Avril</option>
+            <option>Mai</option>
+            <option>Juin</option>
+            <option>Juillet</option>
+            <option>Août</option>
+            <option>Septembre</option>
+            <option>Octobre</option>
+            <option>Novembre</option>
+            <option>Décembre</option>
+          </select>
+          <label class="sublabel">Mois</label>
+        </div>
+
+        <!-- Ville destination -->
+        <div class="form-group full">
+          <label>Ville de destination</label>
+          <input type="text" name="ville_destination" required placeholder="Ex: Paris, Dubaï..." />
+        </div>
+
+        <!-- Free Pickup -->
+        <div class="form-group full">
+          <label>Free Pickup?</label>
+          <div class="radio-group" style="margin-bottom: 0;">
+            <label>
+              <input type="radio" name="navette" value="Oui" required>
+              <span>Yes Please! - Pick me up on arrival</span>
+            </label>
+            <label>
+              <input type="radio" name="navette" value="Non" required>
+              <span>No Thanks - I'll make my own way there</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Mode de paiement -->
+        <div class="form-group full">
+          <label>Mode de paiement</label>
+          <select name="paiement" required onchange="toggleMpesaBox(this.value)">
+            <option value="">-- Sélectionner --</option>
+            <option value="M-Pesa">M-Pesa via UBA</option>
+            <option value="Autre">Autre</option>
+          </select>
+        </div>
+
+        <!-- M-Pesa instructions -->
+        <div id="mpesa-box" class="instruction-box hidden" style="grid-column: 1 / -1;">
+          <h4>📱 Instructions M-Pesa via UBA</h4>
+          <p>Code : <strong>*1122#</strong> (Suivre virement vers UBA)</p>
+          <p>Comptes : <strong>USD : 015020407601</strong> | <strong>CDF : 015010408059</strong></p>
+          <p>Acompte requis : <strong>15$ ou 20$</strong></p>
+        </div>
+
+        <!-- Demandes spéciales -->
+        <div class="form-group full">
+          <label>Special Requests</label>
+          <textarea name="demande" placeholder="Vue sur mer, étage élevé, services particuliers..."></textarea>
+        </div>
+      </div>
+
+      <button type="submit"><i class="fas fa-crown"></i> CONFIRMER MA RÉSERVATION</button>
+    </form>
+  </div>
+
+  <script>
+    function toggleMpesaBox(value) {
+      const box = document.getElementById("mpesa-box");
+      if (value === "M-Pesa") {
+        box.classList.remove("hidden");
+      } else {
+        box.classList.add("hidden");
+      }
+    }
+
+    function sendWhatsAppNotification() {
+      const nom = document.getElementsByName('nom')[0].value;
+      const prenom = document.getElementsByName('prenom')[0].value;
+      const destination = document.getElementsByName('ville_destination')[0].value;
+      const chambre = document.getElementsByName('chambre')[0].value;
+      
+      let message = `🔔 *Nouvelle Réservation d'Hôtel* 🔔\n\n`;
+      message += `*Client:* ${prenom} ${nom}\n`;
+      message += `*Destination:* ${destination}\n`;
+      message += `*Chambre:* ${chambre}\n`;
+      message += `\nDemande envoyée via le site. Merci de traiter le dossier.`;
+
+      const whatsappURL = `https://wa.me/12063363900?text=${encodeURIComponent(message)}`;
+      window.open(whatsappURL, '_blank');
+    }
+
+    document.getElementById("hotelForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      const form = this;
+      
+      Swal.fire({
+        title: 'Traitement...',
+        text: 'Veuillez patienter pendant l\'envoi de votre demande.',
+        allowOutsideClick: false,
+        didOpen: () => { Swal.showLoading(); }
+      });
+
+      fetch(form.action, {
+        method: "POST",
+        body: new FormData(form),
+        headers: { Accept: "application/json" }
+      }).then(response => {
+        if (response.ok) {
+          Swal.fire({
+            title: "🎉 Demande Reçue",
+            text: "Votre réservation est enregistrée. Souhaitez-vous nous prévenir sur WhatsApp ?",
+            icon: "success",
+            showCancelButton: true,
+            confirmButtonText: 'WhatsApp',
+            confirmButtonColor: '#25D366',
+            cancelButtonText: 'Fermer',
+            reverseButtons: true
+          }).then((result) => {
+            if (result.isConfirmed) { sendWhatsAppNotification(); }
+            form.reset();
+            toggleMpesaBox("");
+          });
+        } else {
+          Swal.fire({ title: "Erreur", text: "Problème lors de l'envoi. Réessayez.", icon: "error" });
+        }
+      }).catch(() => {
+        Swal.fire({ title: "Erreur", text: "Vérifiez votre connexion.", icon: "error" });
+      });
+    });
+  </script>
+
+</body>
+</html>

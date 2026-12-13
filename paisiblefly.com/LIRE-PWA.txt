@@ -1,0 +1,17 @@
+INSTALLATION PWA Admin Paisible Fly
+===================================
+1. Uploadez à la racine public_html :
+   - admin.php
+   - admin-sw.js
+
+2. Uploadez le dossier assets/ :
+   - assets/js/pf-admin-pwa.js
+   - assets/pwa/* (manifest + icônes)
+
+3. Sur le téléphone :
+   Android Chrome : ouvrir https://paisiblefly.com/admin.php
+     → bannière « Installer » ou menu ⋮ → Installer l’application
+   iPhone Safari : Partager → Sur l’écran d’accueil
+
+4. Les mises à jour après un nouvel upload se chargent automatiquement
+   (pas besoin de réinstaller).

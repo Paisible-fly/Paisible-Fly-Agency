@@ -9,7 +9,7 @@ function e($value)
 }
 
 /**
- * Génère un numéro de dossier unique au format B-XXX-XXX (B- + 6 chiffres).
+ * Génère un numéro de dossier unique au format B-XXX-XXX.
  * Si un numéro client valide et libre est fourni, il est réutilisé.
  */
 function generateDossierNumber($generatedDir, $preferred = '')
@@ -18,21 +18,11 @@ function generateDossierNumber($generatedDir, $preferred = '')
         mkdir($generatedDir, 0755, true);
     }
 
+    $existing = glob($generatedDir . '/accuse_*.pdf') ?: [];
     $used = [];
-
-    $existingPdf = glob($generatedDir . '/accuse_*.pdf') ?: [];
-    foreach ($existingPdf as $file) {
+    foreach ($existing as $file) {
         if (preg_match('/accuse_(B-\d{3}-\d{3})_/i', basename($file), $m)) {
             $used[strtoupper($m[1])] = true;
-        }
-    }
-
-    $uploadsDir = dirname($generatedDir) . '/uploads';
-    if (is_dir($uploadsDir)) {
-        foreach (glob($uploadsDir . '/B-*.{jpg,jpeg,png,JPG,JPEG,PNG}', GLOB_BRACE) ?: [] as $file) {
-            if (preg_match('/^(B-\d{3}-\d{3})\./i', basename($file), $m)) {
-                $used[strtoupper($m[1])] = true;
-            }
         }
     }
 
@@ -48,51 +38,6 @@ function generateDossierNumber($generatedDir, $preferred = '')
     } while (isset($used[$number]));
 
     return $number;
-}
-
-/**
- * Renomme la photo uploadée avec le n° de dossier : B-XXX-XXX.jpg|png
- */
-function renamePhotoToDossier($photoPath, $dossierNumber)
-{
-    if (!$photoPath || !is_file($photoPath)) {
-        return $photoPath;
-    }
-
-    $ext = strtolower(pathinfo($photoPath, PATHINFO_EXTENSION));
-    if ($ext === 'jpeg') {
-        $ext = 'jpg';
-    }
-    if (!in_array($ext, ['jpg', 'png'], true)) {
-        $ext = 'jpg';
-    }
-
-    $safeDossier = strtoupper(preg_replace('/[^A-Z0-9\-]/', '', (string) $dossierNumber));
-    if (!preg_match('/^B-\d{3}-\d{3}$/', $safeDossier)) {
-        return $photoPath;
-    }
-
-    $dest = dirname($photoPath) . DIRECTORY_SEPARATOR . $safeDossier . '.' . $ext;
-
-    // Déjà correctement nommé
-    if (basename($photoPath) === basename($dest)) {
-        return $photoPath;
-    }
-
-    if (is_file($dest)) {
-        @unlink($dest);
-    }
-
-    if (@rename($photoPath, $dest) && is_file($dest)) {
-        return $dest;
-    }
-
-    if (@copy($photoPath, $dest) && is_file($dest)) {
-        @unlink($photoPath);
-        return $dest;
-    }
-
-    return $photoPath;
 }
 
 /**
@@ -136,27 +81,8 @@ function validateFormData($post)
         }
     }
 
-    if (!empty($data['email'])) {
-        $email = strtolower(trim((string) $data['email']));
-        $data['email'] = $email;
-        $emailOk = (bool) filter_var($email, FILTER_VALIDATE_EMAIL);
-        if ($emailOk) {
-            // Exige un domaine avec extension (ex. gmail.com) — bloque "nom@gmail"
-            $domain = substr(strrchr($email, '@') ?: '', 1);
-            if ($domain === '' || strpos($domain, '.') === false || preg_match('/\s/', $email)) {
-                $emailOk = false;
-            } else {
-                $tld = substr(strrchr($domain, '.') ?: '', 1);
-                if ($tld === '' || strlen($tld) < 2) {
-                    $emailOk = false;
-                }
-            }
-        }
-        if (!$emailOk) {
-            $errors['email'] = 'Veuillez bien écrire votre adresse e-mail (ex. : nom@gmail.com).';
-        }
-    } else {
-        $errors['email'] = 'Veuillez bien écrire votre adresse e-mail (ex. : nom@gmail.com).';
+    if (!empty($data['email']) && !filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
+        $errors['email'] = 'Format d\'e-mail invalide.';
     }
 
     if (!empty($data['date_naissance'])) {
@@ -246,11 +172,10 @@ function validateFormData($post)
 
 /**
  * Valide le fichier photo uploadé.
- * Si $dossierNumber est fourni (B-XXX-XXX), le fichier est enregistré sous ce nom.
  *
  * @return array{path: string, errors: array<string, string>}
  */
-function validatePhotoUpload($file, $config, $dossierNumber = '')
+function validatePhotoUpload($file, $config)
 {
     $errors = [];
 
@@ -276,26 +201,14 @@ function validatePhotoUpload($file, $config, $dossierNumber = '')
     if (!in_array($ext, $config['upload']['allowed_ext'], true)) {
         return ['path' => '', 'errors' => ['photo' => 'Extension de fichier non autorisée.']];
     }
-    if ($ext === 'jpeg') {
-        $ext = 'jpg';
-    }
 
     $uploadDir = $config['paths']['uploads'];
     if (!is_dir($uploadDir)) {
         mkdir($uploadDir, 0755, true);
     }
 
-    $safeDossier = strtoupper(preg_replace('/[^A-Z0-9\-]/', '', (string) $dossierNumber));
-    if (preg_match('/^B-\d{3}-\d{3}$/', $safeDossier)) {
-        $filename = $safeDossier . '.' . $ext;
-    } else {
-        $filename = 'photo_' . bin2hex(random_bytes(8)) . '.' . $ext;
-    }
-
+    $filename = 'photo_' . bin2hex(random_bytes(8)) . '.' . $ext;
     $dest = $uploadDir . '/' . $filename;
-    if (is_file($dest)) {
-        @unlink($dest);
-    }
 
     if (!move_uploaded_file($file['tmp_name'], $dest)) {
         return ['path' => '', 'errors' => ['photo' => 'Impossible d\'enregistrer la photo.']];

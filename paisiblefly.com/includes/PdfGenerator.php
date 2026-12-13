@@ -1,8 +1,7 @@
 <?php
 /**
  * Générateur PDF — Accusé de réception Paisible Fly (TCPDF)
- * Disposition identique à la maquette (en-tête + pied de page)
- * + meta_B-XXX-XXX.json pour le tableau de bord
+ * Disposition identique à la maquette (en-tête 2 blocs + pied de page)
  */
 
 require_once dirname(__DIR__) . '/vendor/tecnickcom/tcpdf/tcpdf.php';
@@ -50,13 +49,11 @@ class PdfGenerator
         $pdf->SetAutoPageBreak(false);
         $pdf->AddPage();
 
-        $submittedAt = new DateTime('now', new DateTimeZone('Africa/Kinshasa'));
-
         $this->renderHeader($pdf);
         $this->renderCandidateSection($pdf, $data, $photoPath, $dossierNumber);
         $this->renderBody($pdf);
         $this->renderQrCode($pdf);
-        $this->renderPartnersAndDate($pdf, $submittedAt);
+        $this->renderPartnersAndDate($pdf);
         $this->renderAgencyBlock($pdf);
         $this->renderBottomBar($pdf);
 
@@ -66,42 +63,7 @@ class PdfGenerator
         $pdf->Line(204, 52, 204, 258);
 
         $pdf->Output($outputPath, 'F');
-
-        /* Sidecar JSON : lecture fiable pour le tableau de bord (sans OCR) */
-        $this->writeDossierMeta($generatedDir, $dossierNumber, $data, $submittedAt, $filename);
-
         return $outputPath;
-    }
-
-    /**
-     * Enregistre meta_B-XXX-XXX.json à côté du PDF d'accusé.
-     */
-    private function writeDossierMeta($generatedDir, $dossierNumber, array $data, DateTime $submittedAt, $pdfFilename)
-    {
-        $safe = preg_replace('/[^A-Z0-9\-]/', '', strtoupper((string) $dossierNumber));
-        if ($safe === '') {
-            return;
-        }
-        $pct = (int) preg_replace('/\D/', '', (string) ($data['pourcentage'] ?? '0'));
-        $meta = [
-            'dossier_number'   => $safe,
-            'nom_complet'      => (string) ($data['nom_complet'] ?? ''),
-            'email'            => strtolower(trim((string) ($data['email'] ?? ''))),
-            'telephone'        => (string) ($data['telephone'] ?? ''),
-            'programme'        => (string) ($data['programme'] ?? ''),
-            'filiere'          => (string) ($data['filiere'] ?? ''),
-            'pourcentage'      => $pct,
-            'date_soumission'  => $submittedAt->format('d / m / Y'),
-            'heure_soumission' => $submittedAt->format('H : i'),
-            'submitted_at'     => $submittedAt->format('c'),
-            'pdf_fichier'      => $pdfFilename,
-        ];
-        $path = rtrim($generatedDir, '/\\') . '/meta_' . $safe . '.json';
-        @file_put_contents(
-            $path,
-            json_encode($meta, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT),
-            LOCK_EX
-        );
     }
 
     private function resolveImage($localName, $remoteUrl = null)
@@ -245,7 +207,7 @@ class PdfGenerator
     }
 
     /**
-     * En-tête : bandeau unique (sans logo.png / sans entete-pdf2.jpg).
+     * En-tête : 2 blocs collés (plein cadre) + séparation diagonale.
      */
     private function renderHeader($pdf)
     {
@@ -253,38 +215,70 @@ class PdfGenerator
         $y = 7;
         $totalW = 190;
         $h = 42;
+        $leftW = 150;
+        $rightW = 40;
+        $rightX = $x + $leftW;
 
-        $banner = $this->resolveImage('entete-pdf1.jpg', 'https://paisiblefly.com/entete-pdf1.jpg')
+        $left = $this->resolveImage('entete-pdf1.jpg', 'https://paisiblefly.com/entete-pdf1.jpg')
             ?: $this->resolveImage('entete.jpg', 'https://paisiblefly.com/entete.jpg');
-        if ($banner) {
-            $this->placeCoverImage($pdf, $banner, $x, $y, $totalW, $h);
+        if ($left) {
+            $this->placeCoverImage($pdf, $left, $x, $y, $leftW, $h);
         } else {
             $pdf->SetFillColor(180, 40, 40);
-            $pdf->Rect($x, $y, $totalW, $h, 'F');
+            $pdf->Rect($x, $y, $leftW, $h, 'F');
         }
 
         $pdf->SetAlpha(0.30);
         $pdf->SetFillColor(170, 20, 30);
-        $pdf->Rect($x, $y, $totalW, $h, 'F');
+        $pdf->Rect($x, $y, $leftW, $h, 'F');
         $pdf->SetAlpha(1);
+
+        $right = $this->resolveImage('entete-pdf2.jpg', 'https://paisiblefly.com/entete-pdf2.jpg');
+        if ($right) {
+            $this->placeCoverImage($pdf, $right, $rightX, $y, $rightW, $h);
+        } else {
+            $pdf->SetFillColor(0, 85, 164);
+            $pdf->Rect($rightX, $y, $rightW, $h, 'F');
+        }
+
+        // Séparation diagonale blanche (maquette)
+        $pdf->SetFillColor(255, 255, 255);
+        $d = 5.5;
+        $pdf->Polygon([
+            $rightX - $d, $y,
+            $rightX + 1.0, $y,
+            $rightX - $d + 1.0, $y + $h,
+            $rightX - ($d * 2), $y + $h,
+        ], 'F');
 
         // Coins bas arrondis
         $pdf->SetFillColor(255, 255, 255);
         $pdf->Circle($x, $y + $h, 5, 180, 270, 'F');
         $pdf->Circle($x + $totalW, $y + $h, 5, 0, 90, 'F');
 
-        $pdf->SetFont('helvetica', 'B', 22);
+        $logo = $this->resolveImage('logo.png', 'https://paisiblefly.com/logo.png')
+            ?: $this->resolveImage('logo.jpg', 'https://paisiblefly.com/logo.jpg');
+        $logoX = $x + 5;
+        $logoY = $y + 7;
+        $logoS = 26;
+        $pdf->SetFillColor(255, 255, 255);
+        $pdf->Circle($logoX + $logoS / 2, $logoY + $logoS / 2, $logoS / 2 + 0.6, 0, 360, 'F');
+        if ($logo) {
+            $this->placeCoverImage($pdf, $logo, $logoX, $logoY, $logoS, $logoS);
+        }
+
+        $pdf->SetFont('helvetica', 'B', 21);
         $titleY = $y + 12;
         $pdf->SetTextColor(200, 16, 46);
-        $pdf->SetXY($x + 8, $titleY);
-        $pdf->Cell(85, 9, 'BOURSES', 0, 0, 'R');
+        $pdf->SetXY($x + 36, $titleY);
+        $pdf->Cell(50, 9, 'BOURSES', 0, 0, 'R');
         $pdf->SetTextColor(0, 70, 160);
-        $pdf->Cell(90, 9, ' ETUDES', 0, 1, 'L');
+        $pdf->Cell(52, 9, ' ETUDES', 0, 1, 'L');
 
         $pdf->SetTextColor(255, 255, 255);
         $pdf->SetFont('helvetica', 'B', 9);
-        $pdf->SetXY($x + 8, $titleY + 11);
-        $pdf->Cell(174, 6, 'VOTRE AVENIR COMMENCE ICI', 0, 1, 'C');
+        $pdf->SetXY($x + 36, $titleY + 11);
+        $pdf->Cell(102, 6, 'ENTIEREMENT FINANCEE', 0, 1, 'C');
         $pdf->SetTextColor(0, 0, 0);
     }
 
@@ -299,58 +293,46 @@ class PdfGenerator
 
         $y += 10;
         $pdf->SetTextColor(40, 40, 40);
-        $pct = isset($data['pourcentage']) ? (string) $data['pourcentage'] : '';
-        if ($pct !== '' && strpos($pct, '%') === false) {
-            $pct .= ' %';
-        }
-
-        // Champs selon maquette : Nom, E-Mail, Téléphone, Programme, Filière, Pourcentage, N° Dossier
         $fields = [
-            'Nom Complet'     => $data['nom_complet'] ?? '',
-            'E-Mail'          => $data['email'] ?? '',
-            'Téléphone'       => $data['telephone'] ?? '',
-            'Programme'       => $data['programme'] ?? '',
-            'Filière'         => (!empty($data['filiere']) && $data['filiere'] !== 'N/A')
-                ? $data['filiere']
-                : '—',
-            'Pourcentage (%)' => $pct !== '' ? $pct : '—',
-            'N° Dossier'      => $dossierNumber,
+            'Nom Complet :' => $data['nom_complet'],
+            'Téléphone :' => $data['telephone'],
+            'Mail :' => $data['email'],
+            'N° Dossier :' => $dossierNumber,
+            'Date de naissance :' => formatDateFr($data['date_naissance']),
         ];
         foreach ($fields as $label => $value) {
             $pdf->SetXY(14, $y);
-            $pdf->SetFont('helvetica', 'B', 8);
-            $pdf->Cell(40, 5.4, $label, 0, 0);
-            $pdf->SetFont('helvetica', 'B', 8);
-            $pdf->Cell(4, 5.4, ':', 0, 0);
-            $pdf->SetFont('helvetica', '', 8);
+            $pdf->SetFont('helvetica', 'B', 9);
+            $pdf->Cell(40, 6.2, $label, 0, 0);
+            $pdf->SetFont('helvetica', '', 9);
             $pdf->SetFillColor(235, 235, 235);
-            $pdf->Cell(84, 5.4, '  ' . $value, 0, 1, 'L', true);
-            $y += 6.0;
+            $pdf->Cell(90, 6.2, '  ' . $value, 0, 1, 'L', true);
+            $y += 7.4;
         }
 
         $photoX = 152;
         $photoY = 62;
         $pdf->SetDrawColor(0, 0, 0);
         $pdf->SetLineWidth(0.5);
-        $pdf->Rect($photoX, $photoY, 40, 50);
+        $pdf->Rect($photoX, $photoY, 40, 46);
 
         $photoReady = $photoPath ? $this->ensureJpegOrPng($photoPath) : null;
         if ($photoReady) {
-            $pdf->Image($photoReady, $photoX + 1, $photoY + 1, 38, 42);
+            $pdf->Image($photoReady, $photoX + 1, $photoY + 1, 38, 38);
         } else {
             $pdf->SetFont('helvetica', 'B', 10);
-            $pdf->SetXY($photoX, $photoY + 18);
+            $pdf->SetXY($photoX, $photoY + 16);
             $pdf->Cell(40, 6, 'PHOTO', 0, 0, 'C');
         }
         $pdf->SetDrawColor(200, 16, 46);
         $pdf->SetLineWidth(1.5);
-        $pdf->Line($photoX, $photoY + 50, $photoX + 40, $photoY + 50);
+        $pdf->Line($photoX, $photoY + 46, $photoX + 40, $photoY + 46);
         $pdf->SetTextColor(0, 0, 0);
     }
 
     private function renderBody($pdf)
     {
-        $pdf->SetY(118);
+        $pdf->SetY(112);
         $pdf->SetFont('helvetica', 'BU', 14);
         $pdf->Cell(0, 9, 'Accusé de Réception', 0, 1, 'C');
 
@@ -360,7 +342,7 @@ class PdfGenerator
             . "est déjà en train de traiter votre dossier.\n\n"
             . "Votre demande sera traitée dans un délai de 3 à 5 jours. "
             . "Nous vous invitons à scanner le code QR ci-dessous d'ici trois jours pour suivre l'évolution de votre dossier.";
-        $pdf->SetXY(18, 130);
+        $pdf->SetXY(18, 124);
         $pdf->MultiCell(174, 5, $text, 0, 'C');
     }
 
@@ -381,20 +363,20 @@ class PdfGenerator
         }
     }
 
-    private function renderPartnersAndDate($pdf, DateTime $now = null)
+    private function renderPartnersAndDate($pdf)
     {
         $y = 208;
 
-        // Même taille pour b1/b2/b3/b4, collés (aucun espace)
+        // Logos rapprochés (peu d'espace)
         $logos = [
             ['b1.jpg', 'https://paisiblefly.com/b1.jpg'],
             ['b2.jpg', 'https://paisiblefly.com/b2.jpg'],
             ['b33.jpg', 'https://paisiblefly.com/b33.jpg'],
             ['b4.jpg', 'https://paisiblefly.com/b4.jpg'],
         ];
-        $logoW = 20;
-        $logoH = 12;
-        $gap = 0;
+        $logoW = 22;
+        $logoH = 11;
+        $gap = 1.5;
         $startX = 14;
         $i = 0;
         foreach ($logos as $pair) {
@@ -403,21 +385,12 @@ class PdfGenerator
                 $path = $this->resolveImage('b3.jpg', 'https://paisiblefly.com/b3.jpg');
             }
             if ($path) {
-                $this->placeCoverImage(
-                    $pdf,
-                    $path,
-                    $startX + ($i * ($logoW + $gap)),
-                    $y,
-                    $logoW,
-                    $logoH
-                );
+                $pdf->Image($path, $startX + ($i * ($logoW + $gap)), $y, $logoW, $logoH, '', '', '', false, 300, '', false, false, 0, true);
             }
             $i++;
         }
 
-        if (!$now instanceof DateTime) {
-            $now = new DateTime('now', new DateTimeZone('Africa/Kinshasa'));
-        }
+        $now = new DateTime('now', new DateTimeZone('Africa/Kinshasa'));
         $pdf->SetFont('helvetica', '', 8);
         $pdf->SetTextColor(40, 40, 40);
         $pdf->SetXY(128, $y + 1);
@@ -431,6 +404,7 @@ class PdfGenerator
     {
         $y = 224;
 
+        // Boîte agence (gauche) — maquette
         $pdf->SetDrawColor(180, 180, 180);
         $pdf->SetLineWidth(0.4);
         $pdf->SetFillColor(236, 236, 236);
@@ -460,6 +434,7 @@ class PdfGenerator
             0, 'L'
         );
 
+        // Boîte cachet / signature (droite)
         $boxX = 126;
         $boxY = $y;
         $boxW = 74;
@@ -477,8 +452,12 @@ class PdfGenerator
         $pdf->SetTextColor(0, 0, 0);
     }
 
+    /**
+     * Pied de page : ligne rouge + téléphone / mail / lieu sur UNE ligne (icônes visibles).
+     */
     private function renderBottomBar($pdf)
     {
+        // Ligne rouge avec petit espace central (maquette)
         $pdf->SetDrawColor(200, 16, 46);
         $pdf->SetLineWidth(1.3);
         $pdf->Line(10, 261, 92, 261);
@@ -491,6 +470,7 @@ class PdfGenerator
             ['type' => 'pin',   'text' => 'Kinshasa / Dubai / Las Vegas'],
         ];
 
+        // Largeurs texte mesurées pour coller les 3 blocs (pas d'espacement excessif)
         $pdf->SetFont('helvetica', '', 7.2);
         $iconGap = 2.0;
         $blockGap = 6.0;
@@ -516,6 +496,7 @@ class PdfGenerator
         $pdf->SetTextColor(0, 0, 0);
     }
 
+    /** Pastille noire + pictogramme blanc (toujours visible, sans Unicode). */
     private function drawFooterIcon($pdf, $type, $cx, $cy, $r)
     {
         $pdf->SetFillColor(20, 20, 20);
@@ -525,6 +506,7 @@ class PdfGenerator
         $pdf->SetLineWidth(0.35);
 
         if ($type === 'phone') {
+            // Combiné stylisé
             $pdf->SetLineWidth(0.55);
             $pdf->Line($cx - 1.1, $cy - 1.4, $cx - 1.1, $cy + 1.4);
             $pdf->Line($cx + 1.1, $cy - 1.4, $cx + 1.1, $cy + 1.4);
@@ -532,10 +514,12 @@ class PdfGenerator
             $pdf->Line($cx - 1.1, $cy + 1.4, $cx + 1.1, $cy + 1.4);
             $pdf->Circle($cx, $cy + 0.85, 0.28, 0, 360, 'F');
         } elseif ($type === 'mail') {
+            // Enveloppe
             $pdf->Rect($cx - 1.5, $cy - 1.0, 3.0, 2.0, 'D');
             $pdf->Line($cx - 1.5, $cy - 1.0, $cx, $cy + 0.2);
             $pdf->Line($cx + 1.5, $cy - 1.0, $cx, $cy + 0.2);
         } else {
+            // Pin localisation
             $pdf->Circle($cx, $cy - 0.55, 1.05, 0, 360, 'D');
             $pdf->Circle($cx, $cy - 0.55, 0.35, 0, 360, 'F');
             $pdf->Line($cx, $cy + 0.45, $cx, $cy + 1.55);

@@ -1,0 +1,113 @@
+<?php
+/**
+ * Traitement formulaire Paisible Fly (diagnostic)
+ */
+
+$base_url = "8vvjqd.api.infobip.com";
+$formspark_id = "q60tZNWqC";
+$key_file = __DIR__ . '/infobip.key';
+$log_file = __DIR__ . '/sms_debug.log';
+
+function log_line($file, $line) {
+    @file_put_contents($file, date('Y-m-d H:i:s') . " | " . $line . PHP_EOL, FILE_APPEND);
+}
+
+$api_key = '';
+if (is_file($key_file) && is_readable($key_file)) {
+    $api_key = trim((string) file_get_contents($key_file));
+    $api_key = preg_replace('/^\xEF\xBB\xBF/', '', $api_key);
+}
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header("Location: index.html?status=invalid");
+    exit();
+}
+
+$name    = trim(strip_tags($_POST['name'] ?? 'Client'));
+$phone   = trim(strip_tags($_POST['phone'] ?? ''));
+$message = trim(strip_tags($_POST['message'] ?? ''));
+
+if ($name === '') $name = 'Client';
+$phone = preg_replace('/\s+/', '', $phone);
+
+if ($phone !== '' && !preg_match('/^\+?[0-9]{8,15}$/', $phone)) {
+    header("Location: index.html?status=phone_error");
+    exit();
+}
+
+$sms_ok = false;
+
+// ===== SMS INFOBIP =====
+if ($phone !== '' && $api_key !== '') {
+    $sms_data = [
+        "messages" => [[
+            "from" => "PaisibleFly",
+            "destinations" => [["to" => $phone]],
+            "text" => "Bonjour $name, nous avons bien recu votre demande de voyage. Un agent vous contactera tres bientot. Merci de votre confiance !"
+        ]]
+    ];
+
+    $ch = curl_init("https://$base_url/sms/2/text/advanced");
+    curl_setopt_array($ch, [
+        CURLOPT_HTTPHEADER => [
+            "Authorization: App $api_key",
+            "Content-Type: application/json",
+            "Accept: application/json",
+            "User-Agent: PaisibleFly/1.0"
+        ],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_TIMEOUT => 20,
+        CURLOPT_POSTFIELDS => json_encode($sms_data, JSON_UNESCAPED_UNICODE)
+    ]);
+
+    $response_infobip = curl_exec($ch);
+    $http_code_infobip = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $curl_err_infobip = curl_error($ch);
+    curl_close($ch);
+
+    if ($curl_err_infobip === '' && $http_code_infobip >= 200 && $http_code_infobip < 300) {
+        $sms_ok = true;
+    } else {
+        log_line($log_file, "INFOBIP_FAIL HTTP=$http_code_infobip CURL_ERR=$curl_err_infobip RESP=" . substr((string)$response_infobip, 0, 500));
+    }
+} else {
+    log_line($log_file, "INFOBIP_SKIP phone_or_key_missing");
+}
+
+// ===== FORMSPARK =====
+$ch_spark = curl_init("https://submit-form.com/$formspark_id");
+curl_setopt_array($ch_spark, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POST => true,
+    CURLOPT_TIMEOUT => 20,
+    CURLOPT_HTTPHEADER => [
+        "Content-Type: application/x-www-form-urlencoded",
+        "Accept: application/json",
+        "User-Agent: PaisibleFly/1.0"
+    ],
+    CURLOPT_POSTFIELDS => http_build_query([
+        'name' => $name,
+        'phone' => $phone,
+        'message' => $message
+    ])
+]);
+
+$response_formspark = curl_exec($ch_spark);
+$http_code_formspark = (int) curl_getinfo($ch_spark, CURLINFO_HTTP_CODE);
+$curl_err_formspark = curl_error($ch_spark);
+curl_close($ch_spark);
+
+if ($curl_err_formspark !== '' || $http_code_formspark < 200 || $http_code_formspark >= 300) {
+    log_line($log_file, "FORMSPARK_FAIL HTTP=$http_code_formspark CURL_ERR=$curl_err_formspark RESP=" . substr((string)$response_formspark, 0, 500));
+    header("Location: index.html?status=formspark_error");
+    exit();
+}
+
+// Toujours rediriger proprement (pas d'erreur HTML brute côté utilisateur)
+if ($sms_ok) {
+    header("Location: merci.html?status=ok");
+} else {
+    header("Location: merci.html?status=ok_sms_failed");
+}
+exit();
