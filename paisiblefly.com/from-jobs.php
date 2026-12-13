@@ -1007,8 +1007,8 @@ if (isset($_GET['pdf'])) {
 $pfJobsEmbed = ((string) ($_GET['embed'] ?? $_POST['embed'] ?? '')) === 'work';
 $pfJobsAgentRaw = strtoupper(trim((string) ($_GET['agent'] ?? $_POST['work_agent'] ?? '')));
 $pfJobsAgent = preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $pfJobsAgentRaw) ? $pfJobsAgentRaw : '';
-$pfJobsShareOn = $pfJobsEmbed && $pfJobsAgent !== '';
-$pfJobsShareUrl = $pfJobsShareOn ? ('https://paisiblefly.com/from-jobs/?agent=' . rawurlencode($pfJobsAgent)) : '';
+$pfJobsShareOn = false;
+$pfJobsShareUrl = '';
 $pfJobsEmbedQuery = '';
 if ($pfJobsEmbed) {
     $pfJobsEmbedQuery = 'embed=work';

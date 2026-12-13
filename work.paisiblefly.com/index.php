@@ -2863,7 +2863,7 @@ if (!$pfMsgBureau) {
     .hello-card .hello-code{font-size:inherit;font-weight:inherit;letter-spacing:inherit;color:#0b3d6e}
     #work-job-view{width:100%;height:calc(100vh - 48px);min-height:680px;border:0;background:transparent;border-radius:18px}
     #work-job-view[hidden]{display:none !important}
-    /* pf-share-v5 */
+    /* pf-share-v6 */
     #pf-job-share{position:fixed;z-index:47;top:max(10px, env(safe-area-inset-top));right:12px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
     #pf-job-share[hidden]{display:none !important}
     #pf-job-share .pf-share-btn{height:34px;border:0;border-radius:999px;padding:0 11px 0 9px;background:linear-gradient(180deg,#ff4d4d,#e10600);color:#fff;display:inline-flex;align-items:center;gap:6px;cursor:pointer;box-shadow:0 8px 18px rgba(225,6,0,.35);font:800 .78rem "Segoe UI",sans-serif}
@@ -4189,11 +4189,25 @@ if (!$pfMsgBureau) {
     function setJobShare(job) {
       if (!pfShareBox || !pfShareMenu) return;
       if (job === 'formulaire') {
-        pfShareBox.hidden = true;
-        pfShareMenu.hidden = true;
+        if (!pfShareAgent) {
+          pfShareBox.hidden = true;
+          pfShareMenu.hidden = true;
+          pfShareSlug = '';
+          pfShareJob = '';
+          pfFormShareUrl = '';
+          return;
+        }
+        pfShareJob = 'formulaire';
         pfShareSlug = '';
-        pfShareJob = '';
-        pfFormShareUrl = '';
+        pfShareLive = '';
+        pfFormShareUrl = 'https://paisiblefly.com/from-jobs/?agent=' + encodeURIComponent(pfShareAgent);
+        pfShareMenu.innerHTML = ''
+          + '<button type="button" data-share="whatsapp"><i class="fa-brands fa-whatsapp" style="color:#25d366"></i> WhatsApp</button>'
+          + '<button type="button" data-share="instagram"><i class="fa-brands fa-instagram" style="color:#e1306c"></i> Instagram</button>'
+          + '<button type="button" data-share="copy"><i class="fa-solid fa-link" style="color:#2563eb"></i> Copier le lien</button>';
+        pfShareMenu.hidden = true;
+        if (pfShareBtn) pfShareBtn.setAttribute('aria-expanded', 'false');
+        pfShareBox.hidden = false;
         return;
       }
       var pages = {
