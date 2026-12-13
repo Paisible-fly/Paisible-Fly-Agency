@@ -2863,6 +2863,7 @@ if (!$pfMsgBureau) {
     .hello-card .hello-code{font-size:inherit;font-weight:inherit;letter-spacing:inherit;color:#0b3d6e}
     #work-job-view{width:100%;height:calc(100vh - 48px);min-height:680px;border:0;background:transparent;border-radius:18px}
     #work-job-view[hidden]{display:none !important}
+    /* pf-share-v5 */
     #pf-job-share{position:fixed;z-index:47;top:max(10px, env(safe-area-inset-top));right:12px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
     #pf-job-share[hidden]{display:none !important}
     #pf-job-share .pf-share-btn{height:34px;border:0;border-radius:999px;padding:0 11px 0 9px;background:linear-gradient(180deg,#ff4d4d,#e10600);color:#fff;display:inline-flex;align-items:center;gap:6px;cursor:pointer;box-shadow:0 8px 18px rgba(225,6,0,.35);font:800 .78rem "Segoe UI",sans-serif}
