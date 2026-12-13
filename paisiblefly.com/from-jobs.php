@@ -1115,34 +1115,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['ajax'] ??
     exit;
 }
 
-if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['ajax'] ?? '') === 'nouveau_code') {
-    header('Content-Type: application/json; charset=utf-8');
-    $csrfAjax = (string) ($_POST['csrf'] ?? '');
-    $sessAjax = (string) ($_SESSION['pf_job_csrf'] ?? '');
-    if ($sessAjax === '' || !hash_equals($sessAjax, $csrfAjax)) {
-        echo json_encode(['ok' => false, 'message' => 'Session expirée. Rechargez la page.'], JSON_UNESCAPED_UNICODE);
-        exit;
-    }
-    $kind = strtoupper(trim((string) ($_POST['kind'] ?? '')));
-    if ($kind !== 'AT' && $kind !== 'AB') {
-        echo json_encode(['ok' => false, 'message' => 'Choisissez Agent de terrain ou Agent de bureau.'], JSON_UNESCAPED_UNICODE);
-        exit;
-    }
-    $fresh = pf_jobs_new_prefixed_code($kind);
-    $base = $kind === 'AB' ? 'https://paisiblefly.com/from-jobs-ab/' : 'https://paisiblefly.com/from-jobs/';
-    $shareUrl = $base . '?code=' . rawurlencode($fresh);
-    if ($pfJobsAgent !== '') {
-        $shareUrl .= '&agent=' . rawurlencode($pfJobsAgent);
-    }
-    echo json_encode([
-        'ok' => true,
-        'code' => $fresh,
-        'url' => $shareUrl,
-        'kind' => $kind,
-    ], JSON_UNESCAPED_UNICODE);
-    exit;
-}
-
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     @set_time_limit(90);
     @ini_set('memory_limit', '256M');
@@ -3049,43 +3021,6 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
     }
   })();
   </script>
-  <?php if ($pfJobsEmbed && $pfJobsAgent !== ''): ?>
-  <script>
-  (function () {
-    var csrfEl = document.querySelector('input[name="csrf"]');
-    window.addEventListener('message', function (e) {
-      var data = e.data || {};
-      if (!data || data.type !== 'pf-job-new-code') return;
-      var host = '';
-      try { host = new URL(e.origin).hostname; } catch (err) { return; }
-      if (host !== 'work.paisiblefly.com' && host !== 'paisiblefly.com') return;
-      var kind = String(data.kind || '').toUpperCase();
-      if (kind !== 'AT' && kind !== 'AB') return;
-      var body = 'ajax=nouveau_code&csrf=' + encodeURIComponent(csrfEl ? csrfEl.value : '') + '&kind=' + encodeURIComponent(kind);
-      fetch('/jobs-send/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
-        body: body,
-        credentials: 'same-origin'
-      }).then(function (r) { return r.json(); }).then(function (res) {
-        if (!window.parent || window.parent === window) return;
-        window.parent.postMessage({
-          type: 'pf-job-code-ready',
-          ok: !!(res && res.ok),
-          code: res && res.code ? String(res.code) : '',
-          url: res && res.url ? String(res.url) : '',
-          kind: kind,
-          ticket: data.ticket || 0,
-          message: res && res.message ? String(res.message) : ''
-        }, e.origin);
-      }).catch(function () {
-        if (!window.parent || window.parent === window) return;
-        window.parent.postMessage({ type: 'pf-job-code-ready', ok: false, ticket: data.ticket || 0, message: 'Impossible de créer le code.' }, e.origin);
-      });
-    });
-  })();
-  </script>
-  <?php endif; ?>
 </body>
 </html>
 <?php

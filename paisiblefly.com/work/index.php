@@ -4110,10 +4110,6 @@ if (!$pfMsgBureau) {
     var pfShareLive = '';
     var pfShareJob = '';
     var pfFormShareUrl = '';
-    var pfFormShareCode = '';
-    var pfFormShareKind = '';
-    var pfFormShareWait = 0;
-    var pfFormShareTimer = 0;
     var pfShareNames = {
       nif: 'Demande NIF',
       'reservez-voyage': 'Demande Visa',
@@ -4182,30 +4178,11 @@ if (!$pfMsgBureau) {
       return slug ? pfShareUrl(slug) : '';
     }
     function pfShareNeed() {
-      return pfShareJob === 'formulaire'
-        ? 'Choisissez Agent de terrain ou Agent de bureau'
-        : 'Choisissez Basic, Standard, Premium ou Crédit';
+      return 'Choisissez Basic, Standard, Premium ou Crédit';
     }
     function pfShareText(link) {
-      if (pfShareJob !== 'formulaire' || !pfFormShareCode) return link;
-      var label = pfFormShareKind === 'AB' ? 'Candidature agent de bureau ' : 'Candidature agent de terrain ';
-      return label + pfFormShareCode + ' : ' + link;
-    }
-    function pfAskJobCode(kind) {
-      var frame = document.getElementById('work-job-view');
-      if (!frame || !frame.contentWindow) {
-        pfShareCopied('Le formulaire n’est pas encore prêt.');
-        return;
-      }
-      pfFormShareWait += 1;
-      var ticket = pfFormShareWait;
-      if (pfFormShareTimer) clearTimeout(pfFormShareTimer);
-      pfShareCopied('Création du code…');
-      pfFormShareTimer = setTimeout(function () {
-        if (ticket !== pfFormShareWait) return;
-        pfShareCopied('Le formulaire n’est pas encore prêt. Réessayez.');
-      }, 5000);
-      frame.contentWindow.postMessage({ type: 'pf-job-new-code', kind: kind, ticket: ticket }, 'https://paisiblefly.com');
+      if (pfShareJob === 'formulaire') return 'Postulez chez Paisible Fly : ' + link;
+      return link;
     }
     function setJobShare(job) {
       if (!pfShareBox || !pfShareMenu) return;
@@ -4227,14 +4204,11 @@ if (!$pfMsgBureau) {
       pfShareJob = job === 'formulaire' ? 'formulaire' : '';
       pfShareSlug = (pfShareJob || typeof spec !== 'string') ? '' : spec;
       pfShareLive = '';
-      pfFormShareUrl = '';
-      pfFormShareCode = '';
-      pfFormShareKind = '';
+      pfFormShareUrl = pfShareJob === 'formulaire'
+        ? ('https://paisiblefly.com/from-jobs/?agent=' + encodeURIComponent(pfShareAgent))
+        : '';
       var html = '';
-      if (pfShareJob === 'formulaire') {
-        html += '<button type="button" data-kind="AT">Agent de terrain</button>';
-        html += '<button type="button" data-kind="AB">Agent de bureau</button>';
-      } else if (!pfShareSlug) {
+      if (!pfShareSlug && pfShareJob !== 'formulaire') {
         spec.forEach(function (page) {
           html += '<button type="button" data-page="' + page[0] + '">' + page[1] + '</button>';
         });
@@ -4249,32 +4223,6 @@ if (!$pfMsgBureau) {
     }
     window.addEventListener('message', function (e) {
       var data = e.data || {};
-      if (data.type === 'pf-job-code-ready') {
-        var host = '';
-        try { host = new URL(e.origin).hostname; } catch (errHost) { return; }
-        if (host !== 'paisiblefly.com') return;
-        if (Number(data.ticket || 0) !== pfFormShareWait) return;
-        if (pfFormShareTimer) clearTimeout(pfFormShareTimer);
-        if (!data.ok || !data.url || !data.code) {
-          pfShareCopied(data.message || 'Impossible de créer le code.');
-          return;
-        }
-        pfFormShareUrl = String(data.url);
-        pfFormShareCode = String(data.code);
-        pfFormShareKind = String(data.kind || '');
-        if (pfShareMenu) {
-          pfShareMenu.querySelectorAll('[data-kind]').forEach(function (b) {
-            var on = b.getAttribute('data-kind') === pfFormShareKind;
-            b.classList.toggle('is-on', on);
-            if (on) b.textContent = (pfFormShareKind === 'AB' ? 'Agent de bureau' : 'Agent de terrain') + ' · ' + pfFormShareCode;
-          });
-        }
-        pfShareCopied('Code créé : ' + pfFormShareCode);
-        if (pfSharePhone() && navigator.share) {
-          navigator.share({ title: 'Paisible Fly', text: pfShareText(pfFormShareUrl), url: pfFormShareUrl }).catch(function () {});
-        }
-        return;
-      }
       if (data.type !== 'pf-share-page') return;
       var slug = String(data.slug || '');
       if (!pfShareNames[slug] || slug.indexOf('passeport-') !== 0) return;
@@ -4283,6 +4231,14 @@ if (!$pfMsgBureau) {
     if (pfShareBtn && pfShareMenu) {
       pfShareBtn.addEventListener('click', function () {
         var slug = pfShareCurrentSlug();
+        if (pfSharePhone() && navigator.share && pfShareJob === 'formulaire' && pfFormShareUrl) {
+          navigator.share({ title: 'Paisible Fly', text: 'Postulez chez Paisible Fly.', url: pfFormShareUrl }).catch(function (err) {
+            if (err && err.name === 'AbortError') return;
+            pfShareMenu.hidden = false;
+            pfShareBtn.setAttribute('aria-expanded', 'true');
+          });
+          return;
+        }
         if (pfSharePhone() && navigator.share && slug) {
           pfShareOpen(slug);
           return;
@@ -4292,14 +4248,6 @@ if (!$pfMsgBureau) {
         pfShareBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
       });
       pfShareMenu.addEventListener('click', function (e) {
-        var jobKind = e.target.closest('[data-kind]');
-        if (jobKind) {
-          pfShareMenu.querySelectorAll('[data-kind]').forEach(function (b) {
-            b.classList.toggle('is-on', b === jobKind);
-          });
-          pfAskJobCode(jobKind.getAttribute('data-kind') || '');
-          return;
-        }
         var page = e.target.closest('[data-page]');
         if (page) {
           pfShareMenu.querySelectorAll('[data-page]').forEach(function (b) {
@@ -4319,7 +4267,7 @@ if (!$pfMsgBureau) {
         } else if (kind === 'instagram' && navigator.share) {
           navigator.share({ title: 'Paisible Fly', text: pfShareText(link), url: link }).catch(function () { pfShareCopy(pfShareText(link)); });
         } else {
-          pfShareCopy(pfShareText(link));
+          pfShareCopy(link);
         }
         if (kind !== 'copy') {
           pfShareMenu.hidden = true;
