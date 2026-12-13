@@ -993,6 +993,9 @@ if (isset($_GET['pdf'])) {
 }
 
 $err = '';
+$pfAbAgentRaw = strtoupper(trim((string) ($_GET['agent'] ?? $_POST['work_agent'] ?? '')));
+$pfAbAgent = preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $pfAbAgentRaw) ? $pfAbAgentRaw : '';
+$pfAbSharedCode = '';
 $editRow = null;
 $editTokenView = '';
 $editSaved = false;
@@ -1267,6 +1270,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $payload = [
             'code' => $code,
             'offre_code' => $offreCode,
+            'parrain' => $pfAbAgent !== '' ? 'Un Agent' : 'Personne',
+            'code_agent' => $pfAbAgent,
             'nom_complet' => $nom,
             'telephone' => $tel,
             'email' => $email,
@@ -1513,6 +1518,13 @@ if (isset($_GET['merci']) && is_array($_SESSION['pf_job_merci'] ?? null)) {
 if (isset($_GET['nouveau'])) {
     unset($_SESSION['pf_job_merci'], $_SESSION['pf_job_code'], $_SESSION['pf_job_offre']);
 }
+if (!is_array($editRow) && !isset($_GET['merci'])) {
+    $givenCode = strtoupper(trim((string) ($_GET['code'] ?? '')));
+    if (preg_match('/^AB-\d{3}-\d{3}$/', $givenCode) && !pf_jobs_code_exists($givenCode)) {
+        $_SESSION['pf_job_code'] = $givenCode;
+        $pfAbSharedCode = $givenCode;
+    }
+}
 if (empty($_SESSION['pf_job_csrf'])) {
     $_SESSION['pf_job_csrf'] = bin2hex(random_bytes(16));
 }
@@ -1523,6 +1535,12 @@ if (is_array($editRow)) {
 } else {
     $codeAffiche = $merci ? $merciCode : pf_jobs_ensure_code();
     $offreAffiche = $merci && $merciOffre !== '' ? $merciOffre : pf_jobs_offer_code();
+}
+if ($pfAbSharedCode === '' && (string) ($_POST['shared_code'] ?? '') === '1') {
+    $postedShared = strtoupper(trim((string) ($_POST['code'] ?? '')));
+    if (preg_match('/^AB-\d{3}-\d{3}$/', $postedShared)) {
+        $pfAbSharedCode = $postedShared;
+    }
 }
 $csrf = (string) $_SESSION['pf_job_csrf'];
 if (is_file(__DIR__ . '/includes/pf-loader.php')) {
@@ -2111,8 +2129,14 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
     <?php else: ?>
     <form method="post" action="/from-jobs-ab/" enctype="multipart/form-data" id="job-form" novalidate>
       <input type="hidden" name="pf_jobs_ab_form" value="1">
+      <?php if ($pfAbAgent !== ''): ?>
+      <input type="hidden" name="work_agent" value="<?php echo pf_jobs_h($pfAbAgent); ?>">
+      <?php endif; ?>
       <input type="hidden" name="csrf" value="<?php echo pf_jobs_h($csrf); ?>">
       <input type="hidden" name="code" value="<?php echo pf_jobs_h($codeAffiche); ?>">
+      <?php if ($pfAbSharedCode !== ''): ?>
+      <input type="hidden" name="shared_code" value="1">
+      <?php endif; ?>
       <input type="hidden" name="offre_code" value="<?php echo pf_jobs_h($offreAffiche); ?>">
       <?php if (is_array($editRow)): ?>
       <input type="hidden" name="modifier" value="<?php echo pf_jobs_h($offreAffiche); ?>">
@@ -2157,6 +2181,9 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
           </label>
           <div class="codes-wrap">
             <span class="code-chip code-offre">Code de l’offre <b><?php echo pf_jobs_h($offreAffiche); ?></b></span>
+            <?php if ($pfAbSharedCode !== ''): ?>
+            <span class="code-chip">Code agent <b><?php echo pf_jobs_h($pfAbSharedCode); ?></b></span>
+            <?php endif; ?>
           </div>
         </div>
       </div>

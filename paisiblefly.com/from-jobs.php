@@ -419,13 +419,19 @@ function pf_jobs_agent_status(string $code): array
 
 function pf_jobs_new_code(): string
 {
+    return pf_jobs_new_prefixed_code('AT');
+}
+
+function pf_jobs_new_prefixed_code(string $prefix): string
+{
+    $prefix = $prefix === 'AB' ? 'AB' : 'AT';
     for ($i = 0; $i < 80; $i++) {
-        $code = sprintf('AT-%03d-%03d', random_int(100, 999), random_int(100, 999));
+        $code = sprintf('%s-%03d-%03d', $prefix, random_int(100, 999), random_int(100, 999));
         if (!pf_jobs_code_exists($code)) {
             return $code;
         }
     }
-    return sprintf('AT-%03d-%03d', random_int(100, 999), random_int(100, 999));
+    return sprintf('%s-%03d-%03d', $prefix, random_int(100, 999), random_int(100, 999));
 }
 
 function pf_jobs_ensure_code(): string
@@ -1008,8 +1014,9 @@ if ($pfJobsEmbed) {
         $pfJobsEmbedQuery .= '&agent=' . rawurlencode($pfJobsAgent);
     }
 }
-$pfJobsParrain = ($pfJobsEmbed && $pfJobsAgent !== '') ? 'Un Agent' : (string) ($_POST['parrain'] ?? '');
-$pfJobsCodeAgent = ($pfJobsEmbed && $pfJobsAgent !== '') ? $pfJobsAgent : (string) ($_POST['code_agent'] ?? '');
+$pfJobsParrain = ($pfJobsAgent !== '') ? 'Un Agent' : (string) ($_POST['parrain'] ?? '');
+$pfJobsCodeAgent = ($pfJobsAgent !== '') ? $pfJobsAgent : (string) ($_POST['code_agent'] ?? '');
+$pfJobsSharedCode = '';
 
 $err = '';
 $editRow = null;
@@ -1105,6 +1112,34 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['ajax'] ??
         exit;
     }
     echo json_encode(pf_jobs_agent_status((string) ($_POST['code_agent'] ?? '')), JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['ajax'] ?? '') === 'nouveau_code') {
+    header('Content-Type: application/json; charset=utf-8');
+    $csrfAjax = (string) ($_POST['csrf'] ?? '');
+    $sessAjax = (string) ($_SESSION['pf_job_csrf'] ?? '');
+    if ($sessAjax === '' || !hash_equals($sessAjax, $csrfAjax)) {
+        echo json_encode(['ok' => false, 'message' => 'Session expirée. Rechargez la page.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $kind = strtoupper(trim((string) ($_POST['kind'] ?? '')));
+    if ($kind !== 'AT' && $kind !== 'AB') {
+        echo json_encode(['ok' => false, 'message' => 'Choisissez Agent de terrain ou Agent de bureau.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $fresh = pf_jobs_new_prefixed_code($kind);
+    $base = $kind === 'AB' ? 'https://paisiblefly.com/from-jobs-ab/' : 'https://paisiblefly.com/from-jobs/';
+    $shareUrl = $base . '?code=' . rawurlencode($fresh);
+    if ($pfJobsAgent !== '') {
+        $shareUrl .= '&agent=' . rawurlencode($pfJobsAgent);
+    }
+    echo json_encode([
+        'ok' => true,
+        'code' => $fresh,
+        'url' => $shareUrl,
+        'kind' => $kind,
+    ], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
@@ -1208,7 +1243,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
         $parrain = trim((string) ($_POST['parrain'] ?? ''));
         $codeAgent = strtoupper(trim((string) ($_POST['code_agent'] ?? '')));
-        if ($pfJobsEmbed && $pfJobsAgent !== '') {
+        if ($pfJobsAgent !== '') {
             $parrain = 'Un Agent';
             $codeAgent = $pfJobsAgent;
         }
@@ -1562,6 +1597,13 @@ if (isset($_GET['merci']) && is_array($_SESSION['pf_job_merci'] ?? null)) {
 if (isset($_GET['nouveau'])) {
     unset($_SESSION['pf_job_merci'], $_SESSION['pf_job_code'], $_SESSION['pf_job_offre']);
 }
+if (!is_array($editRow) && !isset($_GET['merci'])) {
+    $givenCode = strtoupper(trim((string) ($_GET['code'] ?? '')));
+    if (preg_match('/^AT-\d{3}-\d{3}$/', $givenCode) && !pf_jobs_code_exists($givenCode)) {
+        $_SESSION['pf_job_code'] = $givenCode;
+        $pfJobsSharedCode = $givenCode;
+    }
+}
 if (empty($_SESSION['pf_job_csrf'])) {
     $_SESSION['pf_job_csrf'] = bin2hex(random_bytes(16));
 }
@@ -1572,6 +1614,12 @@ if (is_array($editRow)) {
 } else {
     $codeAffiche = $merci ? $merciCode : pf_jobs_ensure_code();
     $offreAffiche = $merci && $merciOffre !== '' ? $merciOffre : pf_jobs_offer_code();
+}
+if ($pfJobsSharedCode === '' && (string) ($_POST['shared_code'] ?? '') === '1') {
+    $postedShared = strtoupper(trim((string) ($_POST['code'] ?? '')));
+    if (preg_match('/^AT-\d{3}-\d{3}$/', $postedShared)) {
+        $pfJobsSharedCode = $postedShared;
+    }
 }
 $csrf = (string) $_SESSION['pf_job_csrf'];
 if (is_file(__DIR__ . '/includes/pf-loader.php')) {
@@ -2104,7 +2152,9 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
     html.is-work-embed #pf-bg-video { display: none !important; }
     html.is-work-embed .win { margin: 8px auto 20px; }
     body.is-work-embed select[data-locked],
-    body.is-work-embed input[data-locked] { pointer-events: none; background: #f8fafc; }
+    body.is-work-embed input[data-locked],
+    select[data-locked],
+    input[data-locked] { pointer-events: none; background: #f8fafc; }
   </style>
 </head>
 <body<?php echo $pfJobsEmbed ? ' class="is-work-embed"' : ''; ?>>
@@ -2174,10 +2224,15 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
       <input type="hidden" name="pf_jobs_form" value="1">
       <?php if ($pfJobsEmbed): ?>
       <input type="hidden" name="embed" value="work">
+      <?php endif; ?>
+      <?php if ($pfJobsAgent !== ''): ?>
       <input type="hidden" name="work_agent" value="<?php echo pf_jobs_h($pfJobsAgent); ?>">
       <?php endif; ?>
       <input type="hidden" name="csrf" value="<?php echo pf_jobs_h($csrf); ?>">
       <input type="hidden" name="code" value="<?php echo pf_jobs_h($codeAffiche); ?>">
+      <?php if ($pfJobsSharedCode !== ''): ?>
+      <input type="hidden" name="shared_code" value="1">
+      <?php endif; ?>
       <input type="hidden" name="offre_code" value="<?php echo pf_jobs_h($offreAffiche); ?>">
       <?php if (is_array($editRow)): ?>
       <input type="hidden" name="modifier" value="<?php echo pf_jobs_h($offreAffiche); ?>">
@@ -2222,6 +2277,9 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
           </label>
           <div class="codes-wrap">
             <span class="code-chip code-offre">Code de l’offre <b><?php echo pf_jobs_h($offreAffiche); ?></b></span>
+            <?php if ($pfJobsSharedCode !== ''): ?>
+            <span class="code-chip">Code agent <b><?php echo pf_jobs_h($pfJobsSharedCode); ?></b></span>
+            <?php endif; ?>
           </div>
         </div>
       </div>
@@ -2298,7 +2356,7 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
           </div>
           <div class="field-parrain">
             <label class="lab" for="parrain">Qui vous a parrainé ?</label>
-            <select id="parrain" name="parrain" required<?php echo ($pfJobsEmbed && $pfJobsAgent !== '') ? ' data-locked="1"' : ''; ?>>
+            <select id="parrain" name="parrain" required<?php echo ($pfJobsAgent !== '') ? ' data-locked="1"' : ''; ?>>
               <option value="">— Choisir —</option>
               <?php foreach (['Personne', 'Un Agent'] as $pOpt): ?>
                 <option value="<?php echo pf_jobs_h($pOpt); ?>"<?php echo $pfJobsParrain === $pOpt ? ' selected' : ''; ?>><?php echo pf_jobs_h($pOpt); ?></option>
@@ -2307,7 +2365,7 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
             <div id="agent-code-wrap">
               <label class="lab" for="code_agent">Code agent</label>
               <input type="text" id="code_agent" name="code_agent" placeholder="AT-XXX-XXX ou AB-XXX-XXX" maxlength="10" autocomplete="off" autocapitalize="characters" data-agent-code
-                     value="<?php echo pf_jobs_h($pfJobsCodeAgent); ?>"<?php echo ($pfJobsEmbed && $pfJobsAgent !== '') ? ' readonly data-locked="1"' : ''; ?>>
+                     value="<?php echo pf_jobs_h($pfJobsCodeAgent); ?>"<?php echo ($pfJobsAgent !== '') ? ' readonly data-locked="1"' : ''; ?>>
             </div>
           </div>
         </div>
@@ -2991,6 +3049,43 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
     }
   })();
   </script>
+  <?php if ($pfJobsEmbed && $pfJobsAgent !== ''): ?>
+  <script>
+  (function () {
+    var csrfEl = document.querySelector('input[name="csrf"]');
+    window.addEventListener('message', function (e) {
+      var data = e.data || {};
+      if (!data || data.type !== 'pf-job-new-code') return;
+      var host = '';
+      try { host = new URL(e.origin).hostname; } catch (err) { return; }
+      if (host !== 'work.paisiblefly.com' && host !== 'paisiblefly.com') return;
+      var kind = String(data.kind || '').toUpperCase();
+      if (kind !== 'AT' && kind !== 'AB') return;
+      var body = 'ajax=nouveau_code&csrf=' + encodeURIComponent(csrfEl ? csrfEl.value : '') + '&kind=' + encodeURIComponent(kind);
+      fetch('/jobs-send/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+        body: body,
+        credentials: 'same-origin'
+      }).then(function (r) { return r.json(); }).then(function (res) {
+        if (!window.parent || window.parent === window) return;
+        window.parent.postMessage({
+          type: 'pf-job-code-ready',
+          ok: !!(res && res.ok),
+          code: res && res.code ? String(res.code) : '',
+          url: res && res.url ? String(res.url) : '',
+          kind: kind,
+          ticket: data.ticket || 0,
+          message: res && res.message ? String(res.message) : ''
+        }, e.origin);
+      }).catch(function () {
+        if (!window.parent || window.parent === window) return;
+        window.parent.postMessage({ type: 'pf-job-code-ready', ok: false, ticket: data.ticket || 0, message: 'Impossible de créer le code.' }, e.origin);
+      });
+    });
+  })();
+  </script>
+  <?php endif; ?>
 </body>
 </html>
 <?php
