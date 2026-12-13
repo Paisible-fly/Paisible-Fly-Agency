@@ -998,6 +998,19 @@ if (isset($_GET['pdf'])) {
     exit;
 }
 
+$pfJobsEmbed = ((string) ($_GET['embed'] ?? $_POST['embed'] ?? '')) === 'work';
+$pfJobsAgentRaw = strtoupper(trim((string) ($_GET['agent'] ?? $_POST['work_agent'] ?? '')));
+$pfJobsAgent = preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $pfJobsAgentRaw) ? $pfJobsAgentRaw : '';
+$pfJobsEmbedQuery = '';
+if ($pfJobsEmbed) {
+    $pfJobsEmbedQuery = 'embed=work';
+    if ($pfJobsAgent !== '') {
+        $pfJobsEmbedQuery .= '&agent=' . rawurlencode($pfJobsAgent);
+    }
+}
+$pfJobsParrain = ($pfJobsEmbed && $pfJobsAgent !== '') ? 'Un Agent' : (string) ($_POST['parrain'] ?? '');
+$pfJobsCodeAgent = ($pfJobsEmbed && $pfJobsAgent !== '') ? $pfJobsAgent : (string) ($_POST['code_agent'] ?? '');
+
 $err = '';
 $editRow = null;
 $editTokenView = '';
@@ -1195,6 +1208,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
         $parrain = trim((string) ($_POST['parrain'] ?? ''));
         $codeAgent = strtoupper(trim((string) ($_POST['code_agent'] ?? '')));
+        if ($pfJobsEmbed && $pfJobsAgent !== '') {
+            $parrain = 'Un Agent';
+            $codeAgent = $pfJobsAgent;
+        }
         if (!in_array($parrain, ['Personne', 'Un Agent'], true)) {
             throw new RuntimeException('Indiquez qui vous a parrainé.');
         }
@@ -1428,7 +1445,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             while (ob_get_level() > 0) {
                 @ob_end_clean();
             }
-            header('Location: /jobs-send/?modifier=' . rawurlencode($offreCode) . '&t=' . rawurlencode($editTokenView) . '&saved=1', true, 303);
+            header('Location: /jobs-send/?modifier=' . rawurlencode($offreCode) . '&t=' . rawurlencode($editTokenView) . '&saved=1' . ($pfJobsEmbedQuery !== '' ? '&' . $pfJobsEmbedQuery : ''), true, 303);
             exit;
         }
         $dueBase = strtotime((string) ($record['created_at'] ?? ''));
@@ -1470,7 +1487,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         while (ob_get_level() > 0) {
             @ob_end_clean();
         }
-        header('Location: /jobs-send/?merci=1', true, 303);
+        header('Location: /jobs-send/?merci=1' . ($pfJobsEmbedQuery !== '' ? '&' . $pfJobsEmbedQuery : ''), true, 303);
         header('Content-Length: 0');
         header('Connection: close');
         if (function_exists('fastcgi_finish_request')) {
@@ -2074,12 +2091,17 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
       .field-code-at { align-items: center; }
       .photo-box { justify-self: end; }
       .win { margin: 8px auto 16px; border-radius: 12px; }
-      .btn-go { width: 100%; max-width: none; min-width: 0; }
-      .actions { padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }
+    .btn-go { width: 100%; max-width: none; min-width: 0; }
+    .actions { padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }
     }
+    body.is-work-embed { background: #e8eef6; }
+    body.is-work-embed #pf-bg-video { display: none; }
+    body.is-work-embed .win { margin: 8px auto 20px; }
+    body.is-work-embed select[data-locked],
+    body.is-work-embed input[data-locked] { pointer-events: none; background: #f8fafc; }
   </style>
 </head>
-<body>
+<body<?php echo $pfJobsEmbed ? ' class="is-work-embed"' : ''; ?>>
   <video id="pf-bg-video" autoplay muted loop playsinline preload="auto">
     <source src="https://paisiblefly.com/jobs.mp4" type="video/mp4">
     <source src="https://paisiblefly.com/jobs" type="video/mp4">
@@ -2135,13 +2157,17 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
         </ol>
         <div class="merci-actions">
           <a class="dl" id="btn-pdf" href="<?php echo pf_jobs_h($merciPdf); ?>" target="_blank" rel="noopener">Télécharger le PDF</a>
-          <a class="back" id="btn-retour" href="/jobs-send/?nouveau=1">Retour</a>
+          <a class="back" id="btn-retour" href="/jobs-send/?nouveau=1<?php echo $pfJobsEmbedQuery !== '' ? '&amp;' . pf_jobs_h($pfJobsEmbedQuery) : ''; ?>">Retour</a>
         </div>
       </div>
       <div class="sheet-foot" aria-hidden="true"></div>
     <?php else: ?>
-    <form method="post" action="/jobs-send/" enctype="multipart/form-data" id="job-form" novalidate>
+    <form method="post" action="/jobs-send/<?php echo $pfJobsEmbedQuery !== '' ? '?' . pf_jobs_h($pfJobsEmbedQuery) : ''; ?>" enctype="multipart/form-data" id="job-form" novalidate>
       <input type="hidden" name="pf_jobs_form" value="1">
+      <?php if ($pfJobsEmbed): ?>
+      <input type="hidden" name="embed" value="work">
+      <input type="hidden" name="work_agent" value="<?php echo pf_jobs_h($pfJobsAgent); ?>">
+      <?php endif; ?>
       <input type="hidden" name="csrf" value="<?php echo pf_jobs_h($csrf); ?>">
       <input type="hidden" name="code" value="<?php echo pf_jobs_h($codeAffiche); ?>">
       <input type="hidden" name="offre_code" value="<?php echo pf_jobs_h($offreAffiche); ?>">
@@ -2264,16 +2290,16 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
           </div>
           <div class="field-parrain">
             <label class="lab" for="parrain">Qui vous a parrainé ?</label>
-            <select id="parrain" name="parrain" required>
+            <select id="parrain" name="parrain" required<?php echo ($pfJobsEmbed && $pfJobsAgent !== '') ? ' data-locked="1"' : ''; ?>>
               <option value="">— Choisir —</option>
               <?php foreach (['Personne', 'Un Agent'] as $pOpt): ?>
-                <option value="<?php echo pf_jobs_h($pOpt); ?>"<?php echo ((string) ($_POST['parrain'] ?? '') === $pOpt) ? ' selected' : ''; ?>><?php echo pf_jobs_h($pOpt); ?></option>
+                <option value="<?php echo pf_jobs_h($pOpt); ?>"<?php echo $pfJobsParrain === $pOpt ? ' selected' : ''; ?>><?php echo pf_jobs_h($pOpt); ?></option>
               <?php endforeach; ?>
             </select>
             <div id="agent-code-wrap">
               <label class="lab" for="code_agent">Code agent</label>
               <input type="text" id="code_agent" name="code_agent" placeholder="AT-XXX-XXX ou AB-XXX-XXX" maxlength="10" autocomplete="off" autocapitalize="characters" data-agent-code
-                     value="<?php echo pf_jobs_h((string) ($_POST['code_agent'] ?? '')); ?>">
+                     value="<?php echo pf_jobs_h($pfJobsCodeAgent); ?>"<?php echo ($pfJobsEmbed && $pfJobsAgent !== '') ? ' readonly data-locked="1"' : ''; ?>>
             </div>
           </div>
         </div>
@@ -2427,9 +2453,9 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
       if (backBtn) {
         backBtn.addEventListener('click', function (e) {
           e.preventDefault();
-          var url = '/jobs-send/?nouveau=1';
+          var url = '/jobs-send/?nouveau=1<?php echo $pfJobsEmbedQuery !== '' ? '&' . $pfJobsEmbedQuery : ''; ?>';
           try {
-            if (window.top && window.top !== window) window.top.location.replace(url);
+            if (<?php echo $pfJobsEmbed ? 'false' : 'true'; ?> && window.top && window.top !== window) window.top.location.replace(url);
             else window.location.replace(url);
           } catch (errGo) {
             window.location.replace(url);

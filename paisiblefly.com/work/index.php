@@ -3180,6 +3180,7 @@ if (!$pfMsgBureau) {
         <button type="button" class="msg-back" id="work-parrain-back"><i class="fa-solid fa-arrow-left"></i> Retour au menu</button>
         <div class="msg-head">Parrainages</div>
         <button type="button" class="work-ch" id="btn-nav-agents"><i class="fa-solid fa-user-plus"></i><span>Agents parrainés</span></button>
+        <button type="button" class="work-ch" id="btn-nav-formulaire"><i class="fa-solid fa-file-pen"></i><span>Formulaire</span></button>
         <button type="button" class="work-ch" id="btn-nav-suivi"><i class="fa-solid fa-chart-line"></i><span>Suivi</span></button>
       </nav>
       <nav id="work-msg-nav" aria-label="Menu Messages">
@@ -4349,6 +4350,12 @@ if (!$pfMsgBureau) {
     if (parrainBack) parrainBack.addEventListener('click', function () { setParrainMenu(false); });
     var agentsBtn = document.getElementById('btn-nav-agents');
     if (agentsBtn) agentsBtn.addEventListener('click', showAgents);
+    var formBtn = document.getElementById('btn-nav-formulaire');
+    if (formBtn) formBtn.addEventListener('click', function () {
+      setParrainMenu(true);
+      markParrain('btn-nav-formulaire');
+      openWorkJob('formulaire');
+    });
     var suiviBtn = document.getElementById('btn-nav-suivi');
     if (suiviBtn) suiviBtn.addEventListener('click', function () {
       showProfil(false);
@@ -4604,7 +4611,8 @@ if (!$pfMsgBureau) {
         rdv: [pfMsgBureau ? '/rendez-vous.php' : 'https://paisiblefly.com/rendez-vous.php?from=iframe&embed=work', 'Rendez-vous', false],
         passeport: ['https://paisiblefly.com/passeport.php?from=iframe&embed=work<?php $pfAg = is_array($user ?? null) ? strtoupper((string) ($user['code'] ?? '')) : ''; echo preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $pfAg) ? ('&agent=' . rawurlencode($pfAg)) : ''; ?>', 'Demande Passeport', false],
         visa: ['https://paisiblefly.com/reservez-voyage.php?from=iframe&embed=work<?php echo preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $pfAg) ? ('&agent=' . rawurlencode($pfAg)) : ''; ?>', 'Demande Visa', false],
-        nif: ['https://paisiblefly.com/nif.php?from=iframe&embed=work<?php echo preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $pfAg) ? ('&agent=' . rawurlencode($pfAg)) : ''; ?>', 'Demande NIF', false]
+        nif: ['https://paisiblefly.com/nif.php?from=iframe&embed=work<?php echo preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $pfAg) ? ('&agent=' . rawurlencode($pfAg)) : ''; ?>', 'Demande NIF', false],
+        formulaire: ['https://paisiblefly.com/from-jobs.php?from=iframe&embed=work<?php echo preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $pfAg) ? ('&agent=' . rawurlencode($pfAg)) : ''; ?>', 'Formulaire', false]
       };
       var spec = jobs[job];
       var frame = document.getElementById('work-job-view');
@@ -4628,7 +4636,7 @@ if (!$pfMsgBureau) {
       if (hello) hello.hidden = true;
       frame.title = spec[1];
       setJobShare(job);
-      var formJob = job === 'passeport' || job === 'visa' || job === 'nif' || job === 'eec' || job === 'dv' || job === 'tv' || job === 'rdv' || job === 'whatsapp' || job === 'tiktok' || job === 'instagram' || job === 'messenger';
+      var formJob = job === 'passeport' || job === 'visa' || job === 'nif' || job === 'formulaire' || job === 'eec' || job === 'dv' || job === 'tv' || job === 'rdv' || job === 'whatsapp' || job === 'tiktok' || job === 'instagram' || job === 'messenger';
       var loadEl = document.getElementById('pf-load');
       function revealJob() {
         if (loadEl) {
@@ -5540,6 +5548,7 @@ if (!$pfMsgBureau) {
       }
       if (kind === 'parrainmenu') { setParrainMenu(true); return; }
       if (kind === 'agents') { showAgents(); return; }
+      if (kind === 'formulaire') { setParrainMenu(true); markParrain('btn-nav-formulaire'); openWorkJob('formulaire'); return; }
       if (kind === 'suivi') { if (suiviBtn) suiviBtn.click(); return; }
       if (kind === 'board') { showProfil(false); markFind(el); return; }
       if (kind === 'reglages') {
@@ -5582,6 +5591,7 @@ if (!$pfMsgBureau) {
         var title = btn.querySelector('span');
         var name = title ? title.textContent : btn.textContent;
         if (btn.id === 'btn-nav-agents') push(name, 'Parrainages', 'agents', null);
+        else if (btn.id === 'btn-nav-formulaire') push(name, 'Parrainages', 'formulaire', null);
         else if (btn.id === 'btn-nav-suivi') push(name, 'Parrainages', 'suivi', document.querySelector('.proj.p2'));
       });
       document.querySelectorAll('#work-job-nav .work-ch').forEach(function (btn) {
