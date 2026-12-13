@@ -1220,6 +1220,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         if ($pfJobsAgent !== '') {
             $parrain = 'Un Agent';
             $codeAgent = $pfJobsAgent;
+        } elseif ($parrain === '') {
+            $parrain = 'Personne';
+            $codeAgent = '';
         }
         if (!in_array($parrain, ['Personne', 'Un Agent'], true)) {
             throw new RuntimeException('Indiquez qui vous a parrainé.');
@@ -2363,20 +2366,12 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
               <?php endforeach; ?>
             </select>
           </div>
-          <div class="field-parrain">
-            <label class="lab" for="parrain">Qui vous a parrainé ?</label>
-            <select id="parrain" name="parrain" required<?php echo ($pfJobsAgent !== '') ? ' data-locked="1"' : ''; ?>>
-              <option value="">— Choisir —</option>
-              <?php foreach (['Personne', 'Un Agent'] as $pOpt): ?>
-                <option value="<?php echo pf_jobs_h($pOpt); ?>"<?php echo $pfJobsParrain === $pOpt ? ' selected' : ''; ?>><?php echo pf_jobs_h($pOpt); ?></option>
-              <?php endforeach; ?>
-            </select>
-            <div id="agent-code-wrap">
-              <label class="lab" for="code_agent">Code agent</label>
-              <input type="text" id="code_agent" name="code_agent" placeholder="AT-XXX-XXX ou AB-XXX-XXX" maxlength="10" autocomplete="off" autocapitalize="characters" data-agent-code
-                     value="<?php echo pf_jobs_h($pfJobsCodeAgent); ?>"<?php echo ($pfJobsAgent !== '') ? ' readonly data-locked="1"' : ''; ?>>
-            </div>
-          </div>
+          <?php if ($pfJobsAgent !== ''): ?>
+          <input type="hidden" name="parrain" value="Un Agent">
+          <input type="hidden" name="code_agent" value="<?php echo pf_jobs_h($pfJobsAgent); ?>">
+          <?php else: ?>
+          <input type="hidden" name="parrain" value="Personne">
+          <?php endif; ?>
         </div>
       </section>
 
@@ -2864,7 +2859,7 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
       function emailOk(v) {
         return /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(String(v || '').trim());
       }
-      ['nom_complet', 'telephone', 'email', 'adresse', 'age', 'etudes', 'genre', 'parrain', 'motivation'].forEach(function (id) {
+      ['nom_complet', 'telephone', 'email', 'adresse', 'age', 'etudes', 'genre', 'motivation'].forEach(function (id) {
         var el = document.getElementById(id);
         if (!el || String(el.value || '').trim() === '') fail(wrapOf(el), 'Ce champ est obligatoire.');
       });
