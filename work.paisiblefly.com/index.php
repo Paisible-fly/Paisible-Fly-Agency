@@ -1937,25 +1937,48 @@ if ($user && (string) ($_POST['ajax'] ?? '') === 'message_reply') {
     $text = trim((string) ($_POST['message'] ?? ''));
     $savedName = '';
     $savedLabel = '';
-    if (!empty($_FILES['fichier']['tmp_name']) && is_uploaded_file((string) $_FILES['fichier']['tmp_name'])) {
-        if (empty($last['envoi_fichier'])) {
+    $wantsFile = !empty($last['envoi_fichier']);
+    $wantsText = !empty($last['reponse']);
+    $uploadError = isset($_FILES['fichier']) ? (int) ($_FILES['fichier']['error'] ?? UPLOAD_ERR_NO_FILE) : UPLOAD_ERR_NO_FILE;
+    if ($uploadError !== UPLOAD_ERR_NO_FILE) {
+        if (!$wantsFile) {
             echo json_encode(array('success' => false, 'message' => 'L’envoi de fichier n’est pas ouvert.'), JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        if ($uploadError === UPLOAD_ERR_INI_SIZE || $uploadError === UPLOAD_ERR_FORM_SIZE) {
+            echo json_encode(array('success' => false, 'message' => 'Le fichier est trop lourd.'), JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        if ($uploadError !== UPLOAD_ERR_OK || empty($_FILES['fichier']['tmp_name']) || !is_uploaded_file((string) $_FILES['fichier']['tmp_name'])) {
+            echo json_encode(array('success' => false, 'message' => 'L’envoi du fichier a échoué. Réessayez.'), JSON_UNESCAPED_UNICODE);
             exit;
         }
         $ext = strtolower((string) pathinfo((string) ($_FILES['fichier']['name'] ?? ''), PATHINFO_EXTENSION));
         $ext = preg_replace('/[^a-z0-9]/', '', $ext) ?: 'bin';
         pf_work_boot();
         $root = rtrim(str_replace('\\', '/', (string) ($GLOBALS['pf_work_site'] ?? '')), '/');
+        if ($root === '') {
+            echo json_encode(array('success' => false, 'message' => 'Dossier du site introuvable. Réessayez.'), JSON_UNESCAPED_UNICODE);
+            exit;
+        }
         $box = $root . '/generated/jobs/messages';
-        if (!is_dir($box)) {
-            @mkdir($box, 0755, true);
+        if (!is_dir($box) && !@mkdir($box, 0755, true) && !is_dir($box)) {
+            echo json_encode(array('success' => false, 'message' => 'Impossible d’enregistrer le fichier. Réessayez.'), JSON_UNESCAPED_UNICODE);
+            exit;
         }
         $savedName = preg_replace('/[^A-Z0-9\-]/', '', $code) . '-rep-' . date('YmdHis') . '.' . $ext;
         $savedLabel = trim((string) ($_FILES['fichier']['name'] ?? 'fichier'));
         if (!@move_uploaded_file((string) $_FILES['fichier']['tmp_name'], $box . '/' . $savedName)) {
-            $savedName = '';
+            echo json_encode(array('success' => false, 'message' => 'Impossible d’enregistrer le fichier. Réessayez.'), JSON_UNESCAPED_UNICODE);
+            exit;
         }
-    } elseif ($text === '' || empty($last['reponse'])) {
+    } elseif ($text === '') {
+        $hint = ($wantsFile && !$wantsText)
+            ? 'Choisissez un fichier avant d’envoyer.'
+            : 'Écrivez votre réponse.';
+        echo json_encode(array('success' => false, 'message' => $hint), JSON_UNESCAPED_UNICODE);
+        exit;
+    } elseif (!$wantsText) {
         echo json_encode(array('success' => false, 'message' => 'La réponse n’est pas ouverte.'), JSON_UNESCAPED_UNICODE);
         exit;
     }
@@ -1968,7 +1991,8 @@ if ($user && (string) ($_POST['ajax'] ?? '') === 'message_reply') {
     $row['agent_msg_replied'] = true;
     $row['agent_msg_opened'] = true;
     @file_put_contents($path, json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX);
-    echo json_encode(array('success' => true, 'message' => 'Envoyé.', 'already_replied' => true), JSON_UNESCAPED_UNICODE);
+    $done = $savedName !== '' ? 'Fichier envoyé.' : 'Message envoyé.';
+    echo json_encode(array('success' => true, 'message' => $done, 'already_replied' => true), JSON_UNESCAPED_UNICODE);
     exit;
 }
 if ($user && (string) ($_POST['ajax'] ?? '') === 'message_open') {
@@ -2970,7 +2994,10 @@ if (!$pfMsgBureau) {
     .esp-msg-reply[hidden],.esp-msg-upload[hidden]{display:none}
     .esp-msg-reply textarea{min-height:80px;border:1.5px solid #bfdbfe;border-radius:12px;padding:.6rem;font:inherit}
     .esp-msg-reply button,.esp-msg-upload button{border:0;border-radius:999px;background:#2563eb;color:#fff;font-weight:800;padding:.65rem 1rem;cursor:pointer}
+    .esp-msg-reply button:disabled,.esp-msg-upload button:disabled{opacity:.65;cursor:wait}
     .esp-msg-upload label{font-size:.82rem;font-weight:700;color:#0b3d6e}
+    .esp-send-note{margin:0;min-height:1.1em;font-size:.8rem;font-weight:700;color:#b45309}
+    .esp-send-note.is-ok{color:#15803d}
     .esp-msg-doc{display:flex;align-items:center;gap:.7rem;padding:.7rem .75rem;border-radius:16px;background:#f8fbff;border:1.5px solid #bfdbfe;color:#0b3d6e;text-decoration:none;font-weight:750}
     .esp-msg-lock-hint{display:none;margin:.15rem 0 .75rem;font-size:.78rem;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:.55rem .7rem;font-weight:650}
     .esp-msg-lock-hint.is-on{display:block}
@@ -3413,17 +3440,18 @@ if (!$pfMsgBureau) {
       </div>
       <div class="esp-msg-lock-hint is-on" id="esp-msg-lock-hint">Case désactivée : en attente d’un message de l’administrateur pour votre dossier.</div>
       <div class="esp-msg-docs" id="esp-msg-docs"></div>
-      <form class="esp-msg-reply" id="esp-msg-reply" hidden>
+      <form class="esp-msg-reply" id="esp-msg-reply" method="post" action="/" hidden>
         <input type="hidden" name="csrf" value="<?= pf_h($csrf) ?>">
         <label for="esp-reply">Votre message</label>
         <textarea id="esp-reply" name="message" placeholder="Écrivez votre réponse..."></textarea>
         <button type="submit">Envoyer</button>
-        <p id="esp-reply-note"></p>
+        <p class="esp-send-note" id="esp-reply-note"></p>
       </form>
-      <form class="esp-msg-upload" id="esp-msg-upload" hidden>
+      <form class="esp-msg-upload" id="esp-msg-upload" method="post" action="/" enctype="multipart/form-data" hidden>
         <input type="hidden" name="csrf" value="<?= pf_h($csrf) ?>">
         <label>Envoyer un fichier<input type="file" name="fichier" id="esp-reply-file"></label>
         <button type="submit">Envoyer le fichier</button>
+        <p class="esp-send-note" id="esp-upload-note"></p>
       </form>
       <div class="esp-msg-lock-hint" id="esp-msg-done">Vous avez déjà répondu à ce message.</div>
     </div>
@@ -3924,23 +3952,44 @@ if (!$pfMsgBureau) {
     loadMessages();
     loadNotifs();
     function sendReply(form) {
+      var note = form.querySelector('.esp-send-note');
+      var fileInput = form.querySelector('input[type="file"]');
+      var btn = form.querySelector('button[type="submit"]');
+      var btnLabel = btn ? btn.textContent : '';
+      function say(text, ok) {
+        if (!note) return;
+        note.textContent = text || '';
+        note.classList.toggle('is-ok', !!ok);
+      }
+      if (fileInput && (!fileInput.files || !fileInput.files.length)) {
+        say('Choisissez un fichier avant d’envoyer.', false);
+        return;
+      }
       var fd = new FormData(form);
-      fd.append('ajax', 'message_reply');
-      var csrf = document.querySelector('input[name="csrf"]');
-      if (csrf) fd.append('csrf', csrf.value);
-      var note = document.getElementById('esp-reply-note');
+      fd.set('ajax', 'message_reply');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Envoi…';
+      }
       fetch('/', { method: 'POST', body: fd, credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (j) {
-          if (note) note.textContent = (j && j.message) || '';
-          if (j && j.success) {
+          var ok = !!(j && j.success);
+          say((j && j.message) || (ok ? 'Envoyé.' : 'Envoi impossible.'), ok);
+          if (ok) {
             form.reset();
             loadMessages();
             loadNotifs();
             pushAct('Message', 'Votre réponse a été envoyée à l’agence.');
           }
         })
-        .catch(function () { if (note) note.textContent = 'Erreur réseau.'; });
+        .catch(function () { say('Erreur réseau. Réessayez.', false); })
+        .then(function () {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = btnLabel;
+          }
+        });
     }
     var replyForm = document.getElementById('esp-msg-reply');
     var uploadForm = document.getElementById('esp-msg-upload');
