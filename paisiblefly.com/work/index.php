@@ -2711,14 +2711,14 @@ if (!$pfMsgBureau) {
     .nav-msg-count,.nav-btn.is-on .nav-msg-count{margin-left:auto;min-width:1.35rem;height:1.35rem;padding:0 .38rem;border-radius:999px;background:#e11d48;color:#fff;font-size:.68rem;font-weight:800;display:inline-flex;align-items:center;justify-content:center;align-self:center;flex:none}
     .nav-msg-count[hidden]{display:none !important}
     #side-main{display:flex;flex-direction:column;flex:1;min-height:0}
-    .side.is-msg #side-main,.side.is-work #side-main{display:none}
-    #work-msg-nav,#work-job-nav{display:none;flex-direction:column;gap:.35rem;flex:1;min-height:0;overflow:auto}
-    .side.is-msg #work-msg-nav,.side.is-work #work-job-nav{display:flex}
+    .side.is-msg #side-main,.side.is-work #side-main,.side.is-parrain #side-main{display:none}
+    #work-msg-nav,#work-job-nav,#work-parrain-nav{display:none;flex-direction:column;gap:.35rem;flex:1;min-height:0;overflow:auto}
+    .side.is-msg #work-msg-nav,.side.is-work #work-job-nav,.side.is-parrain #work-parrain-nav{display:flex}
     #work-job-list,#work-job-autres{display:flex;flex-direction:column;gap:.35rem;min-height:0}
     #work-job-autres[hidden]{display:none !important}
     #work-job-nav.is-autres #work-job-list{display:none}
-    #work-msg-nav .msg-back,#work-job-nav .msg-back{display:flex;align-items:center;gap:.65rem;width:100%;border:0;cursor:pointer;text-align:left;background:rgba(255,255,255,.14);color:#fff;border-radius:.85rem;padding:.7rem .9rem;font:inherit;font-weight:800;font-size:.86rem;margin-bottom:.35rem}
-    #work-msg-nav .msg-head,#work-job-nav .msg-head{padding:.15rem .35rem .45rem;font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.55)}
+    #work-msg-nav .msg-back,#work-job-nav .msg-back,#work-parrain-nav .msg-back{display:flex;align-items:center;gap:.65rem;width:100%;border:0;cursor:pointer;text-align:left;background:rgba(255,255,255,.14);color:#fff;border-radius:.85rem;padding:.7rem .9rem;font:inherit;font-weight:800;font-size:.86rem;margin-bottom:.35rem}
+    #work-msg-nav .msg-head,#work-job-nav .msg-head,#work-parrain-nav .msg-head{padding:.15rem .35rem .45rem;font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.55)}
     .work-ch{display:flex;align-items:center;gap:.7rem;width:100%;border:0;cursor:pointer;text-align:left;color:rgba(255,255,255,.92);background:transparent;border-radius:.85rem;padding:.72rem .8rem;font:inherit;font-weight:750;font-size:.88rem}
     .work-ch i{width:1.35rem;text-align:center;flex:none}
     .work-ch > span:not(.nav-msg-count){display:block;min-width:0;flex:1}
@@ -3151,11 +3151,7 @@ if (!$pfMsgBureau) {
       <button class="nav-btn" id="btn-nav-sec" type="button"><i class="fa-solid fa-folder-open"></i> Secrétariat</button>
       <button class="nav-btn" id="btn-nav-rdv" type="button"><i class="fa-regular fa-calendar-check"></i> Rendez-vous<span class="nav-msg-count" id="work-rdv-count" hidden>0</span></button>
       <button class="nav-btn" type="button"><i class="fa-regular fa-file-lines"></i> Rapport</button>
-      <button class="nav-btn" id="btn-nav-parrain" type="button" aria-expanded="false" aria-controls="nav-parrain"><i class="fa-solid fa-users"></i><span class="nav-label">Parrainages</span><i class="fa-solid fa-chevron-down nav-chev"></i></button>
-      <div class="nav-sub" id="nav-parrain" hidden>
-        <button class="nav-sub-item" id="btn-nav-agents" type="button"><i class="fa-solid fa-user-plus"></i><span>Agents parrainés</span></button>
-        <button class="nav-sub-item" id="btn-nav-suivi" type="button"><i class="fa-solid fa-chart-line"></i><span>Suivi</span></button>
-      </div>
+      <button class="nav-btn" id="btn-nav-parrain" type="button"><i class="fa-solid fa-users"></i> Parrainages</button>
       <button class="nav-btn" id="btn-nav-msg" type="button"><i class="fa-regular fa-comment"></i> Messages<span class="nav-msg-count" id="work-msg-total" hidden>0</span></button>
       <button class="nav-btn" id="btn-reglages" type="button"><i class="fa-solid fa-gear"></i> Réglages</button>
       <div class="side-card">
@@ -3179,6 +3175,12 @@ if (!$pfMsgBureau) {
         <button type="button" class="work-ch" data-job="passeport"><i class="fa-solid fa-passport"></i><span>Demande Passeport</span></button>
         <button type="button" class="work-ch" data-job="visa"><i class="fa-solid fa-stamp"></i><span>Demande Visa</span></button>
         </div>
+      </nav>
+      <nav id="work-parrain-nav" aria-label="Menu Parrainages">
+        <button type="button" class="msg-back" id="work-parrain-back"><i class="fa-solid fa-arrow-left"></i> Retour au menu</button>
+        <div class="msg-head">Parrainages</div>
+        <button type="button" class="work-ch" id="btn-nav-agents"><i class="fa-solid fa-user-plus"></i><span>Agents parrainés</span></button>
+        <button type="button" class="work-ch" id="btn-nav-suivi"><i class="fa-solid fa-chart-line"></i><span>Suivi</span></button>
       </nav>
       <nav id="work-msg-nav" aria-label="Menu Messages">
         <button type="button" class="msg-back" id="work-msg-back"><i class="fa-solid fa-arrow-left"></i> Retour au menu</button>
@@ -4283,18 +4285,21 @@ if (!$pfMsgBureau) {
     var boardBtn = document.getElementById('btn-nav-board');
     if (boardBtn) boardBtn.addEventListener('click', function () {
       var side = document.querySelector('.side');
-      if (side) side.classList.remove('is-msg', 'is-work');
+      if (side) side.classList.remove('is-msg', 'is-work', 'is-parrain');
       showProfil(false);
       setMenu(false);
     });
     var parrainBtn = document.getElementById('btn-nav-parrain');
-    var parrainSub = document.getElementById('nav-parrain');
     function setParrainMenu(on) {
-      if (parrainSub) parrainSub.hidden = !on;
-      if (parrainBtn) parrainBtn.setAttribute('aria-expanded', on ? 'true' : 'false');
+      var side = document.querySelector('.side');
+      if (side) {
+        side.classList.toggle('is-parrain', !!on);
+        if (on) side.classList.remove('is-msg', 'is-work');
+      }
+      if (on && window.matchMedia('(max-width: 900px)').matches) setMenu(true);
     }
     function markParrain(id) {
-      document.querySelectorAll('#nav-parrain .nav-sub-item').forEach(function (b) {
+      document.querySelectorAll('#work-parrain-nav .work-ch').forEach(function (b) {
         b.classList.toggle('is-on', b.id === id);
       });
     }
@@ -4315,7 +4320,7 @@ if (!$pfMsgBureau) {
     }
     function showAgents() {
       var side = document.querySelector('.side');
-      if (side) side.classList.remove('is-msg', 'is-work');
+      if (side) side.classList.remove('is-msg', 'is-work', 'is-parrain');
       var inbox = document.getElementById('work-inbox');
       if (inbox) inbox.hidden = true;
       document.body.classList.remove('is-channel');
@@ -4339,16 +4344,17 @@ if (!$pfMsgBureau) {
           if (box) box.innerHTML = '<p class="muted">Impossible de charger les agents parrainés.</p>';
         });
     }
-    if (parrainBtn) parrainBtn.addEventListener('click', function () {
-      setParrainMenu(!(parrainSub && !parrainSub.hidden));
-    });
+    if (parrainBtn) parrainBtn.addEventListener('click', function () { setParrainMenu(true); });
+    var parrainBack = document.getElementById('work-parrain-back');
+    if (parrainBack) parrainBack.addEventListener('click', function () { setParrainMenu(false); });
     var agentsBtn = document.getElementById('btn-nav-agents');
     if (agentsBtn) agentsBtn.addEventListener('click', showAgents);
     var suiviBtn = document.getElementById('btn-nav-suivi');
     if (suiviBtn) suiviBtn.addEventListener('click', function () {
-      if (boardBtn) boardBtn.click();
+      showProfil(false);
       setParrainMenu(true);
       markParrain('btn-nav-suivi');
+      setMenu(false);
       var card = document.querySelector('.proj.p2');
       if (card && card.scrollIntoView) {
         setTimeout(function () { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 40);
@@ -4357,7 +4363,7 @@ if (!$pfMsgBureau) {
     var reglages = document.getElementById('btn-reglages');
     if (reglages) reglages.addEventListener('click', function () {
       var side = document.querySelector('.side');
-      if (side) side.classList.remove('is-msg', 'is-work');
+      if (side) side.classList.remove('is-msg', 'is-work', 'is-parrain');
       showProfil(true);
       setMenu(false);
     });
@@ -4371,7 +4377,7 @@ if (!$pfMsgBureau) {
       var side = document.querySelector('.side');
       if (side) {
         side.classList.toggle('is-msg', !!on);
-        if (on) side.classList.remove('is-work');
+        if (on) side.classList.remove('is-work', 'is-parrain');
       }
       if (on && window.matchMedia('(max-width: 900px)').matches) setMenu(true);
     }
@@ -4379,14 +4385,14 @@ if (!$pfMsgBureau) {
       var side = document.querySelector('.side');
       if (side) {
         side.classList.toggle('is-work', !!on);
-        if (on) side.classList.remove('is-msg');
+        if (on) side.classList.remove('is-msg', 'is-parrain');
       }
       if (on && window.matchMedia('(max-width: 900px)').matches) setMenu(true);
     }
     var navRdv = document.getElementById('btn-nav-rdv');
     if (navRdv) navRdv.addEventListener('click', function () {
       var side = document.querySelector('.side');
-      if (side) side.classList.remove('is-msg', 'is-work');
+      if (side) side.classList.remove('is-msg', 'is-work', 'is-parrain');
       setMenu(false);
       if (!pfMsgBureau) {
         var ask = document.getElementById('pf-at-rdv');
@@ -5572,7 +5578,7 @@ if (!$pfMsgBureau) {
         else if (/suivi/i.test(name)) target = document.querySelector('.projects');
         push(name, 'Menu', kind, target);
       });
-      document.querySelectorAll('.side .nav-sub-item').forEach(function (btn) {
+      document.querySelectorAll('#work-parrain-nav .work-ch').forEach(function (btn) {
         var title = btn.querySelector('span');
         var name = title ? title.textContent : btn.textContent;
         if (btn.id === 'btn-nav-agents') push(name, 'Parrainages', 'agents', null);
