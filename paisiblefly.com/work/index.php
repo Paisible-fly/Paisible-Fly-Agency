@@ -2866,10 +2866,11 @@ if (!$pfMsgBureau) {
     #pf-job-share{position:fixed;z-index:47;top:max(10px, env(safe-area-inset-top));right:12px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
     #pf-job-share[hidden]{display:none !important}
     #pf-job-share .pf-share-btn{height:34px;border:0;border-radius:999px;padding:0 11px 0 9px;background:linear-gradient(180deg,#ff4d4d,#e10600);color:#fff;display:inline-flex;align-items:center;gap:6px;cursor:pointer;box-shadow:0 8px 18px rgba(225,6,0,.35);font:800 .78rem "Segoe UI",sans-serif}
-    #pf-job-share .pf-share-btn svg{width:16px;height:16px;display:block}
+    #pf-job-share .pf-share-btn i{font-size:.85rem}
     #pf-job-share .pf-share-menu{min-width:210px;padding:8px;border-radius:16px;background:#fff;box-shadow:0 18px 40px rgba(15,23,42,.18);display:flex;flex-direction:column;gap:4px}
     #pf-job-share .pf-share-menu[hidden]{display:none !important}
-    #pf-job-share .pf-share-menu button{display:flex;align-items:center;width:100%;border:0;background:transparent;border-radius:12px;padding:10px 12px;font:750 .92rem "Segoe UI",sans-serif;color:#0f172a;cursor:pointer;text-align:left}
+    #pf-job-share .pf-share-menu button{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;border-radius:12px;padding:10px 12px;font:750 .92rem "Segoe UI",sans-serif;color:#0f172a;cursor:pointer;text-align:left}
+    #pf-job-share .pf-share-menu button i{width:18px;text-align:center}
     #pf-job-share .pf-share-menu button.is-on{background:#eff6ff;color:#0b3d6e}
     #pf-job-share .pf-share-menu button:hover{background:#f8fafc}
     #pfJobShareToast{position:fixed;z-index:47;left:50%;bottom:max(24px, env(safe-area-inset-bottom));transform:translateX(-50%);background:#0b3d6e;color:#fff;border-radius:999px;padding:10px 16px;font:700 .86rem "Segoe UI",sans-serif}
@@ -3294,7 +3295,7 @@ if (!$pfMsgBureau) {
       <iframe id="work-job-view" title="Tombola Visa" hidden allow="autoplay; web-share; clipboard-write"></iframe>
       <div id="pf-job-share" hidden>
         <button type="button" class="pf-share-btn" id="pfJobShareBtn" aria-expanded="false" aria-haspopup="true" aria-label="Partager">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
+          <i class="fa-solid fa-share" aria-hidden="true"></i>
           <span>Partage</span>
         </button>
         <div class="pf-share-menu" id="pfJobShareMenu" hidden></div>
@@ -4213,9 +4214,15 @@ if (!$pfMsgBureau) {
           html += '<button type="button" data-page="' + page[0] + '">' + page[1] + '</button>';
         });
       }
-      html += '<button type="button" data-share="whatsapp">WhatsApp</button>';
-      html += '<button type="button" data-share="instagram">Instagram</button>';
-      html += '<button type="button" data-share="copy">Copier le lien</button>';
+      if (pfShareJob === 'formulaire') {
+        html += '<button type="button" data-share="whatsapp"><i class="fa-brands fa-whatsapp" style="color:#25d366"></i> WhatsApp</button>';
+        html += '<button type="button" data-share="instagram"><i class="fa-brands fa-instagram" style="color:#e1306c"></i> Instagram</button>';
+        html += '<button type="button" data-share="copy"><i class="fa-solid fa-link" style="color:#2563eb"></i> Copier le lien</button>';
+      } else {
+        html += '<button type="button" data-share="whatsapp">WhatsApp</button>';
+        html += '<button type="button" data-share="instagram">Instagram</button>';
+        html += '<button type="button" data-share="copy">Copier le lien</button>';
+      }
       pfShareMenu.innerHTML = html;
       pfShareMenu.hidden = true;
       if (pfShareBtn) pfShareBtn.setAttribute('aria-expanded', 'false');
