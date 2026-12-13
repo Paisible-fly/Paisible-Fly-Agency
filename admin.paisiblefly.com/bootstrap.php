@@ -339,7 +339,7 @@ $cfg = is_file($cfgFile) ? @include $cfgFile : array();
 if (!is_array($cfg)) {
     $cfg = array();
 }
-$adminPass = (string) ($cfg['admin_messages_password'] ?? 'PaisibleFly2026');
+$adminPass = (string) ($cfg['admin_messages_password'] ?? '');
 $agencyEmail = (string) ($cfg['agency_email'] ?? 'infos@paisiblefly.com');
 $pfAdminVideo = 'https://paisiblefly.com/admin-a.mp4';
 $pfAccueilVideo = 'https://paisiblefly.com/accueil-adm.mp4';

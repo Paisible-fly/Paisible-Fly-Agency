@@ -340,9 +340,6 @@ function pf_oa_is_pass($value)
     if ($value === '') {
         return false;
     }
-    if (strcasecmp($value, 'PaisibleFly2026') === 0) {
-        return true;
-    }
     global $adminPass, $cfg;
     if (is_string($adminPass) && $adminPass !== '' && $value === $adminPass) {
         return true;
