@@ -1007,6 +1007,8 @@ if (isset($_GET['pdf'])) {
 $pfJobsEmbed = ((string) ($_GET['embed'] ?? $_POST['embed'] ?? '')) === 'work';
 $pfJobsAgentRaw = strtoupper(trim((string) ($_GET['agent'] ?? $_POST['work_agent'] ?? '')));
 $pfJobsAgent = preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $pfJobsAgentRaw) ? $pfJobsAgentRaw : '';
+$pfJobsShareOn = $pfJobsEmbed && $pfJobsAgent !== '';
+$pfJobsShareUrl = $pfJobsShareOn ? ('https://paisiblefly.com/from-jobs/?agent=' . rawurlencode($pfJobsAgent)) : '';
 $pfJobsEmbedQuery = '';
 if ($pfJobsEmbed) {
     $pfJobsEmbedQuery = 'embed=work';
@@ -1625,6 +1627,7 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <style>
     :root {
       --navy:#0b3d6e; --red:#c1121f; --red-deep:#9b1c1c; --ink:#1a2332;
@@ -2114,6 +2117,26 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
     .btn-go { width: 100%; max-width: none; min-width: 0; }
     .actions { padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }
     }
+    body.is-work-embed .pf-share{position:fixed;z-index:90;top:max(12px, env(safe-area-inset-top));right:max(12px, env(safe-area-inset-right));display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+    body.is-work-embed .pf-share-btn{width:54px;height:54px;border:0;border-radius:50%;background:linear-gradient(180deg,#ff4d4d,#e10600);color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 10px 22px rgba(225,6,0,.35);animation:pfSharePulse 1.8s ease-in-out infinite}
+    body.is-work-embed .pf-share-btn i{font-size:1.15rem}
+    body.is-work-embed .pf-share-btn span{position:absolute;top:58px;right:0;font-size:.68rem;font-weight:800;color:#e10600;letter-spacing:.02em}
+    body.is-work-embed .pf-share-menu{min-width:196px;margin-top:18px;padding:8px;border:0;border-radius:16px;background:#fff;box-shadow:0 18px 40px rgba(15,23,42,.18);display:flex;flex-direction:column;gap:4px;transform-origin:top right;animation:pfShareIn .28s cubic-bezier(.2,.8,.2,1)}
+    body.is-work-embed .pf-share-menu[hidden]{display:none}
+    body.is-work-embed .pf-share-menu button{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;border-radius:12px;padding:10px 12px;font:inherit;font-weight:750;color:#0f172a;cursor:pointer;text-align:left}
+    body.is-work-embed .pf-share-menu button:hover{background:#f8fafc}
+    body.is-work-embed .pf-share-menu i{width:18px;text-align:center}
+    body.is-work-embed .pf-share-toast{position:fixed;left:50%;bottom:max(24px, env(safe-area-inset-bottom));transform:translateX(-50%);background:#0b3d6e;color:#fff;border-radius:999px;padding:10px 16px;font-size:.86rem;font-weight:700;z-index:91}
+    body.is-work-embed .pf-share-toast[hidden]{display:none}
+    @keyframes pfSharePulse{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-3px) scale(1.06)}}
+    @keyframes pfShareIn{from{opacity:0;transform:translateY(-8px) scale(.94)}to{opacity:1;transform:none}}
+    @media (min-width:901px){
+      body.is-work-embed .pf-share{right:2px;top:8px}
+      body.is-work-embed .pf-share-btn{width:auto;height:34px;border-radius:999px;padding:0 11px 0 9px;display:inline-flex;align-items:center;gap:6px;grid-template-columns:none}
+      body.is-work-embed .pf-share-btn i{font-size:.85rem}
+      body.is-work-embed .pf-share-btn span{position:static;color:#fff;font-size:.78rem}
+      body.is-work-embed .pf-share-menu{margin-top:0}
+    }
     html.is-work-embed,
     html.is-work-embed body {
       background: transparent !important;
@@ -2130,6 +2153,20 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
   </style>
 </head>
 <body<?php echo $pfJobsEmbed ? ' class="is-work-embed"' : ''; ?>>
+  <?php if ($pfJobsShareOn): ?>
+  <div class="pf-share">
+    <button type="button" class="pf-share-btn" id="pfShareBtn" aria-expanded="false" aria-haspopup="true" aria-label="Partager">
+      <i class="fa-solid fa-share" aria-hidden="true"></i>
+      <span>Partage</span>
+    </button>
+    <div class="pf-share-menu" id="pfShareMenu" hidden>
+      <button type="button" data-share="whatsapp"><i class="fa-brands fa-whatsapp" style="color:#25d366"></i> WhatsApp</button>
+      <button type="button" data-share="instagram"><i class="fa-brands fa-instagram" style="color:#e1306c"></i> Instagram</button>
+      <button type="button" data-share="copy"><i class="fa-solid fa-link" style="color:#2563eb"></i> Copier le lien</button>
+    </div>
+  </div>
+  <p class="pf-share-toast" id="pfShareToast" hidden>Lien copié</p>
+  <?php endif; ?>
   <?php if (!$pfJobsEmbed): ?>
   <video id="pf-bg-video" autoplay muted loop playsinline preload="auto">
     <source src="https://paisiblefly.com/jobs.mp4" type="video/mp4">
@@ -3021,6 +3058,79 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
     }
   })();
   </script>
+  <?php if ($pfJobsShareOn): ?>
+  <script>
+  (function () {
+    var shareBtn = document.getElementById('pfShareBtn');
+    var shareMenu = document.getElementById('pfShareMenu');
+    var shareToast = document.getElementById('pfShareToast');
+    var shareUrl = <?= json_encode($pfJobsShareUrl, JSON_UNESCAPED_UNICODE) ?>;
+    function shareCopied() {
+      if (!shareToast) return;
+      shareToast.hidden = false;
+      window.setTimeout(function () { shareToast.hidden = true; }, 1800);
+    }
+    function copyShare() {
+      if (!shareUrl) return;
+      var area = document.createElement('textarea');
+      area.value = shareUrl;
+      area.setAttribute('readonly', 'readonly');
+      area.style.cssText = 'position:fixed;top:8px;left:8px;width:2px;height:2px;opacity:0;';
+      document.body.appendChild(area);
+      area.focus();
+      area.select();
+      try { area.setSelectionRange(0, shareUrl.length); } catch (e) {}
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e2) {}
+      area.remove();
+      if (ok) { shareCopied(); return; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(shareUrl).then(shareCopied).catch(function () {});
+      }
+    }
+    function closeShare() {
+      if (!shareMenu || !shareBtn) return;
+      shareMenu.hidden = true;
+      shareBtn.setAttribute('aria-expanded', 'false');
+    }
+    if (!shareBtn || !shareMenu || !shareUrl) return;
+    shareBtn.addEventListener('click', function () {
+      var phone = window.matchMedia('(max-width: 900px)').matches || window.navigator.standalone;
+      if (phone && navigator.share) {
+        navigator.share({ title: 'Paisible Fly', text: 'Postulez chez Paisible Fly.', url: shareUrl }).catch(function (err) {
+          if (err && err.name === 'AbortError') return;
+          shareMenu.hidden = false;
+          shareBtn.setAttribute('aria-expanded', 'true');
+        });
+        return;
+      }
+      var open = shareMenu.hidden;
+      shareMenu.hidden = !open;
+      shareBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    shareMenu.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-share]');
+      if (!b) return;
+      var kind = b.getAttribute('data-share');
+      if (kind === 'whatsapp') {
+        window.open('https://wa.me/?text=' + encodeURIComponent('Postulez chez Paisible Fly : ' + shareUrl), '_blank', 'noopener');
+      } else if (kind === 'instagram') {
+        if (navigator.share) {
+          navigator.share({ title: 'Paisible Fly', text: 'Postulez chez Paisible Fly.', url: shareUrl }).catch(function () { copyShare(); });
+        } else {
+          copyShare();
+        }
+      } else {
+        copyShare();
+      }
+      closeShare();
+    });
+    document.addEventListener('click', function (e) {
+      if (!shareBtn.contains(e.target) && !shareMenu.contains(e.target)) closeShare();
+    });
+  })();
+  </script>
+  <?php endif; ?>
 </body>
 </html>
 <?php

@@ -4187,11 +4187,18 @@ if (!$pfMsgBureau) {
     }
     function setJobShare(job) {
       if (!pfShareBox || !pfShareMenu) return;
+      if (job === 'formulaire') {
+        pfShareBox.hidden = true;
+        pfShareMenu.hidden = true;
+        pfShareSlug = '';
+        pfShareJob = '';
+        pfFormShareUrl = '';
+        return;
+      }
       var pages = {
         passeport: [['passeport-basic', 'Basic'], ['passeport-standard', 'Standard'], ['passeport-premium', 'Premium'], ['passeport-credit', 'À crédit']],
         nif: 'nif',
-        visa: 'reservez-voyage',
-        formulaire: 'formulaire'
+        visa: 'reservez-voyage'
       };
       var spec = pages[job];
       if (!spec || !pfShareAgent) {
@@ -4202,27 +4209,19 @@ if (!$pfMsgBureau) {
         pfFormShareUrl = '';
         return;
       }
-      pfShareJob = job === 'formulaire' ? 'formulaire' : '';
-      pfShareSlug = (pfShareJob || typeof spec !== 'string') ? '' : spec;
+      pfShareJob = '';
+      pfShareSlug = typeof spec !== 'string' ? '' : spec;
       pfShareLive = '';
-      pfFormShareUrl = pfShareJob === 'formulaire'
-        ? ('https://paisiblefly.com/from-jobs/?agent=' + encodeURIComponent(pfShareAgent))
-        : '';
+      pfFormShareUrl = '';
       var html = '';
-      if (!pfShareSlug && pfShareJob !== 'formulaire') {
+      if (!pfShareSlug) {
         spec.forEach(function (page) {
           html += '<button type="button" data-page="' + page[0] + '">' + page[1] + '</button>';
         });
       }
-      if (pfShareJob === 'formulaire') {
-        html += '<button type="button" data-share="whatsapp"><i class="fa-brands fa-whatsapp" style="color:#25d366"></i> WhatsApp</button>';
-        html += '<button type="button" data-share="instagram"><i class="fa-brands fa-instagram" style="color:#e1306c"></i> Instagram</button>';
-        html += '<button type="button" data-share="copy"><i class="fa-solid fa-link" style="color:#2563eb"></i> Copier le lien</button>';
-      } else {
-        html += '<button type="button" data-share="whatsapp">WhatsApp</button>';
-        html += '<button type="button" data-share="instagram">Instagram</button>';
-        html += '<button type="button" data-share="copy">Copier le lien</button>';
-      }
+      html += '<button type="button" data-share="whatsapp">WhatsApp</button>';
+      html += '<button type="button" data-share="instagram">Instagram</button>';
+      html += '<button type="button" data-share="copy">Copier le lien</button>';
       pfShareMenu.innerHTML = html;
       pfShareMenu.hidden = true;
       if (pfShareBtn) pfShareBtn.setAttribute('aria-expanded', 'false');
@@ -4238,14 +4237,6 @@ if (!$pfMsgBureau) {
     if (pfShareBtn && pfShareMenu) {
       pfShareBtn.addEventListener('click', function () {
         var slug = pfShareCurrentSlug();
-        if (pfSharePhone() && navigator.share && pfShareJob === 'formulaire' && pfFormShareUrl) {
-          navigator.share({ title: 'Paisible Fly', text: 'Postulez chez Paisible Fly.', url: pfFormShareUrl }).catch(function (err) {
-            if (err && err.name === 'AbortError') return;
-            pfShareMenu.hidden = false;
-            pfShareBtn.setAttribute('aria-expanded', 'true');
-          });
-          return;
-        }
         if (pfSharePhone() && navigator.share && slug) {
           pfShareOpen(slug);
           return;
@@ -4647,7 +4638,7 @@ if (!$pfMsgBureau) {
         passeport: ['https://paisiblefly.com/passeport.php?from=iframe&embed=work<?php $pfAg = is_array($user ?? null) ? strtoupper((string) ($user['code'] ?? '')) : ''; echo preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $pfAg) ? ('&agent=' . rawurlencode($pfAg)) : ''; ?>', 'Demande Passeport', false],
         visa: ['https://paisiblefly.com/reservez-voyage.php?from=iframe&embed=work<?php echo preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $pfAg) ? ('&agent=' . rawurlencode($pfAg)) : ''; ?>', 'Demande Visa', false],
         nif: ['https://paisiblefly.com/nif.php?from=iframe&embed=work<?php echo preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $pfAg) ? ('&agent=' . rawurlencode($pfAg)) : ''; ?>', 'Demande NIF', false],
-        formulaire: ['https://paisiblefly.com/from-jobs.php?from=iframe&embed=work<?php echo preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $pfAg) ? ('&agent=' . rawurlencode($pfAg)) : ''; ?>', 'Formulaire', false]
+        formulaire: ['https://paisiblefly.com/from-jobs.php?from=iframe&embed=work&v=4<?php echo preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $pfAg) ? ('&agent=' . rawurlencode($pfAg)) : ''; ?>', 'Formulaire', false]
       };
       var spec = jobs[job];
       var frame = document.getElementById('work-job-view');
