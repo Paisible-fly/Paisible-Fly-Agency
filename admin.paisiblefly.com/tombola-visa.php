@@ -1,0 +1,1133 @@
+<?php
+require_once __DIR__ . '/bootstrap.php';
+pf_sub_require_login();
+$pfLoaderFile = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/') . '/includes/pf-loader.php';
+if (is_file($pfLoaderFile)) {
+    require_once $pfLoaderFile;
+}
+
+function pf_tv_stamp(array $row): int
+{
+    $ts = strtotime((string) ($row['created_at'] ?? ''));
+    if ($ts !== false) {
+        return $ts;
+    }
+    $pl = is_array($row['payload'] ?? null) ? $row['payload'] : array();
+    $raw = trim((string) ($pl['date_candidature'] ?? ''));
+    if (preg_match('/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2}))?$/', $raw, $m)) {
+        $ts = strtotime($m[3] . '-' . $m[2] . '-' . $m[1] . ' ' . ($m[4] ?? '00') . ':' . ($m[5] ?? '00') . ':00');
+        return $ts === false ? 0 : $ts;
+    }
+    return 0;
+}
+
+function pf_tv_bloc(array $row): string
+{
+    $flag = strtolower(trim((string) ($row['tv_bloc'] ?? '')));
+    $known = array('traitement', 'refuse', 'supprime', 'approuve');
+    if (in_array($flag, $known, true)) {
+        return $flag;
+    }
+    $st = strtolower(trim((string) ($row['status'] ?? '')));
+    $map = array(
+        'traitement' => 'traitement',
+        'en_traitement' => 'traitement',
+        'refuse' => 'refuse',
+        'refusé' => 'refuse',
+        'réfusé' => 'refuse',
+        'rejete' => 'refuse',
+        'rejeté' => 'refuse',
+        'supprime' => 'supprime',
+        'supprimé' => 'supprime',
+        'approuve' => 'approuve',
+        'approuvé' => 'approuve',
+    );
+    if (isset($map[$st]) && $st !== 'en_cours') {
+        return $map[$st];
+    }
+    $ts = pf_tv_stamp($row);
+    if ($ts > 0 && (time() - $ts) >= 86400) {
+        return 'non_presente';
+    }
+    return 'nouveaux';
+}
+
+function pf_tv_provenance(array $row): string
+{
+    $pl = is_array($row['payload'] ?? null) ? $row['payload'] : array();
+    foreach (array($row['agent_code'] ?? '', $pl['agent_code'] ?? '', $pl['agent'] ?? '') as $raw) {
+        $agent = strtoupper(trim((string) $raw));
+        if (preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $agent)) {
+            return $agent;
+        }
+    }
+    return 'Source d\'origine';
+}
+
+function pf_tv_pack(): array
+{
+    $dir = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/') . '/generated/tombola';
+    $lists = array(
+        'nouveaux' => array(),
+        'non_presente' => array(),
+        'traitement' => array(),
+        'refuse' => array(),
+        'supprime' => array(),
+        'approuve' => array(),
+    );
+    foreach (glob($dir . '/TV-*.json') ?: array() as $file) {
+        $row = json_decode((string) @file_get_contents($file), true);
+        if (!is_array($row)) {
+            continue;
+        }
+        $code = strtoupper(trim((string) ($row['code'] ?? '')));
+        if (!preg_match('/^TV-\d{3}-\d{3}$/', $code)) {
+            continue;
+        }
+        $pl = is_array($row['payload'] ?? null) ? $row['payload'] : array();
+        $bloc = pf_tv_bloc($row);
+        $lists[$bloc][] = array(
+            'code' => $code,
+            'nom' => trim((string) ($pl['nom_complet'] ?? ($row['nom'] ?? ''))),
+            'tel' => trim((string) ($pl['telephone'] ?? '')),
+            'email' => trim((string) ($pl['email'] ?? '')),
+            'date' => trim((string) ($pl['date_candidature'] ?? '')),
+            'type' => trim((string) ($pl['type_label'] ?? '')),
+            'provenance' => pf_tv_provenance($row),
+            'ts' => pf_tv_stamp($row),
+        );
+    }
+    foreach ($lists as $key => $rows) {
+        usort($rows, static function ($a, $b) {
+            return ((int) $b['ts']) <=> ((int) $a['ts']);
+        });
+        $lists[$key] = $rows;
+    }
+    $counts = array();
+    foreach ($lists as $key => $rows) {
+        $counts[$key] = count($rows);
+    }
+    return array('lists' => $lists, 'counts' => $counts);
+}
+
+function pf_tv_dir(): string
+{
+    if (!function_exists('pf_sub_site_root')) {
+        return '';
+    }
+    return rtrim(str_replace('\\', '/', pf_sub_site_root()), '/') . '/generated/tombola';
+}
+
+function pf_tv_read(string $code): ?array
+{
+    $code = strtoupper(trim($code));
+    if (!preg_match('/^TV-\d{3}-\d{3}$/', $code)) {
+        return null;
+    }
+    $file = pf_tv_dir() . '/' . $code . '.json';
+    if (!is_file($file)) {
+        return null;
+    }
+    $row = json_decode((string) file_get_contents($file), true);
+    return is_array($row) ? $row : null;
+}
+
+function pf_tv_fee_label(string $type): string
+{
+    if ($type === 'couple') {
+        return '20,00 $';
+    }
+    if ($type === 'famille' || $type === 'enfants_uniquement') {
+        return '30,00 $';
+    }
+    return '10,00 $';
+}
+
+function pf_tv_total_label(string $type): string
+{
+    $fc = 5000;
+    $base = 10.0;
+    if ($type === 'couple') {
+        $fc = 10000;
+        $base = 20.0;
+    } elseif ($type === 'famille' || $type === 'enfants_uniquement') {
+        $fc = 15000;
+        $base = 30.0;
+    }
+    $total = $base + ($fc / 2260.94);
+    return number_format($total, 2, ',', ' ') . ' $';
+}
+
+function pf_tv_frais_parts(string $type, bool $paid): array
+{
+    $n = '5 000 FC';
+    if ($type === 'couple') {
+        $n = '10 000 FC';
+    } elseif ($type === 'famille' || $type === 'enfants_uniquement') {
+        $n = '15 000 FC';
+    }
+    return array($n, $paid ? ' déjà payé' : ' à payé');
+}
+
+function pf_tv_fold(string $value): string
+{
+    $value = strtolower(trim($value));
+    return strtr($value, array(
+        'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
+        'à' => 'a', 'â' => 'a', 'ù' => 'u', 'û' => 'u',
+        'ô' => 'o', 'î' => 'i', 'ï' => 'i', 'ç' => 'c',
+    ));
+}
+
+function pf_tv_is_oui(string $value): bool
+{
+    $value = pf_tv_fold($value);
+    return $value === 'oui' || $value === 'yes' || $value === '1';
+}
+
+/** @return array<string,int> */
+function pf_tv_weights(): array
+{
+    return array(
+        'Suisse' => 97,
+        'Égypte' => 95,
+        'Algérie' => 94,
+        'Malaisie' => 90,
+        'Maroc' => 89,
+        'Corée du Sud' => 78,
+        'Brésil' => 78,
+        'Dubaï' => 74,
+        'Turquie' => 66,
+        'Canada' => 43,
+    );
+}
+
+/**
+ * Tout le monde reçoit un pays. Le profil choisit la liste, le % choisit le pays.
+ * Sans passeport : Algérie, Malaisie, Égypte.
+ * Passeport, sans voyage : Suisse, Brésil, Turquie, Corée du Sud + les trois ci-dessus.
+ * Passeport et voyage : tous les pays.
+ * @return list<string>
+ */
+function pf_tv_eligible(array $pl): array
+{
+    $low = array('Algérie', 'Malaisie', 'Égypte');
+    if (!pf_tv_is_oui((string) ($pl['passeport'] ?? ''))) {
+        return $low;
+    }
+    if (!pf_tv_is_oui((string) ($pl['voyage'] ?? ''))) {
+        return array('Suisse', 'Brésil', 'Turquie', 'Corée du Sud', 'Algérie', 'Malaisie', 'Égypte');
+    }
+    return array_keys(pf_tv_weights());
+}
+
+function pf_tv_canon(string $pays, array $eligible): string
+{
+    $fold = pf_tv_fold($pays);
+    foreach ($eligible as $name) {
+        if (pf_tv_fold($name) === $fold) {
+            return $name;
+        }
+    }
+    return '';
+}
+
+function pf_tv_flag_iso(string $pays): string
+{
+    $map = array(
+        'suisse' => 'ch',
+        'égypte' => 'eg',
+        'egypte' => 'eg',
+        'algérie' => 'dz',
+        'algerie' => 'dz',
+        'malaisie' => 'my',
+        'maroc' => 'ma',
+        'corée du sud' => 'kr',
+        'coree du sud' => 'kr',
+        'brésil' => 'br',
+        'bresil' => 'br',
+        'dubaï' => 'ae',
+        'dubai' => 'ae',
+        'turquie' => 'tr',
+        'canada' => 'ca',
+    );
+    return $map[strtolower(trim($pays))] ?? '';
+}
+
+function pf_tv_pick_country(string $code, array $eligible): string
+{
+    $weights = pf_tv_weights();
+    $total = 0;
+    foreach ($eligible as $name) {
+        $total += (int) ($weights[$name] ?? 0);
+    }
+    if ($total < 1) {
+        return '';
+    }
+    $n = abs(crc32($code)) % $total;
+    foreach ($eligible as $name) {
+        $n -= (int) ($weights[$name] ?? 0);
+        if ($n < 0) {
+            return $name;
+        }
+    }
+    return (string) $eligible[count($eligible) - 1];
+}
+
+function pf_tv_photo_file(array $row, string $code): string
+{
+    $dir = pf_tv_dir();
+    $stored = (string) ($row['photo_file'] ?? '');
+    if ($stored !== '' && is_file($stored)) {
+        return $stored;
+    }
+    foreach (array('jpg', 'jpeg', 'png', 'webp', 'gif') as $ext) {
+        $cand = $dir . '/photos/' . $code . '.' . $ext;
+        if (is_file($cand)) {
+            return $cand;
+        }
+    }
+    return '';
+}
+
+function pf_tv_inside(string $path, string $dir): bool
+{
+    $real = $path !== '' ? realpath($path) : false;
+    $root = $dir !== '' ? realpath($dir) : false;
+    if ($real === false || $root === false) {
+        return false;
+    }
+    $real = str_replace('\\', '/', $real);
+    $root = rtrim(str_replace('\\', '/', $root), '/');
+    return strpos($real, $root . '/') === 0;
+}
+
+$pfTvAjax = strtolower(trim((string) ($_GET['ajax'] ?? $_POST['ajax'] ?? '')));
+if ($pfTvAjax === 'mail_one' && strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) === 'POST') {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    $code = strtoupper(trim((string) ($_POST['code'] ?? '')));
+    if (!preg_match('/^TV-\d{3}-\d{3}$/', $code)) {
+        echo json_encode(array('ok' => false, 'error' => 'Code TV invalide.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    try {
+        pf_sub_require('includes/PfTombola.php');
+    } catch (Throwable $eReq) {
+    }
+    if (!class_exists('PfTombola', false) || !method_exists('PfTombola', 'sendSelectionMailByCode')) {
+        echo json_encode(array('ok' => false, 'code' => $code, 'error' => 'Module e-mail Tombola indisponible.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $sent = PfTombola::sendSelectionMailByCode($code);
+    echo json_encode(array(
+        'ok' => !empty($sent['ok']),
+        'code' => (string) ($sent['code'] ?? $code),
+        'nom' => (string) ($sent['nom'] ?? ''),
+        'email' => (string) ($sent['email'] ?? ''),
+        'error' => !empty($sent['ok']) ? '' : trim((string) ($sent['error'] ?? 'Envoi e-mail refusé.')),
+    ), JSON_UNESCAPED_UNICODE);
+    exit;
+}
+if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' || $pfTvAjax === 'bloc' || $pfTvAjax === 'frais') {
+    $code = strtoupper(trim((string) ($_GET['code'] ?? $_POST['code'] ?? '')));
+    $row = pf_tv_read($code);
+    $dir = pf_tv_dir();
+    if ($pfTvAjax === 'file') {
+        $kind = (string) ($_GET['kind'] ?? '');
+        $path = '';
+        if (is_array($row) && $kind === 'photo') {
+            $path = pf_tv_photo_file($row, $code);
+        } elseif ($kind === 'pdf') {
+            foreach (array($dir . '/pdf/' . $code . '.pdf', $dir . '/pdf/Convocation-' . $code . '.pdf') as $cand) {
+                if (is_file($cand)) {
+                    $path = $cand;
+                    break;
+                }
+            }
+        }
+        if (!pf_tv_inside($path, $dir)) {
+            http_response_code(404);
+            header('Content-Type: text/plain; charset=utf-8');
+            echo 'Fichier introuvable.';
+            exit;
+        }
+        $real = (string) realpath($path);
+        $mime = 'application/octet-stream';
+        if (function_exists('mime_content_type')) {
+            $detected = mime_content_type($real);
+            if (is_string($detected) && $detected !== '') {
+                $mime = $detected;
+            }
+        }
+        header('Content-Type: ' . $mime);
+        $disp = $kind === 'pdf' ? 'attachment' : 'inline';
+        header('Content-Disposition: ' . $disp . '; filename="' . basename($real) . '"');
+        header('Content-Length: ' . (string) filesize($real));
+        readfile($real);
+        exit;
+    }
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    if (!is_array($row)) {
+        echo json_encode(array('success' => false, 'message' => 'Dossier introuvable.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if ($pfTvAjax === 'message' && strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) === 'POST') {
+        $row['auth_texte'] = trim((string) ($_POST['texte'] ?? ''));
+        $row['allow_reply'] = (string) ($_POST['allow_reply'] ?? '') === '1';
+        $row['allow_file'] = (string) ($_POST['allow_file'] ?? '') === '1';
+        $json = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        if ($json !== false) {
+            file_put_contents($dir . '/' . $code . '.json', $json, LOCK_EX);
+        }
+    }
+    if ($pfTvAjax === 'bloc' && strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) === 'POST') {
+        $next = strtolower(trim((string) ($_POST['bloc'] ?? '')));
+        if (in_array($next, array('traitement', 'refuse', 'approuve', 'non_presente'), true)) {
+            $row['tv_bloc'] = $next;
+            if (in_array($next, array('approuve', 'non_presente'), true)) {
+                $eligibleNow = pf_tv_eligible(is_array($row['payload'] ?? null) ? $row['payload'] : array());
+                $kept = pf_tv_canon(trim((string) ($row['pays_attribue'] ?? '')), $eligibleNow);
+                $row['pays_attribue'] = $kept !== '' ? $kept : pf_tv_pick_country($code, $eligibleNow);
+            }
+            $json = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+            if ($json !== false) {
+                file_put_contents($dir . '/' . $code . '.json', $json, LOCK_EX);
+            }
+        }
+    }
+    if ($pfTvAjax === 'frais' && strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) === 'POST') {
+        $paidNow = (string) ($_POST['paye'] ?? '') === '1';
+        $row['frais_participation_paye'] = $paidNow;
+        $json = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        if ($json !== false) {
+            file_put_contents($dir . '/' . $code . '.json', $json, LOCK_EX);
+        }
+        $whoId = (string) ($_SESSION['pf_admin_user_id'] ?? '');
+        $whoName = trim((string) ($_SESSION['pf_admin_name'] ?? ''));
+        if ($whoName === '') {
+            $whoName = 'Admin';
+        }
+        try {
+            pf_sub_require('includes/PfAdminNotif.php');
+        } catch (Throwable $e) {
+        }
+        if (class_exists('PfAdminNotif', false)) {
+            PfAdminNotif::push(array(
+                'type' => $paidNow ? 'tv_frais' : 'tv_frais_off',
+                'title' => 'Frais de participation',
+                'body' => $paidNow
+                    ? ($whoName . ' à valider le frais de participation pour le dossier ' . $code)
+                    : ($whoName . ' a désactivé le frais de participation pour le dossier ' . $code),
+                'action' => 'ouvrir_admin',
+                'ref' => '/tombola-visa.php',
+                'actor_id' => $whoId,
+                'actor_name' => $whoName,
+            ));
+        }
+    }
+    $pl = is_array($row['payload'] ?? null) ? $row['payload'] : array();
+    $type = (string) ($pl['type'] ?? 'individuel');
+    $bloc = pf_tv_bloc($row);
+    $statusMap = array(
+        'nouveaux' => array('Nouveau', 'is-new'),
+        'traitement' => array('En cours', ''),
+        'non_presente' => array('Sélectionné', 'is-done'),
+        'approuve' => array('Approuvé', 'is-done'),
+        'refuse' => array('Refusé', 'is-no'),
+        'supprime' => array('Supprimé', 'is-no'),
+    );
+    $st = $statusMap[$bloc] ?? array('Nouveau', 'is-new');
+    $photo = pf_tv_photo_file($row, $code);
+    $pdf = '';
+    foreach (array($dir . '/pdf/' . $code . '.pdf', $dir . '/pdf/Convocation-' . $code . '.pdf') as $cand) {
+        if (is_file($cand)) {
+            $pdf = $cand;
+            break;
+        }
+    }
+    $showDest = in_array($bloc, array('approuve', 'non_presente'), true);
+    $eligible = pf_tv_eligible($pl);
+    $weights = pf_tv_weights();
+    $pays = pf_tv_canon(trim((string) ($row['pays_attribue'] ?? '')), $eligible);
+    if ($showDest && $pays === '') {
+        $pays = pf_tv_pick_country($code, $eligible);
+    }
+    if ($showDest && (string) ($row['pays_attribue'] ?? '') !== $pays) {
+        $row['pays_attribue'] = $pays;
+        $saved = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        if ($saved !== false) {
+            file_put_contents($dir . '/' . $code . '.json', $saved, LOCK_EX);
+        }
+    }
+    $frais = pf_tv_frais_parts($type, !empty($row['frais_participation_paye']));
+    $profilBits = array(
+        'Travail ' . (pf_tv_is_oui((string) ($pl['travail'] ?? '')) ? 'Oui' : 'Non'),
+        'Passeport ' . (pf_tv_is_oui((string) ($pl['passeport'] ?? '')) ? 'Oui' : 'Non'),
+        'Voyage ' . (pf_tv_is_oui((string) ($pl['voyage'] ?? '')) ? 'Oui' : 'Non'),
+    );
+    echo json_encode(array(
+        'success' => true,
+        'dossier' => array(
+            'code' => $code,
+            'nom' => trim((string) ($pl['nom_complet'] ?? ($row['nom'] ?? ''))),
+            'email' => trim((string) ($pl['email'] ?? '')),
+            'telephone' => trim((string) ($pl['telephone'] ?? '')),
+            'naissance' => trim((string) ($pl['naissance'] ?? '')),
+            'genre' => trim((string) ($pl['sexe'] ?? '')),
+            'etat_civil' => trim((string) ($pl['etat_civil'] ?? '')),
+            'passeport' => (pf_tv_is_oui((string) ($pl['passeport'] ?? '')) && trim((string) ($pl['passeport_numero'] ?? '')) !== '') ? trim((string) ($pl['passeport_numero'] ?? '')) : '',
+            'destination' => $showDest ? $pays : '',
+            'dest_flag' => ($showDest && $pays !== '') ? pf_tv_flag_iso($pays) : '',
+            'dest_pct' => ($pays !== '' && isset($weights[$pays])) ? (int) $weights[$pays] : 0,
+            'show_dest' => $showDest,
+            'profil' => implode(' · ', $profilBits),
+            'bloc' => $bloc,
+            'type' => trim((string) ($pl['type_label'] ?? '')),
+            'provenance' => pf_tv_provenance($row),
+            'soumission' => trim((string) ($pl['date_candidature'] ?? '')),
+            'prix' => pf_tv_fee_label($type),
+            'prix_total' => pf_tv_total_label($type),
+            'frais_montant' => $frais[0],
+            'frais_suite' => $frais[1],
+            'frais_paid' => !empty($row['frais_participation_paye']),
+            'status_label' => $st[0],
+            'status_class' => $st[1],
+            'has_photo' => $photo !== '',
+            'has_pdf' => $pdf !== '',
+            'auth_texte' => (string) ($row['auth_texte'] ?? ''),
+            'allow_reply' => !empty($row['allow_reply']),
+            'allow_file' => !empty($row['allow_file']),
+        ),
+    ), JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+$tv = pf_tv_pack();
+$c = $tv['counts'];
+$tvJson = json_encode($tv['lists'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS);
+if ($tvJson === false) {
+    $tvJson = '{}';
+}
+$pageTitle = 'Tombola Visa';
+$pageSub = 'Inscriptions';
+$pageNav = 'services';
+$pageService = 'tombola';
+require __DIR__ . '/layout/header.php';
+?>
+<style>
+.tv-blocs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;max-width:920px;width:100%}
+.hub-bloc{--bloc-accent:#0b3d6e;position:relative;background:#fff;border-radius:1rem;border:1px solid #e8eef7;padding:1.15rem 1rem 1rem 1.15rem;min-height:108px;overflow:hidden;box-shadow:0 8px 22px rgba(15,40,80,.08);cursor:pointer}
+.hub-bloc::before{content:'';position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--bloc-accent)}
+.hub-bloc::after{content:'';position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,var(--bloc-accent),transparent 85%)}
+.hub-bloc-tag{position:absolute;top:0;left:0;padding:.28rem .65rem;border-radius:0 0 .75rem 0;font-size:.62rem;font-weight:900;letter-spacing:.06em;color:#fff;background:var(--bloc-accent)}
+.hub-bloc-body{display:flex;align-items:center;gap:.75rem;margin-top:1.35rem}
+.hub-bloc-ico{width:2.6rem;height:2.6rem;border-radius:.85rem;display:inline-flex;align-items:center;justify-content:center;font-size:1.25rem;color:var(--bloc-accent);background:#f8fafc}
+.hub-bloc-label{flex:1;font-size:.92rem;font-weight:800;color:var(--bloc-accent);line-height:1.25}
+.hub-bloc-num{font-size:1.65rem;font-weight:900;color:var(--bloc-accent)}
+.hub-bloc.is-on{outline:2px solid var(--bloc-accent);outline-offset:2px}
+.b-tv-new{--bloc-accent:#2563eb}
+.b-tv-np{--bloc-accent:#f97316}
+.b-tv-go{--bloc-accent:#0ea5e9}
+.b-tv-no{--bloc-accent:#e11d48}
+.b-tv-del{--bloc-accent:#b91c1c}
+.b-tv-ok{--bloc-accent:#22c55e}
+#modal-hub-list{display:none;position:fixed;inset:0;z-index:280;align-items:center;justify-content:center;padding:1rem}
+#modal-hub-list.is-on{display:flex}
+.hub-list-veil{position:absolute;inset:0;background:rgba(2,12,27,.55);backdrop-filter:blur(3px)}
+.hub-list-panel{position:relative;z-index:1;width:min(640px,100%);max-height:min(82vh,720px);background:#fff;border-radius:1.15rem;box-shadow:0 24px 60px rgba(2,12,27,.28);display:flex;flex-direction:column;overflow:hidden}
+.hub-list-head{padding:1rem 1.15rem .85rem;border-bottom:1px solid #e2e8f0;display:flex;align-items:flex-start;gap:.75rem}
+.hub-list-head h3{margin:0;font-size:1.05rem;font-weight:900;color:#0b3d6e}
+.hub-list-head p{margin:.2rem 0 0;font-size:.8rem;color:#64748b}
+.hub-list-close{margin-left:auto;color:#94a3b8;font-size:1.15rem;background:transparent;border:0;cursor:pointer}
+.hub-list-body{overflow:auto;padding:.65rem .85rem .85rem;flex:1}
+.hub-list-row{display:grid;grid-template-columns:1fr auto;gap:.35rem .75rem;padding:.7rem .75rem;border:1px solid #e2e8f0;border-radius:.75rem;margin-bottom:.5rem;background:#f8fafc;width:100%;text-align:left;font:inherit;cursor:pointer;text-decoration:none;color:inherit}
+.tv-list-tools{display:flex;flex-direction:column;gap:.55rem;padding:.65rem .85rem .35rem;border-bottom:1px solid #e8eef5;background:#fff}
+.tv-search{width:100%;border:1px solid #cbd5e1;border-radius:.65rem;padding:.55rem .75rem;font:inherit;font-size:.92rem}
+.tv-search:focus{outline:2px solid #0b3d6e33;border-color:#0b3d6e}
+.tv-list-foot{display:flex;flex-direction:column;gap:.45rem;padding:.75rem .85rem .9rem;border-top:1px solid #e8eef5;background:#f8fafc}
+.tv-mail-btn{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;width:100%;border:0;border-radius:.75rem;padding:.75rem 1rem;background:#0b3d6e;color:#fff;font:inherit;font-weight:800;cursor:pointer;box-shadow:0 8px 18px rgba(11,61,110,.28)}
+.tv-mail-btn:hover{filter:brightness(1.05)}
+.tv-mail-btn:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}
+.tv-mail-status{min-height:1.2em;font-size:.86rem;color:#334155;font-weight:600}
+.tv-mail-status.is-err{color:#b91c1c}
+.tv-mail-status.is-ok{color:#047857}
+.hub-list-row:hover{border-color:#93c5fd;background:#eff6ff}
+.hub-list-code{font-weight:900;color:#0b3d6e;font-size:.88rem}
+.hub-list-name{font-weight:750;color:#0f172a}
+.hub-list-meta{font-size:.74rem;color:#64748b;grid-column:1/-1}
+.hub-list-prov{font-size:.74rem;font-weight:800;color:#0b3d6e;grid-column:1/-1}
+.hub-list-open{font-size:.72rem;font-weight:800;color:#2563eb}
+.hub-list-empty{text-align:center;color:#94a3b8;padding:1.5rem}
+.tv-back{border:0;background:#eff6ff;color:#1d4ed8;border-radius:.7rem;padding:.4rem .75rem;font-weight:800;cursor:pointer;margin-bottom:.7rem}
+.visa-pro{display:flex;flex-direction:column;gap:.85rem}
+.visa-auth{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;background:#d1fae5;color:#047857;border-radius:999px;padding:7px 12px;font-size:.72rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.visa-auth svg{width:16px;height:16px}
+.visa-banner{display:flex;align-items:center;gap:.85rem;background:linear-gradient(100deg,#1d4ed8 0%,#2563eb 55%,#1e40af 100%);color:#fff;border-radius:1.1rem;padding:.9rem 1rem;box-shadow:0 12px 26px rgba(29,78,216,.28)}
+.visa-book{width:58px;height:72px;flex:0 0 auto;border-radius:8px;background:#0b2a6b;border:2px solid #f5c542;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#f5c542}
+.visa-book svg{width:34px;height:34px}
+.visa-book b{font-size:8px;letter-spacing:.08em}
+.visa-code{min-width:0;display:flex;flex-direction:column}
+.visa-code span{font-size:.78rem;font-weight:800;letter-spacing:.16em}
+.visa-code strong{font-size:1.45rem;letter-spacing:.03em;line-height:1.1}
+.visa-rows{background:#fff;border:1px solid #e6eef8;border-radius:1rem;overflow:hidden}
+.visa-row{display:grid;grid-template-columns:22px 7.2rem minmax(0,1fr);gap:.55rem;align-items:center;padding:.7rem .8rem;border-bottom:1px solid #eef3f9}
+.visa-row:last-child{border-bottom:0}
+.visa-ico{color:#334155;display:grid}
+.visa-ico svg{width:18px;height:18px}
+.visa-lab{color:#64748b;font-weight:700;font-size:.86rem}
+.visa-row strong{text-align:right;color:#0f2744;font-weight:800;overflow-wrap:anywhere}
+.visa-pill{justify-self:end;display:inline-flex;border-radius:999px;padding:6px 12px;color:#fff!important;background:#f97316;font-size:.82rem}
+.visa-pill.is-ok{background:#16a34a}
+.visa-pill.is-no{background:#e11d48}
+.visa-note{display:flex;align-items:center;gap:.7rem;background:linear-gradient(180deg,#ecfdf5,#f0fdf4);border:1px solid #bbf7d0;border-radius:1rem;padding:.75rem .85rem}
+.visa-shield{width:42px;height:42px;border-radius:12px;background:#dcfce7;color:#16a34a;display:grid;place-items:center;flex:0 0 42px}
+.visa-shield svg{width:22px;height:22px}
+.visa-note strong{color:#166534;font-size:.9rem}
+#tv-detail[hidden],.tv-blocs[hidden]{display:none!important}
+#tv-detail{max-width:1100px}
+.tv-detail-head{display:flex;justify-content:space-between;gap:1rem;align-items:center;margin:0 0 .8rem}
+.tv-detail-head strong{color:#0b3d6e;font-size:1.35rem;font-weight:900;letter-spacing:.04em}
+.tv-detail-head button{background:#0b3d6e;border:0;color:#fff;border-radius:.7rem;padding:.45rem .9rem;font-weight:800;cursor:pointer}
+.pp-dossier-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.9rem}
+.pp-col{position:relative;display:flex;flex-direction:column;border:1px solid rgba(148,163,184,.28);border-radius:1.15rem;background:linear-gradient(165deg,#fff,#f8fbff);padding:.85rem .9rem 1rem;box-shadow:0 12px 28px rgba(11,61,110,.07)}
+.pp-col::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#0b3d6e,#0ea5e9 55%,#14b8a6)}
+.pp-col.docs::before{background:linear-gradient(90deg,#0f766e,#0891b2 50%,#2563eb)}
+.pp-col h3{margin:0 0 .55rem;color:#0b3d6e;font-size:.95rem}
+.visa-id{display:flex;align-items:center;gap:.7rem;margin-bottom:.45rem;padding-bottom:.45rem;border-bottom:1px solid #e2e8f0;flex-wrap:wrap}
+.visa-id img{width:3.4rem;height:3.4rem;border-radius:.9rem;object-fit:cover;border:2px solid #bae6fd}
+.visa-id-meta{min-width:0;flex:1}
+.visa-id-meta b{display:block;color:#0b3d6e;font-size:.95rem}
+.visa-id-meta span{display:block;color:#64748b;font-size:.75rem;font-weight:650}
+.visa-id-price{margin-left:auto;text-align:right;padding:.35rem .55rem;border:1.5px solid #0b3d6e;border-radius:.45rem;background:#f8fafc}
+.visa-id-price small{display:block;color:#64748b;font-size:.62rem;font-weight:800;text-transform:uppercase}
+.visa-id-price b{display:block;color:#0b3d6e;font-size:1.05rem}
+.pp-info-row{display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);gap:.2rem .5rem;align-items:center;padding:.22rem .3rem;font-size:.8rem}
+.pp-info-row .k{color:#64748b;font-weight:700;font-size:.65rem;letter-spacing:.02em;text-transform:uppercase}
+.pp-info-row .v{color:#0f172a;font-weight:750}
+.pp-status-pill{display:inline-flex;padding:.15rem .55rem;border-radius:999px;font-size:.72rem;font-weight:800;background:#ffedd5;color:#c2410c}
+.pp-status-pill.is-done{background:#d1fae5;color:#047857}
+.pp-status-pill.is-new{background:#dbeafe;color:#1d4ed8}
+.pp-status-pill.is-no{background:#ffe4e6;color:#be123c}
+.tv-flag{width:22px;height:16px;object-fit:cover;border-radius:2px;vertical-align:-3px;margin-right:.35rem;box-shadow:0 0 0 1px rgba(15,23,42,.12)}
+.tv-due{color:#dc2626;font-weight:800}
+.tv-paid{color:#1d4ed8;font-weight:800}
+.tv-prov{color:#1d4ed8;font-weight:800;text-decoration:none}
+.tv-prov:hover{text-decoration:underline}
+.tv-match{color:#047857;font-weight:800}
+.tv-miss{color:#be123c;font-weight:800}
+.visa-id img.tv-zoomable{cursor:zoom-in}
+#tv-zoom{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;background:rgba(8,16,48,.72);padding:24px}
+#tv-zoom[hidden]{display:none!important}
+#tv-zoom img{max-width:min(92vw,920px);max-height:78vh;border-radius:16px;transform-origin:center;transition:transform .12s ease;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+.tv-zoom-tools{position:absolute;top:16px;right:16px;display:flex;gap:.4rem}
+.tv-zoom-tools button{border:0;border-radius:999px;min-width:42px;height:42px;background:#fff;color:#0b3d6e;font-weight:800;cursor:pointer}
+.tv-st-btns,.tv-pay-btns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.55rem;margin:.75rem 0 0}
+.tv-st-btn,.tv-pay-btn{border:0;border-radius:999px;min-height:46px;background:#94a3b8;color:#fff;font-weight:800;cursor:pointer}
+.tv-st-btn.is-on{background:#0b3d6e}
+.tv-pay-btn.is-on{background:#16a34a}
+#pf-load.pf-ld-overlay{display:none}
+#pf-load.pf-ld-overlay.is-on{display:flex}
+#tv-pay-pop{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(8,16,48,.45)}
+#tv-pay-pop.is-on{display:flex}
+.tv-pay-card{width:min(420px,100%);background:#fff;border-radius:18px;padding:22px 18px 16px;text-align:center;box-shadow:0 18px 44px rgba(11,61,110,.28)}
+.tv-pay-card p{margin:0 0 16px;color:#0b3d6e;font-weight:750;line-height:1.4}
+.tv-pay-actions{display:flex;gap:10px}
+.tv-pay-actions button{flex:1;min-height:44px;border:0;border-radius:999px;color:#fff;font-weight:800;cursor:pointer}
+#tv-pay-ok,#tv-pay-done{background:#16a34a}
+#tv-pay-no{background:#64748b}
+#tv-pay-done{width:100%;min-height:44px;border:0;border-radius:999px;color:#fff;font-weight:800;cursor:pointer}
+.tv-io-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.9rem;margin-top:.85rem}
+.tv-io{background:#fff;border:1px solid #e2e8f0;border-radius:1.1rem;padding:.95rem 1rem 1.1rem}
+.tv-io h3{margin:0;color:#0b3d6e}
+.tv-io.msg{border-color:#bbf7d0}
+.tv-io.msg h3{color:#047857}
+.tv-io-top{display:flex;justify-content:space-between;align-items:center;gap:.6rem;margin-bottom:.7rem}
+.tv-dl{background:#e2e8f0;color:#334155;border-radius:999px;padding:.4rem .8rem;font-weight:800;font-size:.75rem;text-decoration:none}
+.tv-io p{margin:.45rem 0;color:#334155;font-size:.9rem}
+.tv-io p b{display:block;margin-bottom:.15rem}
+.tv-msg-box{background:#f8fafc;border:1px solid #e2e8f0;border-radius:.8rem;padding:.7rem .8rem;margin:.55rem 0 .8rem}
+.tv-msg-box span{display:block;color:#64748b;font-size:.75rem}
+.tv-msg-box b{color:#0f172a}
+.pp-docs-stack{display:flex;flex-direction:column;gap:.65rem;margin-bottom:.65rem}
+.pp-doc-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.65rem .75rem;align-items:center;border:1px solid #e2e8f0;border-radius:1rem;padding:.75rem .85rem;background:#fff}
+.pp-doc-card.is-missing{opacity:.72}
+.pp-doc-ico{width:2.4rem;height:2.4rem;border-radius:.8rem;display:inline-flex;align-items:center;justify-content:center;background:#e0f2fe;color:#0369a1}
+.pp-doc-title{font-weight:800;color:#0b3d6e;font-size:.86rem}
+.pp-doc-meta{margin:.15rem 0 0;font-size:.74rem;color:#64748b}
+.pp-doc-dl{color:#0369a1;font-size:.75rem;font-weight:800;text-decoration:none}
+.pp-doc-dl.is-off{color:#94a3b8;pointer-events:none}
+.tv-auth{background:linear-gradient(180deg,#faf5ff,#fff);border:1px solid #e9d5ff;border-radius:.9rem;padding:.65rem .7rem}
+.tv-auth h4{margin:0 0 .5rem;color:#6d28d9;font-size:.78rem;font-weight:900;letter-spacing:.06em;text-transform:uppercase}
+.tv-auth-checks{display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin-bottom:.5rem}
+.tv-chk{display:flex;align-items:flex-start;gap:.4rem;border:1px solid #e9d5ff;border-radius:.65rem;padding:.4rem .5rem;background:#fff;margin:0}
+.tv-chk b{display:block;font-size:.76rem}
+.tv-chk small{display:block;font-size:.65rem;color:#64748b;font-weight:600}
+.tv-auth-grid{display:grid;grid-template-columns:1.2fr .9fr;gap:.5rem}
+.tv-auth-grid textarea{width:100%;min-height:64px;border:1px solid #ddd6fe;border-radius:.6rem;padding:.45rem .55rem;font:inherit;font-size:.8rem}
+.tv-auth-save{margin-top:.55rem;width:100%;border:0;border-radius:.7rem;padding:.55rem .8rem;font-weight:900;font-size:.78rem;color:#fff;background:#10b981;cursor:pointer}
+.tv-auth-status{margin:.35rem 0 0;text-align:center;font-size:.72rem;font-weight:700;color:#64748b}
+.tv-auth-status.ok{color:#15803d}
+@media(max-width:900px){.tv-blocs,.pp-dossier-grid,.tv-auth-checks,.tv-auth-grid{grid-template-columns:1fr}}
+@media(max-width:900px){.tv-blocs{grid-template-columns:1fr}}
+</style>
+<section class="tv-blocs" id="tv-blocs">
+  <article class="hub-bloc b-tv-new" role="button" tabindex="0" data-tv="nouveaux">
+    <span class="hub-bloc-tag">BLOC 01</span>
+    <div class="hub-bloc-body"><span class="hub-bloc-ico"><i class="fa-solid fa-star"></i></span><span class="hub-bloc-label">Nouveaux</span><span class="hub-bloc-num"><?= (int) $c['nouveaux'] ?></span></div>
+  </article>
+  <article class="hub-bloc b-tv-np" role="button" tabindex="0" data-tv="non_presente">
+    <span class="hub-bloc-tag">BLOC 02</span>
+    <div class="hub-bloc-body"><span class="hub-bloc-ico"><i class="fa-regular fa-clock"></i></span><span class="hub-bloc-label">Approuvé non présenté</span><span class="hub-bloc-num"><?= (int) $c['non_presente'] ?></span></div>
+  </article>
+  <article class="hub-bloc b-tv-go" role="button" tabindex="0" data-tv="traitement">
+    <span class="hub-bloc-tag">BLOC 03</span>
+    <div class="hub-bloc-body"><span class="hub-bloc-ico"><i class="fa-solid fa-spinner"></i></span><span class="hub-bloc-label">Traitement en cours</span><span class="hub-bloc-num"><?= (int) $c['traitement'] ?></span></div>
+  </article>
+  <article class="hub-bloc b-tv-no" role="button" tabindex="0" data-tv="refuse">
+    <span class="hub-bloc-tag">BLOC 04</span>
+    <div class="hub-bloc-body"><span class="hub-bloc-ico"><i class="fa-solid fa-ban"></i></span><span class="hub-bloc-label">Candidature réfusé</span><span class="hub-bloc-num"><?= (int) $c['refuse'] ?></span></div>
+  </article>
+  <article class="hub-bloc b-tv-del" role="button" tabindex="0" data-tv="supprime">
+    <span class="hub-bloc-tag">BLOC 05</span>
+    <div class="hub-bloc-body"><span class="hub-bloc-ico"><i class="fa-solid fa-trash"></i></span><span class="hub-bloc-label">Dossier supprimer</span><span class="hub-bloc-num"><?= (int) $c['supprime'] ?></span></div>
+  </article>
+  <article class="hub-bloc b-tv-ok" role="button" tabindex="0" data-tv="approuve">
+    <span class="hub-bloc-tag">BLOC 06</span>
+    <div class="hub-bloc-body"><span class="hub-bloc-ico"><i class="fa-solid fa-circle-check"></i></span><span class="hub-bloc-label">Dossier Approuvé</span><span class="hub-bloc-num"><?= (int) $c['approuve'] ?></span></div>
+  </article>
+</section>
+<div id="tv-detail" hidden></div>
+<div id="tv-zoom" hidden>
+  <div class="tv-zoom-tools">
+    <button type="button" id="tv-zoom-out">−</button>
+    <button type="button" id="tv-zoom-in">+</button>
+    <button type="button" id="tv-zoom-x">Fermer</button>
+  </div>
+  <img id="tv-zoom-img" alt="Photo du candidat">
+</div>
+<div id="modal-hub-list" aria-hidden="true">
+  <div class="hub-list-veil" id="tv-veil"></div>
+  <div class="hub-list-panel" role="dialog">
+    <div class="hub-list-head">
+      <div>
+        <h3 id="tv-title">Dossiers</h3>
+        <p id="tv-desc"></p>
+      </div>
+      <button type="button" class="hub-list-close" id="tv-close" aria-label="Fermer"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="tv-list-tools">
+      <input type="search" class="tv-search" id="tv-search" placeholder="Rechercher TV-XXX-XXX" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="hub-list-body" id="tv-body"></div>
+    <div class="tv-list-foot">
+      <button type="button" class="tv-mail-btn" id="tv-mail-btn"><i class="fa-solid fa-envelope"></i> Envoie sur mail</button>
+      <div class="tv-mail-status" id="tv-mail-status" aria-live="polite"></div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var lists = <?= $tvJson ?>;
+  var titles = {
+    nouveaux: 'Nouveaux',
+    non_presente: 'Approuvé non présenté',
+    traitement: 'Traitement en cours',
+    refuse: 'Candidature réfusé',
+    supprime: 'Dossier supprimer',
+    approuve: 'Dossier Approuvé'
+  };
+  var modal = document.getElementById('modal-hub-list');
+  var body = document.getElementById('tv-body');
+  function esc(s) {
+    return String(s || '').replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+  var zoomScale = 1;
+  function paintZoom() {
+    var img = document.getElementById('tv-zoom-img');
+    if (img) img.style.transform = 'scale(' + zoomScale + ')';
+  }
+  function openZoom(src) {
+    var box = document.getElementById('tv-zoom');
+    var img = document.getElementById('tv-zoom-img');
+    if (!box || !img) return;
+    zoomScale = 1;
+    img.src = src;
+    paintZoom();
+    box.hidden = false;
+  }
+  var zoomBox = document.getElementById('tv-zoom');
+  var zoomIn = document.getElementById('tv-zoom-in');
+  var zoomOut = document.getElementById('tv-zoom-out');
+  var zoomX = document.getElementById('tv-zoom-x');
+  if (zoomIn) zoomIn.onclick = function () { zoomScale = Math.min(4, zoomScale + 0.25); paintZoom(); };
+  if (zoomOut) zoomOut.onclick = function () { zoomScale = Math.max(1, zoomScale - 0.25); paintZoom(); };
+  if (zoomX) zoomX.onclick = function () { if (zoomBox) zoomBox.hidden = true; };
+  if (zoomBox) {
+    zoomBox.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      zoomScale = Math.min(4, Math.max(1, zoomScale + (e.deltaY < 0 ? 0.15 : -0.15)));
+      paintZoom();
+    }, { passive: false });
+    zoomBox.addEventListener('click', function (e) {
+      if (e.target === zoomBox) zoomBox.hidden = true;
+    });
+  }
+  function closeList() {
+    modal.classList.remove('is-on');
+    modal.setAttribute('aria-hidden', 'true');
+  }
+  var currentKey = '';
+  var detail = document.getElementById('tv-detail');
+  var blocs = document.getElementById('tv-blocs');
+  function infoRow(k, v) {
+    return '<div class="pp-info-row"><span class="k">' + k + '</span><span class="v">' + v + '</span></div>';
+  }
+  function showBlocs(on) {
+    if (blocs) blocs.hidden = !on;
+    if (detail) detail.hidden = on;
+  }
+  function renderDetail(d) {
+    if (!detail || !d) return;
+    closeList();
+    showBlocs(false);
+    var photo = d.has_photo
+      ? ('/tombola-visa.php?ajax=file&kind=photo&code=' + encodeURIComponent(d.code))
+      : ('https://ui-avatars.com/api/?name=' + encodeURIComponent(d.nom || 'Client') + '&background=0b3d6e&color=fff&size=128');
+    var pdfHref = '/tombola-visa.php?ajax=file&kind=pdf&code=' + encodeURIComponent(d.code);
+    var pieceMeta = d.has_photo ? 'Photo du candidat' : 'Aucune pièce jointe fournie';
+    var destHtml = '—';
+    if (d.show_dest && d.destination) {
+      destHtml = (d.dest_flag ? '<img class="tv-flag" src="https://flagcdn.com/w40/' + esc(d.dest_flag) + '.png" alt="">' : '') + esc(d.destination);
+    }
+    var fraisHtml = '<span class="' + (d.frais_paid ? 'tv-paid' : 'tv-due') + '">' + esc(d.frais_montant || '') + '</span>' + esc(d.frais_suite || '');
+    var reste = d.frais_paid ? (d.prix || '—') : (d.prix_total || d.prix || '—');
+    var passHtml = d.passeport ? '<span class="tv-paid">' + esc(d.passeport) + '</span>' : 'Aucun';
+    function stBtn(bloc, label) {
+      return '<button type="button" class="tv-st-btn' + (d.bloc === bloc ? ' is-on' : '') + '" data-bloc="' + bloc + '">' + label + '</button>';
+    }
+    detail.innerHTML = '<div class="tv-detail-head"><strong>' + esc(d.code) + '</strong>'
+      + '<div style="display:flex;gap:.45rem;flex-wrap:wrap">'
+      + '<button type="button" id="tv-detail-change">Changer dossier</button>'
+      + '<button type="button" id="tv-detail-close">Fermer</button></div></div>'
+      + '<div class="pp-dossier-grid">'
+      + '<div class="pp-col info"><h3><i class="fa-solid fa-user"></i> Informations client</h3>'
+      + '<div class="visa-id"><img class="' + (d.has_photo ? 'tv-zoomable' : '') + '" id="tv-photo" src="' + esc(photo) + '" alt="Photo">'
+      + '<div class="visa-id-meta"><b>' + esc(d.nom || '—') + '</b><span>' + esc(d.telephone || '—') + '</span><span>' + esc(d.email || '') + '</span></div>'
+      + '<div class="visa-id-price"><small>Reste à payer</small><b>' + esc(reste) + '</b></div></div>'
+      + infoRow('Naissance', esc(d.naissance || '—'))
+      + infoRow('Genre', esc(d.genre || '—'))
+      + infoRow('État civil', esc(d.etat_civil || '—'))
+      + infoRow('Passeport', passHtml)
+      + infoRow('Destination', destHtml)
+      + infoRow('Type', esc(d.type || '—'))
+      + infoRow('Provenance', (function () {
+        var prov = String(d.provenance || 'Source d\'origine');
+        if (!/^(AT|AB)-\d{3}-\d{3}$/.test(prov)) return esc(prov);
+        var href = (prov.indexOf('AB-') === 0 ? '/agents/bureau.php?dossier=' : '/agents/terrain.php?dossier=') + encodeURIComponent(prov);
+        return '<a class="tv-prov" href="' + href + '">' + esc(prov) + '</a>';
+      })())
+      + infoRow('Soumission', esc(d.soumission || '—'))
+      + infoRow('Prix total à payer', esc(d.prix_total || d.prix || '—'))
+      + infoRow('Frais de participation', fraisHtml)
+      + infoRow('Reduction %', 'Aucune')
+      + infoRow('Frais d\'ouverture de dossier', 'OFF')
+      + '<div class="pp-info-row"><span class="k">Statut</span><span class="v"><span class="pp-status-pill ' + esc(d.status_class || '') + '">' + esc(d.status_label || 'Nouveau') + '</span></span></div>'
+      + '</div>'
+      + '<div class="pp-col docs"><h3><i class="fa-solid fa-paperclip"></i> Documents &amp; pièces jointes</h3>'
+      + '<div class="pp-docs-stack">'
+      + '<div class="pp-doc-card' + (d.has_pdf ? '' : ' is-missing') + '"><span class="pp-doc-ico"><i class="fa-solid fa-file-pdf"></i></span><div class="pp-doc-body"><div class="pp-doc-title">Formulaire PDF</div><p class="pp-doc-meta">Dossier complet soumis — ' + esc(d.code) + '</p></div>'
+      + '<a class="pp-doc-dl' + (d.has_pdf ? '' : ' is-off') + '" href="' + (d.has_pdf ? pdfHref : '#') + '"' + (d.has_pdf ? ' download' : '') + '><i class="fa-solid fa-download"></i> Télécharger</a></div>'
+      + '<div class="pp-doc-card' + (d.has_photo ? '' : ' is-missing') + '"><span class="pp-doc-ico"><i class="fa-solid fa-folder-open"></i></span><div class="pp-doc-body"><div class="pp-doc-title">Pièces jointes client</div><p class="pp-doc-meta">' + esc(pieceMeta) + '</p></div>'
+      + '<a class="pp-doc-dl' + (d.has_photo ? '' : ' is-off') + '" href="' + (d.has_photo ? photo : '#') + '"' + (d.has_photo ? ' download' : '') + '><i class="fa-solid fa-download"></i> Télécharger</a></div>'
+      + '</div>'
+      + '<div class="tv-auth"><h4>Autorisations</h4><div class="tv-auth-checks">'
+      + '<label class="tv-chk"><input type="checkbox" id="tv-allow-reply"' + (d.allow_reply ? ' checked' : '') + '><span><b>L\'utilisateur vous écrit ?</b><small>Case vide = champ écriture invisible chez le demandeur</small></span></label>'
+      + '<label class="tv-chk"><input type="checkbox" id="tv-allow-file"' + (d.allow_file ? ' checked' : '') + '><span><b>Il vous envoie un fichier ?</b><small>Case vide = zone upload invisible chez le demandeur</small></span></label>'
+      + '</div><div class="tv-auth-grid"><div><label for="tv-auth-text">Message pour le demandeur</label>'
+      + '<textarea id="tv-auth-text">' + esc(d.auth_texte || '') + '</textarea></div>'
+      + '<div><label for="tv-auth-docs">Documents à télécharger (optionnel)</label>'
+      + '<input id="tv-auth-docs" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.tif,.tiff,.pdf,image/*,application/pdf">'
+      + '<p class="pp-doc-meta">JPG, PNG, GIF, TIFF, PDF — max 20 Mo / fichier</p></div></div>'
+      + '<button type="button" class="tv-auth-save" id="tv-auth-save"><i class="fa-solid fa-paper-plane"></i> ENREGISTRER LE MESSAGE</button>'
+      + '<p class="tv-auth-status" id="tv-auth-status">Dossier prêt.</p></div></div></div>'
+      + '<div class="tv-st-btns">'
+      + stBtn('traitement', 'Dossier en cours')
+      + stBtn('refuse', 'Dossier Refus')
+      + '<button type="button" class="tv-st-btn">% Réductions</button>'
+      + stBtn('approuve', 'Dossier Approuvé')
+      + '</div>'
+      + '<div class="tv-pay-btns">'
+      + '<button type="button" class="tv-pay-btn">Envoyer le contrat</button>'
+      + '<button type="button" class="tv-pay-btn' + (d.frais_paid ? ' is-on' : '') + '" id="tv-frais-btn">Frais de participation</button>'
+      + '<button type="button" class="tv-pay-btn">Acompte</button>'
+      + '<button type="button" class="tv-pay-btn">Totalité</button>'
+      + '</div>'
+      + '<div class="tv-io-grid"><section class="tv-io"><div class="tv-io-top"><h3>Fichiers</h3>'
+      + (d.has_pdf ? '<a class="tv-dl" href="' + pdfHref + '" download>TÉLÉCHARGER</a>' : '<span class="tv-dl">TÉLÉCHARGER</span>')
+      + '</div><p><b>Documents publiés pour le demandeur</b><br>Aucun</p><p><b>Fichiers envoyés par le demandeur</b><br>'
+      + (d.has_photo ? 'Photo reçue' : 'Aucun fichier reçu') + '</p></section>'
+      + '<section class="tv-io msg"><h3>Messages</h3><div class="tv-msg-box"><span>Message admin actuel</span><b>'
+      + (d.auth_texte ? esc(d.auth_texte) : 'Aucun message') + '</b></div><p><b>Réponses reçues du demandeur</b><br>Aucune</p></section></div>';
+    var photoEl = document.getElementById('tv-photo');
+    if (photoEl && d.has_photo) photoEl.onclick = function () { openZoom(photo); };
+    document.getElementById('tv-detail-close').onclick = function () { showBlocs(true); };
+    document.getElementById('tv-detail-change').onclick = function () { showBlocs(true); openList(currentKey); };
+    var save = document.getElementById('tv-auth-save');
+    if (save) save.onclick = function () {
+      var stEl = document.getElementById('tv-auth-status');
+      var fd = new FormData();
+      fd.append('ajax', 'message');
+      fd.append('code', d.code || '');
+      fd.append('texte', (document.getElementById('tv-auth-text') || {}).value || '');
+      fd.append('allow_reply', (document.getElementById('tv-allow-reply') && document.getElementById('tv-allow-reply').checked) ? '1' : '0');
+      fd.append('allow_file', (document.getElementById('tv-allow-file') && document.getElementById('tv-allow-file').checked) ? '1' : '0');
+      if (stEl) stEl.textContent = 'Enregistrement…';
+      fetch('/tombola-visa.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          if (res && res.success && res.dossier) renderDetail(res.dossier);
+          var done = document.getElementById('tv-auth-status');
+          if (done) { done.textContent = 'Message enregistré.'; done.classList.add('ok'); }
+        })
+        .catch(function () { if (stEl) stEl.textContent = 'Erreur enregistrement'; });
+    };
+    var fraisBtn = document.getElementById('tv-frais-btn');
+    if (fraisBtn) fraisBtn.onclick = function () {
+      var pop = document.getElementById('tv-pay-pop');
+      var msg = document.getElementById('tv-pay-msg');
+      var ok = document.getElementById('tv-pay-ok');
+      if (!pop || !msg || !ok) return;
+      var actions0 = pop.querySelector('.tv-pay-actions');
+      var done0 = document.getElementById('tv-pay-done');
+      if (actions0) actions0.hidden = false;
+      if (done0) done0.hidden = true;
+      var code = d.code || '';
+      var turningOn = !d.frais_paid;
+      msg.textContent = turningOn
+        ? 'En appuyant sur Accepter, vous confirmez le paiement du dossier ' + code + '.'
+        : 'Le frais de participation est déjà payé. Souhaitez-vous vraiment le désactiver pour le dossier ' + code + ' ?';
+      ok.textContent = turningOn ? 'Accepter' : 'Désactivé';
+      pop.classList.add('is-on');
+      ok.onclick = function () {
+        pop.classList.remove('is-on');
+        var load = document.getElementById('pf-load');
+        if (load) load.classList.add('is-on');
+        var started = Date.now();
+        var fd = new FormData();
+        fd.append('ajax', 'frais');
+        fd.append('code', code);
+        fd.append('paye', turningOn ? '1' : '0');
+        var req = fetch('/tombola-visa.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+          .then(function (r) { return r.json(); });
+        var wait = new Promise(function (resolve) {
+          setTimeout(resolve, Math.max(0, 5000 - (Date.now() - started)));
+        });
+        Promise.all([req, wait]).then(function (pack) {
+          if (load) load.classList.remove('is-on');
+          var res = pack[0];
+          if (res && res.success && res.dossier) renderDetail(res.dossier);
+          if (pop && msg) {
+            msg.textContent = turningOn
+              ? ('Paiement confirmé pour le dossier ' + code + '.')
+              : ('Frais de participation désactivé pour le dossier ' + code + '.');
+            var actions = pop.querySelector('.tv-pay-actions');
+            var done = document.getElementById('tv-pay-done');
+            if (actions) actions.hidden = true;
+            if (done) done.hidden = false;
+            pop.classList.add('is-on');
+          }
+        }).catch(function () {
+          if (load) load.classList.remove('is-on');
+        });
+      };
+    };
+    detail.querySelectorAll('[data-bloc]').forEach(function (btn) {
+      btn.onclick = function () {
+        var fd = new FormData();
+        fd.append('ajax', 'bloc');
+        fd.append('code', d.code || '');
+        fd.append('bloc', btn.getAttribute('data-bloc') || '');
+        fetch('/tombola-visa.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+          .then(function (r) { return r.json(); })
+          .then(function (res) { if (res && res.success && res.dossier) renderDetail(res.dossier); })
+          .catch(function () {});
+      };
+    });
+    detail.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function openCard(r) {
+    fetch('/tombola-visa.php?ajax=dossier&code=' + encodeURIComponent(r.code || ''), { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (res) { return res.json(); })
+      .then(function (j) {
+        if (j && j.success && j.dossier) renderDetail(j.dossier);
+      })
+      .catch(function () {});
+  }
+  var visibleRows = [];
+  var mailBusy = false;
+  var searchEl = document.getElementById('tv-search');
+  var mailBtn = document.getElementById('tv-mail-btn');
+  var mailStatus = document.getElementById('tv-mail-status');
+  function normCode(s) {
+    return String(s || '').toUpperCase().replace(/\s+/g, '');
+  }
+  function filteredRows() {
+    var rows = lists[currentKey] || [];
+    var q = normCode(searchEl ? searchEl.value : '');
+    if (!q) return rows.slice();
+    return rows.filter(function (r) {
+      return normCode(r.code).indexOf(q) !== -1;
+    });
+  }
+  function setMailStatus(msg, kind) {
+    if (!mailStatus) return;
+    mailStatus.textContent = msg || '';
+    mailStatus.classList.remove('is-err', 'is-ok');
+    if (kind === 'err') mailStatus.classList.add('is-err');
+    if (kind === 'ok') mailStatus.classList.add('is-ok');
+  }
+  function paintList() {
+    visibleRows = filteredRows();
+    var total = (lists[currentKey] || []).length;
+    document.getElementById('tv-title').textContent = titles[currentKey] || 'Dossiers';
+    document.getElementById('tv-desc').textContent = visibleRows.length === total
+      ? (total + ' dossier(s).')
+      : (visibleRows.length + ' / ' + total + ' dossier(s) filtrés.');
+    if (!visibleRows.length) {
+      body.innerHTML = '<p class="hub-list-empty">' + (total ? 'Aucun code TV ne correspond.' : 'Aucun dossier dans ce bloc.') + '</p>';
+    } else {
+      body.innerHTML = visibleRows.map(function (r, i) {
+        var meta = [r.tel, r.email, r.date, r.type].filter(Boolean).join(' · ');
+        return '<button type="button" class="hub-list-row" data-tv-i="' + i + '">'
+          + '<span class="hub-list-code">' + esc(r.code) + '</span>'
+          + '<span class="hub-list-open">Ouvrir</span>'
+          + '<span class="hub-list-name">' + esc(r.nom || '—') + '</span>'
+          + '<span class="hub-list-prov">Provenance : ' + esc(r.provenance || 'nulle') + '</span>'
+          + '<span class="hub-list-meta">' + esc(meta) + '</span></button>';
+      }).join('');
+      body.querySelectorAll('[data-tv-i]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var row = visibleRows[parseInt(btn.getAttribute('data-tv-i'), 10)];
+          if (row) openCard(row);
+        });
+      });
+    }
+    if (mailBtn) mailBtn.disabled = mailBusy || !visibleRows.length;
+  }
+  function openList(key) {
+    currentKey = key;
+    if (searchEl) searchEl.value = '';
+    if (!mailBusy) setMailStatus('');
+    document.querySelectorAll('#tv-blocs [data-tv]').forEach(function (b) {
+      b.classList.toggle('is-on', b.getAttribute('data-tv') === key);
+    });
+    paintList();
+    modal.classList.add('is-on');
+    modal.setAttribute('aria-hidden', 'false');
+    if (searchEl) setTimeout(function () { searchEl.focus(); }, 30);
+  }
+  function sleep(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  }
+  function sendOneMail(code) {
+    var fd = new FormData();
+    fd.append('ajax', 'mail_one');
+    fd.append('code', code);
+    return fetch('/tombola-visa.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function (r) { return r.json(); });
+  }
+  async function runMailCampaign() {
+    if (mailBusy) return;
+    var rows = filteredRows();
+    if (!rows.length) {
+      setMailStatus('Aucun dossier à envoyer.', 'err');
+      return;
+    }
+    var okConfirm = window.confirm(
+      'Envoyer le mail de sélection à ' + rows.length + ' participant(s) de la liste affichée ?\n'
+      + 'Envoi un par un avec une pause de 5 à 10 secondes.'
+    );
+    if (!okConfirm) return;
+    mailBusy = true;
+    if (mailBtn) mailBtn.disabled = true;
+    var okN = 0;
+    var failN = 0;
+    var total = rows.length;
+    for (var i = 0; i < total; i++) {
+      var row = rows[i];
+      setMailStatus('Envoi mail ' + (i + 1) + ' / ' + total + ' en cours… (' + (row.code || '') + ')');
+      try {
+        var res = await sendOneMail(row.code || '');
+        if (res && res.ok) okN++;
+        else {
+          failN++;
+          setMailStatus(
+            'Envoi mail ' + (i + 1) + ' / ' + total + ' — échec ' + (row.code || '') + ' : '
+              + ((res && res.error) ? res.error : 'refus'),
+            'err'
+          );
+        }
+      } catch (e) {
+        failN++;
+        setMailStatus('Envoi mail ' + (i + 1) + ' / ' + total + ' — erreur réseau sur ' + (row.code || ''), 'err');
+      }
+      if (i < total - 1) {
+        var waitSec = 5 + Math.floor(Math.random() * 6);
+        setMailStatus('Envoi mail ' + (i + 1) + ' / ' + total + ' terminé — pause ' + waitSec + ' s…');
+        await sleep(waitSec * 1000);
+      }
+    }
+    mailBusy = false;
+    if (mailBtn) mailBtn.disabled = !filteredRows().length;
+    setMailStatus(
+      'Terminé : ' + okN + ' mail(s) envoyé(s), ' + failN + ' échec(s) sur ' + total + '.',
+      failN && !okN ? 'err' : 'ok'
+    );
+  }
+  if (searchEl) {
+    searchEl.addEventListener('input', function () {
+      if (!currentKey) return;
+      paintList();
+    });
+  }
+  if (mailBtn) mailBtn.addEventListener('click', function () { runMailCampaign(); });
+  document.getElementById('tv-blocs').addEventListener('click', function (e) {
+    var bloc = e.target.closest('[data-tv]');
+    if (bloc) openList(bloc.getAttribute('data-tv'));
+  });
+  document.getElementById('tv-close').addEventListener('click', closeList);
+  document.getElementById('tv-veil').addEventListener('click', closeList);
+})();
+</script>
+<div id="tv-pay-pop" role="dialog" aria-modal="true" aria-labelledby="tv-pay-msg">
+  <div class="tv-pay-card">
+    <p id="tv-pay-msg"></p>
+    <div class="tv-pay-actions">
+      <button type="button" id="tv-pay-ok">Accepter</button>
+      <button type="button" id="tv-pay-no">Annuler</button>
+    </div>
+    <button type="button" id="tv-pay-done" hidden>Fermer</button>
+  </div>
+</div>
+<script>
+(function () {
+  var no = document.getElementById('tv-pay-no');
+  var pop = document.getElementById('tv-pay-pop');
+  function closePay() {
+    if (pop) pop.classList.remove('is-on');
+  }
+  if (no && pop) no.addEventListener('click', closePay);
+  var done = document.getElementById('tv-pay-done');
+  if (done) done.addEventListener('click', closePay);
+})();
+</script>
+<?php
+if (function_exists('pf_loader_markup')) {
+    echo pf_loader_markup(array('id' => 'pf-load', 'text' => 'Confirmation du paiement…'));
+}
+require __DIR__ . '/layout/footer.php';
+?>

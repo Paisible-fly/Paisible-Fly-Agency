@@ -1,0 +1,5 @@
+# Clés et sessions : ne pas publier
+admin.paisiblefly.com/config/openai.key
+admin.paisiblefly.com/config/openai.json
+admin.paisiblefly.com/generated/openai.json
+admin.paisiblefly.com/data/auth.json

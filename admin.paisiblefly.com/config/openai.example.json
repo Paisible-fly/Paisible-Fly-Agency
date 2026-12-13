@@ -1,0 +1,13 @@
+{
+  "provider": "openai",
+  "api_key": "",
+  "org_id": "",
+  "base_url": "https://api.openai.com/v1",
+  "chat_model": "gpt-4o-mini",
+  "temperature": "0.4",
+  "max_tokens": "1200",
+  "stt_provider": "openai",
+  "stt_model": "whisper-1",
+  "stt_api_key": "",
+  "updated_at": "2026-11-07T07:30:38+00:00"
+}
