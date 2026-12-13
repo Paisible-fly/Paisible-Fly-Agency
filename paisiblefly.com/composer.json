@@ -1,0 +1,14 @@
+{
+    "name": "paisiblefly/bourse-formulaire",
+    "description": "Formulaire de candidature bourse Paisible Fly Agency",
+    "require": {
+        "php": ">=7.4",
+        "phpmailer/phpmailer": "^6.9",
+        "tecnickcom/tcpdf": "^6.7"
+    },
+    "autoload": {
+        "psr-4": {
+            "PaisibleFly\\": "includes/"
+        }
+    }
+}

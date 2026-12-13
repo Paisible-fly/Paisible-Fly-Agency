@@ -1,0 +1,87 @@
+# =============================================================================
+# Paisible Fly — .htaccess pour public_html/ (RACINE du site)
+# =============================================================================
+# URLs propres SANS .php (le fichier .php existe, l’URL navigateur ne le montre pas).
+# Exceptions (garder .php) : webhooks / OAuth Meta & Google (URL enregistrée chez eux).
+#
+# Rendez-vous / NIF (dans le site) :
+#   - GET /page                 → index.php (navbar + iframe)  ← refresh OK
+#   - GET /page?from=iframe     → page.php (contenu iframe)
+#   - POST /page                → page.php (formulaire)  ← NE PAS rediriger en 301
+#
+# Hors coquille (checking-rdv, admin, bourse, PDF…) :
+#   - GET /slug et GET /slug.php → contenu slug.php, barre d’adresse = /slug
+#
+# INSTALLATION : remplacer public_html/.htaccess par ce fichier.
+# Ne remplacez PAS les .htaccess de generated/, uploads/, candidatures/
+# =============================================================================
+
+DirectoryIndex index.php index.html
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /
+
+    # Ne pas toucher aux dossiers techniques / apps
+    # (formulaire-bourse/ = dossier ; /formulaire-bourse seul → .php plus bas)
+    RewriteRule ^(generated|uploads|candidatures|Candidatures|vendor|phpmailer|api|assets|includes|templates|appointments)(/|$) - [L]
+    RewriteRule ^formulaire-bourse/ - [L]
+
+    # PWA admin : service worker à la racine
+    RewriteRule ^admin-sw\.js$ - [L]
+
+    # Protéger le jeton webhook WhatsApp (ne jamais servir en HTTP)
+    <Files "whatsapp-hub-token.txt">
+        <IfModule mod_authz_core.c>
+            Require all denied
+        </IfModule>
+        <IfModule !mod_authz_core.c>
+            Order deny,allow
+            Deny from all
+        </IfModule>
+    </Files>
+
+    # --- EXCEPTIONS : laisser .php visible (callbacks / webhooks enregistrés) ---
+    RewriteRule ^(whatsapp-webhook|whatsapp-meta-callback|newsletter-subscribe|installer-admin|unipile-webhook|webhook)\.php$ - [L]
+
+    # Lien d'installation app admin (court)
+    RewriteRule ^installer-admin/?$ installer-admin.php [L,QSA]
+
+    # Ancien lien court → assistance avec appel direct
+    RewriteRule ^call/?$ /assistance-call [R=301,L]
+    RewriteRule ^assistance-call/?$ assistance-call.php [L,QSA]
+    RewriteRule ^assistance/?$ assistance.php [L,QSA]
+
+    # --- Pages hors coquille : servir le .php, URL navigateur sans .php ---
+    RewriteRule ^(checking-rdv|rdv-pdf|voyage-pdf|admin|verification-etudiant|formulaire-bourse|reporter-rendez-vous)/?$ $1.php [L,QSA]
+
+    # --- Coquille site (navbar + iframe) ---
+    # GET /slug (sans from=iframe) → index.php : F5 garde l’URL, pas de flash accueil
+    # GET /slug.php?from=iframe ou POST → fichier .php (contenu iframe)
+    RewriteCond %{REQUEST_METHOD} GET
+    RewriteCond %{QUERY_STRING} !(^|&)from=iframe(&|$) [NC]
+    RewriteCond %{QUERY_STRING} !(^|&)download_notif= [NC]
+    RewriteCond %{QUERY_STRING} !(^|&)download_pdf= [NC]
+    RewriteCond %{QUERY_STRING} !(^|&)download= [NC]
+    RewriteCond %{QUERY_STRING} !(^|&)media= [NC]
+    RewriteCond %{QUERY_STRING} !(^|&)ajax= [NC]
+    RewriteCond %{REQUEST_URI} !^/(admin|api|formulaire-bourse|verification-etudiant|installer-admin|whatsapp-webhook|whatsapp-meta-callback|newsletter-subscribe|rdv-google-callback|login_google|rdv-pdf|checking-rdv|voyage-pdf|reporter-rendez-vous|unipile-webhook|webhook)(/|$|\.php) [NC]
+    RewriteRule ^([a-z0-9\-]+)/?$ index.php [L,QSA]
+
+    # URL propre : .../page.php → .../page  (GET uniquement)
+    # IMPORTANT : ne jamais 301 un POST (sinon le formulaire NIF / RDV / bourse est perdu)
+    # Ni les téléchargements PDF (download_notif / download_pdf)
+    # Ni WhatsApp Meta (webhook + OAuth — Meta n’accepte pas les 301)
+    RewriteCond %{REQUEST_METHOD} GET
+    RewriteCond %{QUERY_STRING} !(^|&)from=iframe(&|$) [NC]
+    RewriteCond %{THE_REQUEST} \s/+(.+?)\.php[\s?] [NC]
+    RewriteCond %{THE_REQUEST} !/(whatsapp-webhook|whatsapp-meta-callback|newsletter-subscribe|rdv-google-callback|login_google|instagram-meta-callback|tiktok-callback|unipile-webhook|webhook)\.php[\s?] [NC]
+    RewriteRule ^ /%1 [R=301,L,QSA]
+
+    # Si /page n'existe pas, mais page.php existe → servir page.php (GET et POST)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME}.php -f
+    RewriteRule ^(.+)$ $1.php [L]
+</IfModule>

