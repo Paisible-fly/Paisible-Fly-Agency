@@ -4188,11 +4188,25 @@ if (!$pfMsgBureau) {
     function setJobShare(job) {
       if (!pfShareBox || !pfShareMenu) return;
       if (job === 'formulaire') {
-        pfShareBox.hidden = true;
-        pfShareMenu.hidden = true;
+        if (!pfShareAgent) {
+          pfShareBox.hidden = true;
+          pfShareMenu.hidden = true;
+          pfShareSlug = '';
+          pfShareJob = '';
+          pfFormShareUrl = '';
+          return;
+        }
+        pfShareJob = 'formulaire';
         pfShareSlug = '';
-        pfShareJob = '';
-        pfFormShareUrl = '';
+        pfShareLive = '';
+        pfFormShareUrl = 'https://paisiblefly.com/from-jobs/?agent=' + encodeURIComponent(pfShareAgent);
+        pfShareMenu.innerHTML = ''
+          + '<button type="button" data-share="whatsapp"><i class="fa-brands fa-whatsapp" style="color:#25d366"></i> WhatsApp</button>'
+          + '<button type="button" data-share="instagram"><i class="fa-brands fa-instagram" style="color:#e1306c"></i> Instagram</button>'
+          + '<button type="button" data-share="copy"><i class="fa-solid fa-link" style="color:#2563eb"></i> Copier le lien</button>';
+        pfShareMenu.hidden = true;
+        if (pfShareBtn) pfShareBtn.setAttribute('aria-expanded', 'false');
+        pfShareBox.hidden = false;
         return;
       }
       var pages = {
