@@ -674,7 +674,7 @@ function pf_work_tombola_continent(string $pays): string
     return $map[$fold] ?? '';
 }
 
-/** @return list<array{nom:string,code:string,email:string,tel:string,femme:bool,deadline:int,selected:bool,continent:string,lieu:string}> */
+/** @return list<array{nom:string,code:string,email:string,tel:string,femme:bool,deadline:int,selected:bool,rejected:bool,continent:string}> */
 function pf_work_tombola_dossiers(string $agent): array
 {
     pf_work_boot();
@@ -708,10 +708,26 @@ function pf_work_tombola_dossiers(string $agent): array
         if ($owner !== $agent) {
             continue;
         }
-        $bloc = strtolower(trim((string) ($data['tv_bloc'] ?? '')));
-        $st = strtolower(trim((string) ($data['status'] ?? '')));
-        $selected = in_array($bloc, array('approuve', 'approuvé'), true)
-            || in_array($st, array('approuve', 'approuvé', 'selectionne', 'sélectionné', 'selectionné'), true);
+        $foldSt = static function (string $value): string {
+            $value = trim($value);
+            $value = strtr($value, array(
+                'É' => 'e', 'È' => 'e', 'Ê' => 'e', 'Ë' => 'e',
+                'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
+                'À' => 'a', 'Â' => 'a', 'à' => 'a', 'â' => 'a',
+                'Ù' => 'u', 'Û' => 'u', 'ù' => 'u', 'û' => 'u',
+                'Ô' => 'o', 'ô' => 'o', 'Î' => 'i', 'Ï' => 'i', 'î' => 'i', 'ï' => 'i',
+                'Ç' => 'c', 'ç' => 'c',
+            ));
+            return strtolower($value);
+        };
+        $bloc = $foldSt((string) ($data['tv_bloc'] ?? ''));
+        $st = $foldSt((string) ($data['status'] ?? ''));
+        $rejected = in_array($bloc, array('refuse', 'rejete'), true)
+            || in_array($st, array('refuse', 'rejete', 'non_selectionne'), true);
+        $selected = !$rejected && (
+            in_array($bloc, array('approuve'), true)
+            || in_array($st, array('approuve', 'selectionne'), true)
+        );
         $sexe = strtolower(trim((string) ($payload['sexe'] ?? '')));
         $sexe = strtr($sexe, array('é' => 'e', 'è' => 'e', 'ê' => 'e'));
         $created = trim((string) ($data['created_at'] ?? ($data['date_soumission'] ?? '')));
@@ -724,8 +740,8 @@ function pf_work_tombola_dossiers(string $agent): array
             'femme' => $sexe !== '' && ($sexe[0] === 'f'),
             'deadline' => $ts !== false ? $ts + 86400 : 0,
             'selected' => $selected,
+            'rejected' => $rejected,
             'continent' => pf_work_tombola_continent((string) ($data['pays_attribue'] ?? '')),
-            'lieu' => strpos($owner, 'AB-') === 0 ? 'Bureau' : 'Terrain',
             'at' => $created,
         );
     }
@@ -3219,12 +3235,12 @@ if (!$pfMsgBureau) {
     .parrain-one:first-child{border-top:0;padding-top:0}
     .parrain-one b{display:block;color:#0f172a;font-size:.95rem}
     .parrain-one span{display:block;margin-top:2px;color:#64748b;font-size:.82rem}
-    .tv-row{display:flex;align-items:center;gap:0;padding:14px 6px;border-top:1px solid #e8edf5}
+    .tv-row{display:grid;grid-template-columns:minmax(0,1.5fr) auto auto auto;align-items:center;gap:0;padding:14px 4px;border-top:1px solid #e8edf5}
     .tv-row:first-child{border-top:0;padding-top:4px}
-    .tv-who{flex:1.35;min-width:0;padding-right:16px}
+    .tv-who{min-width:0;padding-right:16px}
     .tv-who b{display:block;color:#0f172a;font-size:.98rem}
-    .tv-who span{display:block;margin-top:3px;color:#64748b;font-size:.78rem;line-height:1.35;word-break:break-word}
-    .tv-col{display:flex;align-items:center;gap:8px;flex:none;padding:0 18px;border-left:1px solid #e2e8f0;color:#0f172a;font-size:.9rem;font-weight:800;white-space:nowrap}
+    .tv-who span{display:block;margin-top:3px;color:#64748b;font-size:.78rem;line-height:1.35;overflow-wrap:anywhere}
+    .tv-col{display:flex;align-items:center;gap:8px;min-width:0;padding:0 16px;border-left:1px solid #e2e8f0;color:#0f172a;font-size:.9rem;font-weight:800}
     .tv-dot{width:11px;height:11px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.16);flex:none}
     .panel h3{font-size:1.15rem;color:#2a3142}
     .muted{color:#8b93a7;font-size:.86rem;margin:2px 0 12px}
@@ -3253,9 +3269,11 @@ if (!$pfMsgBureau) {
       .side-veil{display:block;position:fixed;inset:0;z-index:48;background:rgba(6,14,32,.5);opacity:0;pointer-events:none}
       .shell.is-menu .side-veil{opacity:1;pointer-events:auto}
       .main{padding:62px 12px 118px;border-radius:18px}
-      .tv-row{flex-direction:column;align-items:flex-start;gap:8px}
-      .tv-who{padding-right:0}
-      .tv-col{border-left:0;padding:0;white-space:normal}
+      #work-suivi-tv .panel{padding:12px 12px 8px}
+      .tv-row{grid-template-columns:1fr 1fr;gap:8px 10px;padding:12px 0 14px}
+      .tv-who{grid-column:1 / -1;padding-right:0}
+      .tv-col{grid-column:auto;border-left:0;padding:8px 10px;border-radius:12px;background:#f8fafc;font-size:.84rem;white-space:normal}
+      .tv-col.tv-statut{grid-column:1 / -1}
       body.app.is-tv{position:fixed;inset:0;width:100%;height:100dvh;overflow:hidden;padding:0}
       body.app.is-tv .shell{height:100%;min-height:0}
       body.app.is-tv .main{display:flex;flex-direction:column;padding:0 0 calc(92px + env(safe-area-inset-bottom));height:100%;min-height:0;overflow:hidden}
@@ -4638,6 +4656,18 @@ if (!$pfMsgBureau) {
       function pad(n) { return (n < 10 ? '0' : '') + n; }
       return pad(h) + ' : ' + pad(m) + ' : ' + pad(s);
     }
+    function tvWon(femme) {
+      return femme ? '(Gagnée)' : '(Gagné)';
+    }
+    function tvLost(femme) {
+      return femme ? '(Rejetée)' : '(Rejeté)';
+    }
+    function tvPicked(femme) {
+      return femme ? 'Sélectionnée' : 'Sélectionné';
+    }
+    function tvLeft(deadline) {
+      return Math.floor((parseInt(deadline, 10) || 0) - (Date.now() / 1000));
+    }
     function tickTombola() {
       var panel = document.getElementById('work-suivi-tv');
       if (!panel || !panel.classList.contains('is-on')) {
@@ -4650,7 +4680,12 @@ if (!$pfMsgBureau) {
         return;
       }
       nodes.forEach(function (el) {
-        el.textContent = tvChrono(el.getAttribute('data-tv-deadline'));
+        if (tvLeft(el.getAttribute('data-tv-deadline')) > 0) {
+          el.textContent = tvChrono(el.getAttribute('data-tv-deadline'));
+          return;
+        }
+        el.textContent = tvWon(el.getAttribute('data-tv-femme') === '1');
+        el.removeAttribute('data-tv-deadline');
       });
     }
     function paintTombola(list) {
@@ -4667,14 +4702,18 @@ if (!$pfMsgBureau) {
         if (p.code) bits.push(esc(p.code));
         if (p.email) bits.push(esc(p.email));
         if (p.tel) bits.push(esc(p.tel));
-        var statut = p.selected
-          ? (p.femme ? 'Sélectionnée' : 'Sélectionné')
-          : '<span data-tv-deadline="' + esc(String(p.deadline || 0)) + '">' + esc(tvChrono(p.deadline || 0)) + '</span>';
+        var femme = !!p.femme;
+        var running = !p.rejected && !p.selected && tvLeft(p.deadline) > 0;
+        var statut = p.rejected
+          ? tvLost(femme)
+          : (p.selected ? tvPicked(femme) : (running
+            ? '<span data-tv-deadline="' + esc(String(p.deadline || 0)) + '" data-tv-femme="' + (femme ? '1' : '0') + '">' + esc(tvChrono(p.deadline || 0)) + '</span>'
+            : tvWon(femme)));
         var continent = p.continent ? esc(p.continent) : '—';
         return '<article class="tv-row"><div class="tv-who"><b>' + esc(p.nom || 'Participant') + '</b><span>' + bits.join(' · ') + '</span></div>'
-          + '<div class="tv-col">Statut : ' + statut + '</div>'
-          + '<div class="tv-col">' + esc(p.lieu || 'Bureau') + '<i class="tv-dot" aria-hidden="true"></i></div>'
-          + '<div class="tv-col">Select : ' + continent + '</div></article>';
+          + '<div class="tv-col tv-statut">Statut : ' + statut + '</div>'
+          + '<div class="tv-col tv-bureau">Bureau<i class="tv-dot" aria-hidden="true"></i></div>'
+          + '<div class="tv-col tv-select">Select : ' + continent + '</div></article>';
       }).join('');
       if (box.querySelector('[data-tv-deadline]')) tvTick = setInterval(tickTombola, 1000);
     }
