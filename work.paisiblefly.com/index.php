@@ -691,6 +691,64 @@ function pf_work_tombola_dossiers(string $agent): array
     return $rows;
 }
 
+/** @return list<array{id:string,title:string,body:string,at:string}> */
+function pf_work_tombola_approved_notifs(string $agent): array
+{
+    pf_work_boot();
+    $agent = strtoupper(trim($agent));
+    if (!preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $agent)) {
+        return array();
+    }
+    $root = rtrim(str_replace('\\', '/', (string) ($GLOBALS['pf_work_site'] ?? '')), '/');
+    if ($root === '' || !is_dir($root . '/generated/tombola')) {
+        return array();
+    }
+    $files = glob($root . '/generated/tombola/TV-*.json');
+    if (!is_array($files)) {
+        return array();
+    }
+    $out = array();
+    foreach ($files as $file) {
+        if (!is_file($file)) {
+            continue;
+        }
+        $raw = @file_get_contents($file);
+        $data = is_string($raw) ? json_decode($raw, true) : null;
+        if (!is_array($data)) {
+            continue;
+        }
+        $owner = strtoupper(trim((string) ($data['agent_code'] ?? '')));
+        if ($owner === '') {
+            $payload = is_array($data['payload'] ?? null) ? $data['payload'] : array();
+            $owner = strtoupper(trim((string) ($payload['agent_code'] ?? ($payload['agent'] ?? ''))));
+        }
+        if ($owner !== $agent) {
+            continue;
+        }
+        $bloc = strtolower(trim((string) ($data['tv_bloc'] ?? '')));
+        $st = strtolower(trim((string) ($data['status'] ?? '')));
+        if (!in_array($bloc, array('approuve', 'approuvé'), true) && !in_array($st, array('approuve', 'approuvé'), true)) {
+            continue;
+        }
+        $code = strtoupper(trim((string) ($data['code'] ?? '')));
+        if (!preg_match('/^TV-\d{3}-\d{3}$/', $code)) {
+            continue;
+        }
+        $at = trim((string) ($data['approuve_at'] ?? ''));
+        if ($at === '') {
+            $mtime = @filemtime($file);
+            $at = $mtime ? date('Y-m-d H:i:s', (int) $mtime) : (string) ($data['created_at'] ?? '');
+        }
+        $out[] = array(
+            'id' => 'tv-ok:' . $code,
+            'title' => 'Tombola Visa',
+            'body' => 'Félicitations, le dossier de votre client ' . $code . ' a été sélectionné, veuillez l’informer.',
+            'at' => $at,
+        );
+    }
+    return $out;
+}
+
 function pf_work_boot(): void
 {
     static $done = false;
@@ -1052,6 +1110,9 @@ function pf_work_notifs(array $user): array
             }
         }
     }
+    foreach (pf_work_tombola_approved_notifs($agentCode) as $note) {
+        $out[] = $note;
+    }
     $since = $created !== '' ? strtotime($created) : time();
     $kept = array();
     foreach ($out as $item) {
@@ -1059,7 +1120,7 @@ function pf_work_notifs(array $user): array
             continue;
         }
         $itemId = (string) ($item['id'] ?? '');
-        if ($itemId === 'compte' || strpos($itemId, 'rdv:') === 0 || strpos($itemId, 'wn:') === 0) {
+        if ($itemId === 'compte' || strpos($itemId, 'rdv:') === 0 || strpos($itemId, 'wn:') === 0 || strpos($itemId, 'tv-ok:') === 0) {
             $kept[] = $item;
             continue;
         }
@@ -3883,7 +3944,7 @@ if (!$pfMsgBureau) {
     var accountSince = <?= json_encode((string) ($user['created_at'] ?? ''), JSON_UNESCAPED_UNICODE) ?>;
     function afterSignup(it) {
       var id = String((it && it.id) || '');
-      if (id === 'compte' || id.indexOf('rdv:') === 0 || id.indexOf('wn:') === 0) return true;
+      if (id === 'compte' || id.indexOf('rdv:') === 0 || id.indexOf('wn:') === 0 || id.indexOf('tv-ok:') === 0) return true;
       if (!accountSince) return false;
       var limit = new Date(String(accountSince).replace(' ', 'T'));
       var at = new Date(String((it && it.at) || '').replace(' ', 'T'));

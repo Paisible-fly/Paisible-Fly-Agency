@@ -386,6 +386,9 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
         $next = strtolower(trim((string) ($_POST['bloc'] ?? '')));
         if (in_array($next, array('traitement', 'refuse', 'approuve', 'non_presente'), true)) {
             $row['tv_bloc'] = $next;
+            if ($next === 'approuve' && trim((string) ($row['approuve_at'] ?? '')) === '') {
+                $row['approuve_at'] = date('Y-m-d H:i:s');
+            }
             if (in_array($next, array('approuve', 'non_presente'), true)) {
                 $eligibleNow = pf_tv_eligible(is_array($row['payload'] ?? null) ? $row['payload'] : array());
                 $kept = pf_tv_canon(trim((string) ($row['pays_attribue'] ?? '')), $eligibleNow);
