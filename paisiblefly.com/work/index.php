@@ -3254,7 +3254,13 @@ if (!$pfMsgBureau) {
     .tv-who span{display:block;margin-top:3px;color:#64748b;font-size:.78rem;line-height:1.35;overflow-wrap:anywhere}
     .tv-col{display:flex;align-items:center;gap:8px;min-width:0;padding:0 16px;border-left:1px solid #e2e8f0;color:#0f172a;font-size:.9rem;font-weight:800}
     .tv-pending,.tv-pays{color:#1d4ed8}
+    .tv-dash{color:#0f172a}
     .tv-flag{width:18px;height:13px;object-fit:cover;border-radius:2px;vertical-align:-2px;margin-left:4px;box-shadow:0 0 0 1px rgba(15,23,42,.12)}
+    .tv-find{display:flex;align-items:center;gap:8px;width:min(280px,100%);margin:0 0 12px;background:#fff;border-radius:14px;padding:10px 14px;box-shadow:0 8px 22px rgba(15,40,80,.12)}
+    .tv-find i{color:#0b3d6e}
+    .tv-find-prefix{font-weight:800;color:#0f172a;letter-spacing:.04em}
+    .tv-find input{width:8ch;border:0;outline:none;background:transparent;font:800 1rem "Segoe UI",sans-serif;color:#0f172a;letter-spacing:.04em}
+    .tv-find input::placeholder{color:#94a3b8;font-weight:700}
     .tv-chrono{color:#1d4ed8;font-variant-numeric:tabular-nums}
     .tv-chrono.is-last{color:#dc2626}
     .tv-ok{color:#16a34a}
@@ -3518,6 +3524,11 @@ if (!$pfMsgBureau) {
       </section>
       <section id="work-suivi-tv" aria-label="Tombola Visa">
         <h2 class="block-title">Tombola Visa</h2>
+        <label class="tv-find" for="tv-find">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <span class="tv-find-prefix">TV-</span>
+          <input id="tv-find" type="text" inputmode="numeric" maxlength="7" placeholder="XXX-XXX" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Rechercher un code TV">
+        </label>
         <div class="panel" id="work-suivi-tv-list"><p class="muted">Chargement…</p></div>
       </section>
       <iframe id="work-job-view" title="Tombola Visa" hidden allow="autoplay; web-share; clipboard-write"></iframe>
@@ -4664,6 +4675,24 @@ if (!$pfMsgBureau) {
       if (suiviPop) suiviPop.hidden = false;
     }
     var tvTick = 0;
+    var tvCache = [];
+    function tvMask(raw) {
+      var d = String(raw || '').replace(/\D/g, '').slice(0, 6);
+      if (d.length <= 3) return d;
+      return d.slice(0, 3) + '-' + d.slice(3);
+    }
+    function tvQueryDigits() {
+      var input = document.getElementById('tv-find');
+      return input ? String(input.value || '').replace(/\D/g, '').slice(0, 6) : '';
+    }
+    function tvVisible(list) {
+      var q = tvQueryDigits();
+      list = list || [];
+      if (!q) return list;
+      return list.filter(function (p) {
+        return String(p.code || '').replace(/\D/g, '').indexOf(q) === 0;
+      });
+    }
     function stopTvChrono() {
       if (tvTick) clearInterval(tvTick);
       tvTick = 0;
@@ -4742,7 +4771,9 @@ if (!$pfMsgBureau) {
       stopTvChrono();
       list = list || [];
       if (!list.length) {
-        box.innerHTML = '<p class="muted">Aucun dossier Tombola Visa pour le moment.</p>';
+        box.innerHTML = tvQueryDigits()
+          ? '<p class="muted">Aucun dossier pour ce code.</p>'
+          : '<p class="muted">Aucun dossier Tombola Visa pour le moment.</p>';
         return;
       }
       box.innerHTML = list.map(function (p) {
@@ -4758,9 +4789,9 @@ if (!$pfMsgBureau) {
           : (p.selected ? tvPicked(femme) : (running
             ? '<span class="tv-chrono' + (left <= 3600 ? ' is-last' : '') + '" data-tv-deadline="' + esc(String(p.deadline || 0)) + '" data-tv-femme="' + (femme ? '1' : '0') + '">' + esc(tvChrono(p.deadline || 0)) + '</span>'
             : tvWon(femme)));
-        var pays = running
-          ? '<span class="tv-pending">En cours</span>'
-          : tvPaysHtml(p.pays, p.flag);
+        var pays = p.rejected
+          ? '<span class="tv-dash">-</span>'
+          : (running ? '<span class="tv-pending">En cours</span>' : tvPaysHtml(p.pays, p.flag));
         var paysHold = running
           ? ' data-tv-pays="' + esc(p.pays || '') + '" data-tv-flag="' + esc(p.flag || '') + '"'
           : '';
@@ -4771,6 +4802,12 @@ if (!$pfMsgBureau) {
       }).join('');
       if (box.querySelector('[data-tv-deadline]')) tvTick = setInterval(tickTombola, 1000);
     }
+    var tvFind = document.getElementById('tv-find');
+    if (tvFind) tvFind.addEventListener('input', function () {
+      var masked = tvMask(tvFind.value);
+      if (tvFind.value !== masked) tvFind.value = masked;
+      paintTombola(tvVisible(tvCache));
+    });
     var tvList = document.getElementById('work-suivi-tv-list');
     if (tvList) tvList.addEventListener('click', function (e) {
       var link = e.target && e.target.closest ? e.target.closest('a.tv-wa') : null;
@@ -4816,9 +4853,14 @@ if (!$pfMsgBureau) {
       setMenu(false);
       var box = document.getElementById('work-suivi-tv-list');
       if (box) box.innerHTML = '<p class="muted">Chargement…</p>';
+      var find = document.getElementById('tv-find');
+      if (find) find.value = '';
       fetch('/?ajax=suivi_tombola', { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
-        .then(function (j) { paintTombola(j && j.dossiers); })
+        .then(function (j) {
+          tvCache = (j && j.dossiers) || [];
+          paintTombola(tvVisible(tvCache));
+        })
         .catch(function () {
           if (box) box.innerHTML = '<p class="muted">Impossible de charger les dossiers Tombola Visa.</p>';
         });
