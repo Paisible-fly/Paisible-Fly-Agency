@@ -3241,6 +3241,8 @@ if (!$pfMsgBureau) {
     .tv-who b{display:block;color:#0f172a;font-size:.98rem}
     .tv-who span{display:block;margin-top:3px;color:#64748b;font-size:.78rem;line-height:1.35;overflow-wrap:anywhere}
     .tv-col{display:flex;align-items:center;gap:8px;min-width:0;padding:0 16px;border-left:1px solid #e2e8f0;color:#0f172a;font-size:.9rem;font-weight:800}
+    .tv-continent{color:#1d4ed8}
+    .tv-wa{color:#128C7E;font-weight:750;text-decoration:underline;text-underline-offset:2px}
     .tv-dot{width:11px;height:11px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.16);flex:none}
     .panel h3{font-size:1.15rem;color:#2a3142}
     .muted{color:#8b93a7;font-size:.86rem;margin:2px 0 12px}
@@ -4698,18 +4700,18 @@ if (!$pfMsgBureau) {
         return;
       }
       box.innerHTML = list.map(function (p) {
+        var femme = !!p.femme;
         var bits = [];
         if (p.code) bits.push(esc(p.code));
         if (p.email) bits.push(esc(p.email));
-        if (p.tel) bits.push(esc(p.tel));
-        var femme = !!p.femme;
+        if (p.tel) bits.push('<a class="tv-wa" href="#" data-tel="' + esc(p.tel) + '" data-femme="' + (femme ? '1' : '0') + '">' + esc(p.tel) + '</a>');
         var running = !p.rejected && !p.selected && tvLeft(p.deadline) > 0;
         var statut = p.rejected
           ? tvLost(femme)
           : (p.selected ? tvPicked(femme) : (running
             ? '<span data-tv-deadline="' + esc(String(p.deadline || 0)) + '" data-tv-femme="' + (femme ? '1' : '0') + '">' + esc(tvChrono(p.deadline || 0)) + '</span>'
             : tvWon(femme)));
-        var continent = p.continent ? esc(p.continent) : '—';
+        var continent = p.continent ? '<span class="tv-continent">' + esc(p.continent) + '</span>' : '—';
         return '<article class="tv-row"><div class="tv-who"><b>' + esc(p.nom || 'Participant') + '</b><span>' + bits.join(' · ') + '</span></div>'
           + '<div class="tv-col tv-statut">Statut : ' + statut + '</div>'
           + '<div class="tv-col tv-bureau">Bureau<i class="tv-dot" aria-hidden="true"></i></div>'
@@ -4717,6 +4719,29 @@ if (!$pfMsgBureau) {
       }).join('');
       if (box.querySelector('[data-tv-deadline]')) tvTick = setInterval(tickTombola, 1000);
     }
+    var tvList = document.getElementById('work-suivi-tv-list');
+    if (tvList) tvList.addEventListener('click', function (e) {
+      var link = e.target && e.target.closest ? e.target.closest('a.tv-wa') : null;
+      if (!link) return;
+      e.preventDefault();
+      var digits = String(link.getAttribute('data-tel') || '').replace(/\D/g, '');
+      if (!digits) return;
+      var hour = new Date().getHours();
+      var hello = (hour >= 18 || hour < 5) ? 'Bonsoir' : 'Bonjour';
+      var who = link.getAttribute('data-femme') === '1' ? 'sélectionnée' : 'sélectionné';
+      var text = hello + ',\n\n'
+        + 'Félicitations, votre participation au Jeu Tombola Visa a été aboutie et vous êtes ' + who + '.\n\n'
+        + 'Veuillez prendre rendez-vous pour passer au bureau car vous n’avez que 48h pour passer au bureau.\n\n'
+        + 'Cliquez sur ce lien pour prendre rendez-vous directement. Voilà le lien :\n'
+        + 'https://paisiblefly.com/rendez-vous';
+      var open = document.createElement('a');
+      open.href = 'https://wa.me/' + digits + '?text=' + encodeURIComponent(text);
+      open.target = '_blank';
+      open.rel = 'noopener';
+      document.body.appendChild(open);
+      open.click();
+      open.remove();
+    });
     function showTombola() {
       closeSuiviPop();
       var side = document.querySelector('.side');
