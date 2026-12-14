@@ -3237,6 +3237,9 @@ if (!$pfMsgBureau) {
     .panel{background:#fff;border-radius:18px;padding:16px 16px 12px;box-shadow:0 10px 24px rgba(40,50,90,.05)}
     #work-parrains,#work-suivi-tv{display:none}
     #work-parrains.is-on,#work-suivi-tv.is-on{display:block}
+    #work-suivi-tv.is-on{display:flex;flex-direction:column;min-height:0}
+    #work-suivi-tv .block-title,#work-suivi-tv .tv-find{flex:none}
+    #work-suivi-tv-list{max-height:calc(100dvh - 210px);overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
     #work-suivi-tv.is-on ~ #work-job-view,
     #work-suivi-tv.is-on ~ #pf-job-share,
     #work-suivi-tv.is-on ~ #pfJobShareToast,
@@ -3256,10 +3259,10 @@ if (!$pfMsgBureau) {
     .tv-pending,.tv-pays{color:#1d4ed8}
     .tv-dash{color:#0f172a}
     .tv-flag{width:18px;height:13px;object-fit:cover;border-radius:2px;vertical-align:-2px;margin-left:4px;box-shadow:0 0 0 1px rgba(15,23,42,.12)}
-    .tv-find{display:flex;align-items:center;gap:8px;width:min(280px,100%);margin:0 0 12px;background:#fff;border-radius:14px;padding:10px 14px;box-shadow:0 8px 22px rgba(15,40,80,.12)}
+    .tv-find{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;margin:0 0 12px;background:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 10px 24px rgba(40,50,90,.05)}
     .tv-find i{color:#0b3d6e}
     .tv-find-prefix{font-weight:800;color:#0f172a;letter-spacing:.04em}
-    .tv-find input{width:8ch;border:0;outline:none;background:transparent;font:800 1rem "Segoe UI",sans-serif;color:#0f172a;letter-spacing:.04em}
+    .tv-find input{flex:1;width:auto;min-width:8ch;border:0;outline:none;background:transparent;font:800 1rem "Segoe UI",sans-serif;color:#0f172a;letter-spacing:.04em}
     .tv-find input::placeholder{color:#94a3b8;font-weight:700}
     .tv-chrono{color:#1d4ed8;font-variant-numeric:tabular-nums}
     .tv-chrono.is-last{color:#dc2626}
@@ -3296,6 +3299,7 @@ if (!$pfMsgBureau) {
       .shell.is-menu .side-veil{opacity:1;pointer-events:auto}
       .main{padding:62px 12px 118px;border-radius:18px}
       #work-suivi-tv .panel{padding:12px 12px 8px}
+      #work-suivi-tv-list{max-height:calc(100dvh - 280px)}
       .tv-row{grid-template-columns:1fr 1fr;gap:8px 10px;padding:12px 0 14px}
       .tv-who{grid-column:1 / -1;padding-right:0}
       .tv-col{grid-column:auto;border-left:0;padding:8px 10px;border-radius:12px;background:#f8fafc;font-size:.84rem;white-space:normal}
