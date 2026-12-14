@@ -3248,7 +3248,12 @@ if (!$pfMsgBureau) {
     .tv-who span{display:block;margin-top:3px;color:#64748b;font-size:.78rem;line-height:1.35;overflow-wrap:anywhere}
     .tv-col{display:flex;align-items:center;gap:8px;min-width:0;padding:0 16px;border-left:1px solid #e2e8f0;color:#0f172a;font-size:.9rem;font-weight:800}
     .tv-continent{color:#1d4ed8}
+    .tv-chrono{color:#1d4ed8;font-variant-numeric:tabular-nums}
+    .tv-chrono.is-last{color:#dc2626}
+    .tv-ok{color:#16a34a}
+    .tv-no{color:#dc2626}
     .tv-wa{color:#128C7E;font-weight:750;text-decoration:underline;text-underline-offset:2px}
+    .tv-wa.is-locked{color:#64748b;text-decoration:none;cursor:default;pointer-events:none}
     .tv-dot{width:11px;height:11px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.16);flex:none}
     .panel h3{font-size:1.15rem;color:#2a3142}
     .muted{color:#8b93a7;font-size:.86rem;margin:2px 0 12px}
@@ -4666,13 +4671,13 @@ if (!$pfMsgBureau) {
       return pad(h) + ' : ' + pad(m) + ' : ' + pad(s);
     }
     function tvWon(femme) {
-      return femme ? '(Gagnée)' : '(Gagné)';
+      return '<span class="tv-ok">' + (femme ? 'Approuvée' : 'Approuvé') + '</span>';
     }
     function tvLost(femme) {
-      return femme ? '(Rejetée)' : '(Rejeté)';
+      return '<span class="tv-no">' + (femme ? 'Rejetée' : 'Rejeté') + '</span>';
     }
     function tvPicked(femme) {
-      return femme ? 'Sélectionnée' : 'Sélectionné';
+      return '<span class="tv-ok">' + (femme ? 'Approuvée' : 'Approuvé') + '</span>';
     }
     function tvLeft(deadline) {
       return Math.floor((parseInt(deadline, 10) || 0) - (Date.now() / 1000));
@@ -4689,12 +4694,23 @@ if (!$pfMsgBureau) {
         return;
       }
       nodes.forEach(function (el) {
-        if (tvLeft(el.getAttribute('data-tv-deadline')) > 0) {
+        var left = tvLeft(el.getAttribute('data-tv-deadline'));
+        if (left > 0) {
           el.textContent = tvChrono(el.getAttribute('data-tv-deadline'));
+          el.classList.toggle('is-last', left <= 3600);
           return;
         }
-        el.textContent = tvWon(el.getAttribute('data-tv-femme') === '1');
+        var femme = el.getAttribute('data-tv-femme') === '1';
+        el.className = 'tv-ok';
+        el.textContent = femme ? 'Approuvée' : 'Approuvé';
         el.removeAttribute('data-tv-deadline');
+        var row = el.closest ? el.closest('.tv-row') : null;
+        var phone = row ? row.querySelector('a.tv-wa') : null;
+        if (phone) {
+          phone.classList.remove('is-locked');
+          phone.removeAttribute('aria-disabled');
+          phone.removeAttribute('tabindex');
+        }
       });
     }
     function paintTombola(list) {
@@ -4711,12 +4727,13 @@ if (!$pfMsgBureau) {
         var bits = [];
         if (p.code) bits.push(esc(p.code));
         if (p.email) bits.push(esc(p.email));
-        if (p.tel) bits.push('<a class="tv-wa" href="#" data-tel="' + esc(p.tel) + '" data-femme="' + (femme ? '1' : '0') + '">' + esc(p.tel) + '</a>');
         var running = !p.rejected && !p.selected && tvLeft(p.deadline) > 0;
+        if (p.tel) bits.push('<a class="tv-wa' + (running ? ' is-locked' : '') + '" href="#" data-tel="' + esc(p.tel) + '" data-femme="' + (femme ? '1' : '0') + '"' + (running ? ' aria-disabled="true" tabindex="-1"' : '') + '>' + esc(p.tel) + '</a>');
+        var left = tvLeft(p.deadline);
         var statut = p.rejected
           ? tvLost(femme)
           : (p.selected ? tvPicked(femme) : (running
-            ? '<span data-tv-deadline="' + esc(String(p.deadline || 0)) + '" data-tv-femme="' + (femme ? '1' : '0') + '">' + esc(tvChrono(p.deadline || 0)) + '</span>'
+            ? '<span class="tv-chrono' + (left <= 3600 ? ' is-last' : '') + '" data-tv-deadline="' + esc(String(p.deadline || 0)) + '" data-tv-femme="' + (femme ? '1' : '0') + '">' + esc(tvChrono(p.deadline || 0)) + '</span>'
             : tvWon(femme)));
         var continent = p.continent ? '<span class="tv-continent">' + esc(p.continent) + '</span>' : '—';
         return '<article class="tv-row"><div class="tv-who"><b>' + esc(p.nom || 'Participant') + '</b><span>' + bits.join(' · ') + '</span></div>'
@@ -4731,6 +4748,7 @@ if (!$pfMsgBureau) {
       var link = e.target && e.target.closest ? e.target.closest('a.tv-wa') : null;
       if (!link) return;
       e.preventDefault();
+      if (link.classList.contains('is-locked')) return;
       var digits = String(link.getAttribute('data-tel') || '').replace(/\D/g, '');
       if (!digits) return;
       var hour = new Date().getHours();
