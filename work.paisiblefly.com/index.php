@@ -3231,6 +3231,12 @@ if (!$pfMsgBureau) {
     .panel{background:#fff;border-radius:18px;padding:16px 16px 12px;box-shadow:0 10px 24px rgba(40,50,90,.05)}
     #work-parrains,#work-suivi-tv{display:none}
     #work-parrains.is-on,#work-suivi-tv.is-on{display:block}
+    #work-suivi-tv.is-on ~ #work-job-view,
+    #work-suivi-tv.is-on ~ #pf-job-share,
+    #work-suivi-tv.is-on ~ #pfJobShareToast,
+    #work-parrains.is-on ~ #work-job-view,
+    #work-parrains.is-on ~ #pf-job-share,
+    #work-parrains.is-on ~ #pfJobShareToast{display:none !important}
     .parrain-one{padding:12px 0;border-top:1px solid #eef2f7}
     .parrain-one:first-child{border-top:0;padding-top:0}
     .parrain-one b{display:block;color:#0f172a;font-size:.95rem}
@@ -4597,6 +4603,7 @@ if (!$pfMsgBureau) {
       }).join('');
     }
     function showAgents() {
+      hideWorkJob();
       var side = document.querySelector('.side');
       if (side) side.classList.remove('is-msg', 'is-work', 'is-parrain');
       var inbox = document.getElementById('work-inbox');
@@ -4743,6 +4750,7 @@ if (!$pfMsgBureau) {
       open.remove();
     });
     function showTombola() {
+      hideWorkJob();
       closeSuiviPop();
       var side = document.querySelector('.side');
       if (side) side.classList.remove('is-msg', 'is-work', 'is-parrain');
