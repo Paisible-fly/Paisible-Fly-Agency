@@ -643,7 +643,8 @@ function pf_csrf_ok(): bool
     return $sent !== '' && $real !== '' && hash_equals($real, $sent);
 }
 
-function pf_work_tombola_continent(string $pays): string
+/** @return array{nom:string,flag:string} */
+function pf_work_tombola_pays(string $pays): array
 {
     $fold = trim($pays);
     $fold = strtr($fold, array(
@@ -659,22 +660,25 @@ function pf_work_tombola_continent(string $pays): string
     ));
     $fold = strtolower($fold);
     $map = array(
-        'suisse' => 'Europe',
-        'russie' => 'Europe',
-        'egypte' => 'Afrique',
-        'algerie' => 'Afrique',
-        'maroc' => 'Afrique',
-        'coree du sud' => 'Asie',
-        'dubai' => 'Asie',
-        'malaisie' => 'Asie',
-        'turquie' => 'Asie',
-        'bresil' => 'Amérique',
-        'canada' => 'Amérique',
+        'suisse' => array('Suisse', 'ch'),
+        'russie' => array('Russie', 'ru'),
+        'egypte' => array('Égypte', 'eg'),
+        'algerie' => array('Algérie', 'dz'),
+        'maroc' => array('Maroc', 'ma'),
+        'coree du sud' => array('Corée du Sud', 'kr'),
+        'dubai' => array('Dubaï', 'ae'),
+        'malaisie' => array('Malaisie', 'my'),
+        'turquie' => array('Turquie', 'tr'),
+        'bresil' => array('Brésil', 'br'),
+        'canada' => array('Canada', 'ca'),
     );
-    return $map[$fold] ?? '';
+    if (isset($map[$fold])) {
+        return array('nom' => $map[$fold][0], 'flag' => $map[$fold][1]);
+    }
+    return array('nom' => trim($pays), 'flag' => '');
 }
 
-/** @return list<array{nom:string,code:string,email:string,tel:string,femme:bool,deadline:int,selected:bool,rejected:bool,continent:string}> */
+/** @return list<array{nom:string,code:string,email:string,tel:string,femme:bool,deadline:int,selected:bool,rejected:bool,pays:string,flag:string}> */
 function pf_work_tombola_dossiers(string $agent): array
 {
     pf_work_boot();
@@ -732,6 +736,7 @@ function pf_work_tombola_dossiers(string $agent): array
         $sexe = strtr($sexe, array('é' => 'e', 'è' => 'e', 'ê' => 'e'));
         $created = trim((string) ($data['created_at'] ?? ($data['date_soumission'] ?? '')));
         $ts = strtotime($created);
+        $paysInfo = pf_work_tombola_pays((string) ($data['pays_attribue'] ?? ''));
         $rows[] = array(
             'nom' => trim((string) ($data['nom'] ?? ($payload['nom_complet'] ?? ''))),
             'code' => trim((string) ($data['code'] ?? '')),
@@ -741,7 +746,8 @@ function pf_work_tombola_dossiers(string $agent): array
             'deadline' => $ts !== false ? $ts + 86400 : 0,
             'selected' => $selected,
             'rejected' => $rejected,
-            'continent' => pf_work_tombola_continent((string) ($data['pays_attribue'] ?? '')),
+            'pays' => $paysInfo['nom'],
+            'flag' => $paysInfo['flag'],
             'at' => $created,
         );
     }
@@ -3247,7 +3253,8 @@ if (!$pfMsgBureau) {
     .tv-who b{display:block;color:#0f172a;font-size:.98rem}
     .tv-who span{display:block;margin-top:3px;color:#64748b;font-size:.78rem;line-height:1.35;overflow-wrap:anywhere}
     .tv-col{display:flex;align-items:center;gap:8px;min-width:0;padding:0 16px;border-left:1px solid #e2e8f0;color:#0f172a;font-size:.9rem;font-weight:800}
-    .tv-continent{color:#1d4ed8}
+    .tv-pending,.tv-pays{color:#1d4ed8}
+    .tv-flag{width:18px;height:13px;object-fit:cover;border-radius:2px;vertical-align:-2px;margin-left:4px;box-shadow:0 0 0 1px rgba(15,23,42,.12)}
     .tv-chrono{color:#1d4ed8;font-variant-numeric:tabular-nums}
     .tv-chrono.is-last{color:#dc2626}
     .tv-ok{color:#16a34a}
@@ -4679,6 +4686,15 @@ if (!$pfMsgBureau) {
     function tvPicked(femme) {
       return '<span class="tv-ok">' + (femme ? 'Approuvée' : 'Approuvé') + '</span>';
     }
+    function tvPaysHtml(name, code) {
+      name = String(name || '');
+      code = String(code || '').toLowerCase();
+      if (!name) return '<span class="tv-pays">—</span>';
+      var flag = /^[a-z]{2}$/.test(code)
+        ? ' <img class="tv-flag" src="https://flagcdn.com/w40/' + code + '.png" alt="">'
+        : '';
+      return '<span class="tv-pays">' + esc(name) + flag + '</span>';
+    }
     function tvLeft(deadline) {
       return Math.floor((parseInt(deadline, 10) || 0) - (Date.now() / 1000));
     }
@@ -4711,6 +4727,13 @@ if (!$pfMsgBureau) {
           phone.removeAttribute('aria-disabled');
           phone.removeAttribute('tabindex');
         }
+        var paysCol = row ? row.querySelector('.tv-select') : null;
+        var pending = paysCol ? paysCol.querySelector('.tv-pending') : null;
+        if (pending && paysCol.getAttribute('data-tv-pays')) {
+          pending.outerHTML = tvPaysHtml(paysCol.getAttribute('data-tv-pays'), paysCol.getAttribute('data-tv-flag'));
+          paysCol.removeAttribute('data-tv-pays');
+          paysCol.removeAttribute('data-tv-flag');
+        }
       });
     }
     function paintTombola(list) {
@@ -4735,11 +4758,16 @@ if (!$pfMsgBureau) {
           : (p.selected ? tvPicked(femme) : (running
             ? '<span class="tv-chrono' + (left <= 3600 ? ' is-last' : '') + '" data-tv-deadline="' + esc(String(p.deadline || 0)) + '" data-tv-femme="' + (femme ? '1' : '0') + '">' + esc(tvChrono(p.deadline || 0)) + '</span>'
             : tvWon(femme)));
-        var continent = p.continent ? '<span class="tv-continent">' + esc(p.continent) + '</span>' : '—';
+        var pays = running
+          ? '<span class="tv-pending">En cours</span>'
+          : tvPaysHtml(p.pays, p.flag);
+        var paysHold = running
+          ? ' data-tv-pays="' + esc(p.pays || '') + '" data-tv-flag="' + esc(p.flag || '') + '"'
+          : '';
         return '<article class="tv-row"><div class="tv-who"><b>' + esc(p.nom || 'Participant') + '</b><span>' + bits.join(' · ') + '</span></div>'
           + '<div class="tv-col tv-statut">Statut : ' + statut + '</div>'
           + '<div class="tv-col tv-bureau">Bureau<i class="tv-dot" aria-hidden="true"></i></div>'
-          + '<div class="tv-col tv-select">Select : ' + continent + '</div></article>';
+          + '<div class="tv-col tv-select"' + paysHold + '>Pays : ' + pays + '</div></article>';
       }).join('');
       if (box.querySelector('[data-tv-deadline]')) tvTick = setInterval(tickTombola, 1000);
     }
