@@ -4379,11 +4379,11 @@ if (!$pfMsgBureau) {
       if (inbox) inbox.hidden = true;
       document.body.classList.remove('is-channel');
       var top = document.getElementById('dash-top');
-      if (top) top.classList.remove('is-off');
+      if (top) top.classList.add('is-off');
       if (dashHome) dashHome.classList.add('is-off');
       if (workProfil) workProfil.classList.remove('is-on');
       var hello = document.querySelector('.hello-card');
-      if (hello) hello.hidden = false;
+      if (hello) hello.hidden = true;
       var panel = document.getElementById('work-parrains');
       if (panel) panel.classList.add('is-on');
       setParrainMenu(true);
