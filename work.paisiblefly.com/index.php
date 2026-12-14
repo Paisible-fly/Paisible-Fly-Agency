@@ -4498,29 +4498,12 @@ if (!$pfMsgBureau) {
     });
     var suiviListBtn = document.getElementById('btn-nav-suivi-list');
     var suiviPop = document.getElementById('work-suivi-pop');
-    var suiviWait = 0;
     function closeSuiviPop() {
       if (suiviPop) suiviPop.hidden = true;
     }
     function openSuiviList() {
       setMenu(false);
-      closeSuiviPop();
-      var loadEl = document.getElementById('pf-load');
-      if (loadEl) {
-        var label = loadEl.querySelector('.pf-ld-text');
-        if (label) label.textContent = 'Chargement…';
-        loadEl.setAttribute('data-suivi', '1');
-        loadEl.classList.add('is-on');
-      }
-      if (suiviWait) clearTimeout(suiviWait);
-      suiviWait = setTimeout(function () {
-        suiviWait = 0;
-        if (loadEl) {
-          loadEl.removeAttribute('data-suivi');
-          if (loadEl.getAttribute('data-job') !== '1') loadEl.classList.remove('is-on');
-        }
-        if (suiviPop) suiviPop.hidden = false;
-      }, 5000);
+      if (suiviPop) suiviPop.hidden = false;
     }
     function paintTombola(list) {
       var box = document.getElementById('work-suivi-tv-list');
