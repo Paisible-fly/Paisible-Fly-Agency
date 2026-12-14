@@ -192,7 +192,7 @@ function pf_tv_weights(): array
         'Suisse' => 97,
         'Égypte' => 95,
         'Algérie' => 94,
-        'Malaisie' => 90,
+        'Russie' => 90,
         'Maroc' => 89,
         'Corée du Sud' => 78,
         'Brésil' => 78,
@@ -204,19 +204,19 @@ function pf_tv_weights(): array
 
 /**
  * Tout le monde reçoit un pays. Le profil choisit la liste, le % choisit le pays.
- * Sans passeport : Algérie, Malaisie, Égypte.
+ * Sans passeport : Algérie, Russie, Égypte.
  * Passeport, sans voyage : Suisse, Brésil, Turquie, Corée du Sud + les trois ci-dessus.
  * Passeport et voyage : tous les pays.
  * @return list<string>
  */
 function pf_tv_eligible(array $pl): array
 {
-    $low = array('Algérie', 'Malaisie', 'Égypte');
+    $low = array('Algérie', 'Russie', 'Égypte');
     if (!pf_tv_is_oui((string) ($pl['passeport'] ?? ''))) {
         return $low;
     }
     if (!pf_tv_is_oui((string) ($pl['voyage'] ?? ''))) {
-        return array('Suisse', 'Brésil', 'Turquie', 'Corée du Sud', 'Algérie', 'Malaisie', 'Égypte');
+        return array('Suisse', 'Brésil', 'Turquie', 'Corée du Sud', 'Algérie', 'Russie', 'Égypte');
     }
     return array_keys(pf_tv_weights());
 }
@@ -240,7 +240,7 @@ function pf_tv_flag_iso(string $pays): string
         'egypte' => 'eg',
         'algérie' => 'dz',
         'algerie' => 'dz',
-        'malaisie' => 'my',
+        'russie' => 'ru',
         'maroc' => 'ma',
         'corée du sud' => 'kr',
         'coree du sud' => 'kr',

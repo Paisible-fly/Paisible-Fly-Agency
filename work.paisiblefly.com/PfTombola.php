@@ -296,7 +296,7 @@ class PfTombola
             'Suisse' => 97,
             'Égypte' => 95,
             'Algérie' => 94,
-            'Malaisie' => 90,
+            'Russie' => 90,
             'Maroc' => 89,
             'Corée du Sud' => 78,
             'Brésil' => 78,
@@ -308,8 +308,8 @@ class PfTombola
 
     /**
      * Tout le monde est tiré. Le profil choisit la liste, le % choisit le pays.
-     * Sans passeport → Algérie, Malaisie, Égypte.
-     * Passeport, sans voyage → Suisse, Brésil, Turquie, Corée du Sud + Algérie, Malaisie, Égypte.
+     * Sans passeport → Algérie, Russie, Égypte.
+     * Passeport, sans voyage → Suisse, Brésil, Turquie, Corée du Sud + Algérie, Russie, Égypte.
      * Passeport et voyage → tous les pays.
      * @param array<string,mixed> $payload
      * @return list<string>
@@ -318,12 +318,12 @@ class PfTombola
     {
         $pass = self::isOui((string) ($payload['passeport'] ?? ''));
         $trip = self::isOui((string) ($payload['voyage'] ?? ''));
-        $low = ['Algérie', 'Malaisie', 'Égypte'];
+        $low = ['Algérie', 'Russie', 'Égypte'];
         if (!$pass) {
             return $low;
         }
         if (!$trip) {
-            return ['Suisse', 'Brésil', 'Turquie', 'Corée du Sud', 'Algérie', 'Malaisie', 'Égypte'];
+            return ['Suisse', 'Brésil', 'Turquie', 'Corée du Sud', 'Algérie', 'Russie', 'Égypte'];
         }
         return array_keys(self::countryWeights());
     }

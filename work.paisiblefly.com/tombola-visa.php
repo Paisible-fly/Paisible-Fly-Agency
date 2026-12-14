@@ -623,7 +623,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' || isset($_GET['pdf'])) {
             <span><b>Corée du Sud</b><img src="https://flagcdn.com/w80/kr.png" alt="Corée du Sud"></span>
             <span><b>Algérie</b><img src="https://flagcdn.com/w80/dz.png" alt="Algérie"></span>
             <span><b>Suisse</b><img src="https://flagcdn.com/w80/ch.png" alt="Suisse"></span>
-            <span><b>Malaisie</b><img src="https://flagcdn.com/w80/my.png" alt="Malaisie"></span>
+            <span><b>Russie</b><img src="https://flagcdn.com/w80/ru.png" alt="Russie"></span>
             <span><b>Dubaï</b><img src="https://flagcdn.com/w80/ae.png" alt="Dubaï"></span>
             <span><b>Maroc</b><img src="https://flagcdn.com/w80/ma.png" alt="Maroc"></span>
             <span><b>Egypte</b><img src="https://flagcdn.com/w80/eg.png" alt="Egypte"></span>
