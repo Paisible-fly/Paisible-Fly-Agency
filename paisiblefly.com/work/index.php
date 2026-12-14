@@ -643,6 +643,54 @@ function pf_csrf_ok(): bool
     return $sent !== '' && $real !== '' && hash_equals($real, $sent);
 }
 
+/** @return list<array{nom:string,code:string,email:string,tel:string}> */
+function pf_work_tombola_dossiers(string $agent): array
+{
+    pf_work_boot();
+    $agent = strtoupper(trim($agent));
+    if (!preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $agent)) {
+        return array();
+    }
+    $root = rtrim(str_replace('\\', '/', (string) ($GLOBALS['pf_work_site'] ?? '')), '/');
+    if ($root === '' || !is_dir($root . '/generated/tombola')) {
+        return array();
+    }
+    $files = glob($root . '/generated/tombola/TV-*.json');
+    if (!is_array($files)) {
+        return array();
+    }
+    $rows = array();
+    foreach ($files as $file) {
+        if (!is_file($file)) {
+            continue;
+        }
+        $raw = @file_get_contents($file);
+        $data = is_string($raw) ? json_decode($raw, true) : null;
+        if (!is_array($data)) {
+            continue;
+        }
+        if (strtoupper(trim((string) ($data['agent_code'] ?? ''))) !== $agent) {
+            continue;
+        }
+        $payload = is_array($data['payload'] ?? null) ? $data['payload'] : array();
+        $rows[] = array(
+            'nom' => trim((string) ($data['nom'] ?? ($payload['nom_complet'] ?? ''))),
+            'code' => trim((string) ($data['code'] ?? '')),
+            'email' => trim((string) ($payload['email'] ?? '')),
+            'tel' => trim((string) ($payload['telephone'] ?? '')),
+            'at' => (string) ($data['created_at'] ?? ''),
+        );
+    }
+    usort($rows, static function (array $a, array $b): int {
+        return strcmp((string) $b['at'], (string) $a['at']);
+    });
+    foreach ($rows as &$row) {
+        unset($row['at']);
+    }
+    unset($row);
+    return $rows;
+}
+
 function pf_work_boot(): void
 {
     static $done = false;
@@ -2500,6 +2548,14 @@ if ($user && (string) ($_GET['ajax'] ?? '') === 'rdv_personnes') {
     echo json_encode(array('success' => true) + pf_work_rdv_people((string) ($user['code'] ?? '')), JSON_UNESCAPED_UNICODE);
     exit;
 }
+if ($user && (string) ($_GET['ajax'] ?? '') === 'suivi_tombola') {
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(array(
+        'success' => true,
+        'dossiers' => pf_work_tombola_dossiers((string) ($user['code'] ?? '')),
+    ), JSON_UNESCAPED_UNICODE);
+    exit;
+}
 if ($user && (string) ($_GET['ajax'] ?? '') === 'notifs') {
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(array('success' => true, 'notifs' => pf_work_notifs($user)), JSON_UNESCAPED_UNICODE);
@@ -2966,6 +3022,7 @@ if (!$pfMsgBureau) {
     #work-suivi-pop h2{margin:0 36px 14px 0;color:#0b3d6e;font-size:1.2rem}
     #work-suivi-pop ul{list-style:none;margin:0;display:flex;flex-direction:column;gap:8px}
     #work-suivi-pop li{display:flex;align-items:center;gap:10px;border-radius:14px;background:#fff;border:1px solid #dbe7f5;padding:12px 14px;font-weight:750;color:#0f172a}
+    #work-suivi-pop .work-suivi-go{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;padding:0;font:inherit;font-weight:750;color:inherit;cursor:pointer;text-align:left}
     #work-suivi-pop li i{width:18px;text-align:center;color:#0b3d6e}
     #work-suivi-close{position:absolute;top:12px;right:12px;width:36px;height:36px;border:0;border-radius:50%;background:#f1f5f9;color:#64748b;font-size:1.2rem;cursor:pointer}
     @keyframes pfAtRdvIn{from{opacity:0;transform:translateY(12px) scale(.96)}to{opacity:1;transform:none}}
@@ -3047,8 +3104,8 @@ if (!$pfMsgBureau) {
     .p3{background:linear-gradient(135deg,#89a6ff,#6d8ef5)}
     .split{display:grid;grid-template-columns:1fr 1.35fr;gap:14px}
     .panel{background:#fff;border-radius:18px;padding:16px 16px 12px;box-shadow:0 10px 24px rgba(40,50,90,.05)}
-    #work-parrains{display:none}
-    #work-parrains.is-on{display:block}
+    #work-parrains,#work-suivi-tv{display:none}
+    #work-parrains.is-on,#work-suivi-tv.is-on{display:block}
     .parrain-one{padding:12px 0;border-top:1px solid #eef2f7}
     .parrain-one:first-child{border-top:0;padding-top:0}
     .parrain-one b{display:block;color:#0f172a;font-size:.95rem}
@@ -3302,6 +3359,10 @@ if (!$pfMsgBureau) {
         <h2 class="block-title">Agents parrainés</h2>
         <div class="panel" id="work-parrain-list"><p class="muted">Chargement…</p></div>
       </section>
+      <section id="work-suivi-tv" aria-label="Tombola Visa">
+        <h2 class="block-title">Tombola Visa</h2>
+        <div class="panel" id="work-suivi-tv-list"><p class="muted">Chargement…</p></div>
+      </section>
       <iframe id="work-job-view" title="Tombola Visa" hidden allow="autoplay; web-share; clipboard-write"></iframe>
       <div id="pf-job-share" hidden>
         <button type="button" class="pf-share-btn" id="pfJobShareBtn" aria-expanded="false" aria-haspopup="true" aria-label="Partager">
@@ -3443,7 +3504,7 @@ if (!$pfMsgBureau) {
       <button type="button" id="work-suivi-close" aria-label="Fermer">×</button>
       <h2 id="work-suivi-title">Suivi</h2>
       <ul>
-        <li><i class="fa-solid fa-gift" aria-hidden="true"></i> Tombola Visa</li>
+        <li><button type="button" class="work-suivi-go" id="btn-suivi-tombola"><i class="fa-solid fa-gift" aria-hidden="true"></i> Tombola Visa</button></li>
         <li><i class="fa-solid fa-plane" aria-hidden="true"></i> Entrée Express Canada</li>
         <li><i class="fa-solid fa-ticket" aria-hidden="true"></i> DV Lottery</li>
         <li><i class="fa-solid fa-stamp" aria-hidden="true"></i> Demande Visa</li>
@@ -4340,6 +4401,8 @@ if (!$pfMsgBureau) {
       if (workProfil) workProfil.classList.toggle('is-on', on);
       var parrainBox = document.getElementById('work-parrains');
       if (parrainBox) parrainBox.classList.remove('is-on');
+      var suiviTv = document.getElementById('work-suivi-tv');
+      if (suiviTv) suiviTv.classList.remove('is-on');
       var hello = document.querySelector('.hello-card');
       if (hello) hello.hidden = !!on;
     }
@@ -4408,6 +4471,8 @@ if (!$pfMsgBureau) {
       if (hello) hello.hidden = true;
       var panel = document.getElementById('work-parrains');
       if (panel) panel.classList.add('is-on');
+      var suiviTv = document.getElementById('work-suivi-tv');
+      if (suiviTv) suiviTv.classList.remove('is-on');
       setParrainMenu(true);
       markParrain('btn-nav-agents');
       setMenu(false);
@@ -4457,7 +4522,55 @@ if (!$pfMsgBureau) {
         if (suiviPop) suiviPop.hidden = false;
       }, 5000);
     }
+    function paintTombola(list) {
+      var box = document.getElementById('work-suivi-tv-list');
+      if (!box) return;
+      list = list || [];
+      if (!list.length) {
+        box.innerHTML = '<p class="muted">Aucun dossier Tombola Visa pour le moment.</p>';
+        return;
+      }
+      box.innerHTML = list.map(function (p) {
+        var bits = [];
+        if (p.code) bits.push(esc(p.code));
+        if (p.email) bits.push(esc(p.email));
+        if (p.tel) bits.push(esc(p.tel));
+        return '<div class="parrain-one"><b>' + esc(p.nom || 'Participant') + '</b><span>' + bits.join(' · ') + '</span></div>';
+      }).join('');
+    }
+    function showTombola() {
+      closeSuiviPop();
+      var side = document.querySelector('.side');
+      if (side) side.classList.remove('is-msg', 'is-work', 'is-parrain');
+      var inbox = document.getElementById('work-inbox');
+      if (inbox) inbox.hidden = true;
+      document.body.classList.remove('is-channel');
+      var top = document.getElementById('dash-top');
+      if (top) top.classList.add('is-off');
+      if (dashHome) dashHome.classList.add('is-off');
+      if (workProfil) workProfil.classList.remove('is-on');
+      var hello = document.querySelector('.hello-card');
+      if (hello) hello.hidden = true;
+      var parrainPanel = document.getElementById('work-parrains');
+      if (parrainPanel) parrainPanel.classList.remove('is-on');
+      var panel = document.getElementById('work-suivi-tv');
+      if (panel) panel.classList.add('is-on');
+      setMenu(false);
+      var box = document.getElementById('work-suivi-tv-list');
+      if (box) box.innerHTML = '<p class="muted">Chargement…</p>';
+      fetch('/?ajax=suivi_tombola', { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { paintTombola(j && j.dossiers); })
+        .catch(function () {
+          if (box) box.innerHTML = '<p class="muted">Impossible de charger les dossiers Tombola Visa.</p>';
+        });
+    }
     if (suiviListBtn) suiviListBtn.addEventListener('click', openSuiviList);
+    var tombolaSuiviBtn = document.getElementById('btn-suivi-tombola');
+    if (tombolaSuiviBtn) tombolaSuiviBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      showTombola();
+    });
     var suiviClose = document.getElementById('work-suivi-close');
     if (suiviClose) suiviClose.addEventListener('click', closeSuiviPop);
     if (suiviPop) suiviPop.addEventListener('click', function (e) {
@@ -4595,6 +4708,8 @@ if (!$pfMsgBureau) {
       if (workProfil) workProfil.classList.remove('is-on');
       var parrainPanel = document.getElementById('work-parrains');
       if (parrainPanel) parrainPanel.classList.remove('is-on');
+      var suiviTv = document.getElementById('work-suivi-tv');
+      if (suiviTv) suiviTv.classList.remove('is-on');
       var top = document.getElementById('dash-top');
       if (top) top.classList.add('is-off');
       var hello = document.querySelector('.hello-card');
@@ -4738,6 +4853,8 @@ if (!$pfMsgBureau) {
       if (workProfil) workProfil.classList.remove('is-on');
       var parrainPanel = document.getElementById('work-parrains');
       if (parrainPanel) parrainPanel.classList.remove('is-on');
+      var suiviTv = document.getElementById('work-suivi-tv');
+      if (suiviTv) suiviTv.classList.remove('is-on');
       var top = document.getElementById('dash-top');
       if (top) top.classList.add('is-off');
       var hello = document.querySelector('.hello-card');
