@@ -2960,6 +2960,14 @@ if (!$pfMsgBureau) {
     #pf-at-rdv select{width:100%;border:1.5px solid #bfdbfe;border-radius:14px;background:#fff;color:#0b3d6e;font:inherit;font-weight:750;padding:12px 14px;margin:0 0 16px}
     #pf-at-rdv button{border:0;border-radius:12px;background:#0b3d6e;color:#fff;font:inherit;font-weight:800;min-width:120px;padding:10px 22px;cursor:pointer}
     #pf-at-rdv button[hidden],#pf-at-rdv-next[hidden]{display:none !important}
+    #work-suivi-pop{position:fixed;inset:0;z-index:130;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(6,14,32,.55)}
+    #work-suivi-pop[hidden]{display:none !important}
+    #work-suivi-pop .work-suivi-card{position:relative;width:min(100%,400px);background:linear-gradient(180deg,#ffffff,#f3f8ff);color:#0f172a;border-radius:24px;padding:26px 22px 18px;box-shadow:0 24px 60px rgba(15,23,42,.28);animation:pfAtRdvIn .35s ease}
+    #work-suivi-pop h2{margin:0 36px 14px 0;color:#0b3d6e;font-size:1.2rem}
+    #work-suivi-pop ul{list-style:none;margin:0;display:flex;flex-direction:column;gap:8px}
+    #work-suivi-pop li{display:flex;align-items:center;gap:10px;border-radius:14px;background:#fff;border:1px solid #dbe7f5;padding:12px 14px;font-weight:750;color:#0f172a}
+    #work-suivi-pop li i{width:18px;text-align:center;color:#0b3d6e}
+    #work-suivi-close{position:absolute;top:12px;right:12px;width:36px;height:36px;border:0;border-radius:50%;background:#f1f5f9;color:#64748b;font-size:1.2rem;cursor:pointer}
     @keyframes pfAtRdvIn{from{opacity:0;transform:translateY(12px) scale(.96)}to{opacity:1;transform:none}}
     #photo-zoom{display:none;position:fixed;inset:0;z-index:90;background:rgba(6,14,32,.82);align-items:center;justify-content:center}
     #photo-zoom.is-on{display:flex}
@@ -3142,7 +3150,7 @@ if (!$pfMsgBureau) {
         echo '<style>' . pf_loader_css() . '#pf-load.pf-ld-overlay{display:none;background:#fff;z-index:100000}#pf-load.pf-ld-overlay.is-on{display:flex}#pf-load.pf-ld-overlay.is-blur{background:rgba(255,255,255,.28);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}#pf-load .pf-ld-text{color:#0b3d6e}</style>';
         $pfLoad = pf_loader_markup(array('id' => 'pf-load', 'text' => 'Chargement…'));
         echo str_replace('class="pf-ld-overlay"', 'class="pf-ld-overlay is-on"', $pfLoad);
-        echo '<script>setTimeout(function(){var el=document.getElementById("pf-load");if(el&&el.getAttribute("data-job")==="1")return;if(el)el.classList.remove("is-on");},5000);</script>';
+        echo '<script>setTimeout(function(){var el=document.getElementById("pf-load");if(el&&(el.getAttribute("data-job")==="1"||el.getAttribute("data-suivi")==="1"))return;if(el)el.classList.remove("is-on");},5000);</script>';
     }
   ?>
   <div class="shell" id="work-shell">
@@ -3157,6 +3165,7 @@ if (!$pfMsgBureau) {
       <button class="nav-btn" id="btn-nav-rdv" type="button"><i class="fa-regular fa-calendar-check"></i> Rendez-vous<span class="nav-msg-count" id="work-rdv-count" hidden>0</span></button>
       <button class="nav-btn" type="button"><i class="fa-regular fa-file-lines"></i> Rapport</button>
       <button class="nav-btn" id="btn-nav-parrain" type="button"><i class="fa-solid fa-users"></i> Parrainages</button>
+      <button class="nav-btn" id="btn-nav-suivi-list" type="button"><i class="fa-solid fa-list-check"></i> Suivi</button>
       <button class="nav-btn" id="btn-nav-msg" type="button"><i class="fa-regular fa-comment"></i> Messages<span class="nav-msg-count" id="work-msg-total" hidden>0</span></button>
       <button class="nav-btn" id="btn-reglages" type="button"><i class="fa-solid fa-gear"></i> Réglages</button>
       <div class="side-card">
@@ -3427,6 +3436,19 @@ if (!$pfMsgBureau) {
       <h2 id="pf-at-msg-title">Accès interdit</h2>
       <p>L'accès aux messages avec les clients est interdit pour les agents AT. Il est ouvert seulement pour les Agents de Bureau.</p>
       <button type="button" id="pf-at-msg-ok">OK</button>
+    </div>
+  </div>
+  <div id="work-suivi-pop" hidden>
+    <div class="work-suivi-card" role="dialog" aria-modal="true" aria-labelledby="work-suivi-title">
+      <button type="button" id="work-suivi-close" aria-label="Fermer">×</button>
+      <h2 id="work-suivi-title">Suivi</h2>
+      <ul>
+        <li><i class="fa-solid fa-gift" aria-hidden="true"></i> Tombola Visa</li>
+        <li><i class="fa-solid fa-plane" aria-hidden="true"></i> Entrée Express Canada</li>
+        <li><i class="fa-solid fa-ticket" aria-hidden="true"></i> DV Lottery</li>
+        <li><i class="fa-solid fa-stamp" aria-hidden="true"></i> Demande Visa</li>
+        <li><i class="fa-solid fa-passport" aria-hidden="true"></i> Passeport</li>
+      </ul>
     </div>
   </div>
   <div id="pf-at-rdv" hidden>
@@ -4408,6 +4430,38 @@ if (!$pfMsgBureau) {
       setParrainMenu(true);
       markParrain('btn-nav-formulaire');
       openWorkJob('formulaire');
+    });
+    var suiviListBtn = document.getElementById('btn-nav-suivi-list');
+    var suiviPop = document.getElementById('work-suivi-pop');
+    var suiviWait = 0;
+    function closeSuiviPop() {
+      if (suiviPop) suiviPop.hidden = true;
+    }
+    function openSuiviList() {
+      setMenu(false);
+      closeSuiviPop();
+      var loadEl = document.getElementById('pf-load');
+      if (loadEl) {
+        var label = loadEl.querySelector('.pf-ld-text');
+        if (label) label.textContent = 'Chargement…';
+        loadEl.setAttribute('data-suivi', '1');
+        loadEl.classList.add('is-on');
+      }
+      if (suiviWait) clearTimeout(suiviWait);
+      suiviWait = setTimeout(function () {
+        suiviWait = 0;
+        if (loadEl) {
+          loadEl.removeAttribute('data-suivi');
+          if (loadEl.getAttribute('data-job') !== '1') loadEl.classList.remove('is-on');
+        }
+        if (suiviPop) suiviPop.hidden = false;
+      }, 5000);
+    }
+    if (suiviListBtn) suiviListBtn.addEventListener('click', openSuiviList);
+    var suiviClose = document.getElementById('work-suivi-close');
+    if (suiviClose) suiviClose.addEventListener('click', closeSuiviPop);
+    if (suiviPop) suiviPop.addEventListener('click', function (e) {
+      if (e.target === suiviPop) closeSuiviPop();
     });
     var suiviBtn = document.getElementById('btn-nav-suivi');
     if (suiviBtn) suiviBtn.addEventListener('click', function () {
@@ -5601,6 +5655,7 @@ if (!$pfMsgBureau) {
         return;
       }
       if (kind === 'parrainmenu') { setParrainMenu(true); return; }
+      if (kind === 'suivilist') { openSuiviList(); return; }
       if (kind === 'agents') { showAgents(); return; }
       if (kind === 'formulaire') { setParrainMenu(true); markParrain('btn-nav-formulaire'); openWorkJob('formulaire'); return; }
       if (kind === 'suivi') { if (suiviBtn) suiviBtn.click(); return; }
@@ -5635,6 +5690,7 @@ if (!$pfMsgBureau) {
         if (btn.id === 'btn-nav-msg') { kind = 'msgmenu'; target = null; }
         else if (btn.id === 'btn-nav-work') { kind = 'workmenu'; target = null; }
         else if (btn.id === 'btn-nav-parrain') { kind = 'parrainmenu'; target = null; }
+        else if (btn.id === 'btn-nav-suivi-list') { kind = 'suivilist'; target = null; }
         else if (btn.id === 'btn-reglages') { kind = 'reglages'; target = workProfil; }
         else if (/travail/i.test(name)) target = document.querySelector('.cal-top');
         else if (/rapport/i.test(name)) target = document.querySelector('.proj.p1');
