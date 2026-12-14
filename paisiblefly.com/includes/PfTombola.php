@@ -261,70 +261,48 @@ class PfTombola
     }
 
     /**
-     * Tirage pondéré à l’inscription. Le pays reste hors du mail candidat.
+     * Tirage à chances égales à l’inscription. Les dix pays sont ouverts à tous.
      * @param array<string,mixed> $payload
      */
     private static function draw(array $payload): string
     {
-        $eligible = self::eligibleCountries($payload);
-        if ($eligible === []) {
+        $countries = self::eligibleCountries($payload);
+        $n = count($countries);
+        if ($n < 1) {
             return '';
         }
-        $weights = self::countryWeights();
-        $total = 0;
-        foreach ($eligible as $name) {
-            $total += (int) ($weights[$name] ?? 0);
-        }
-        if ($total < 1) {
-            return '';
-        }
-        $pick = random_int(1, $total);
-        $acc = 0;
-        foreach ($eligible as $name) {
-            $acc += (int) ($weights[$name] ?? 0);
-            if ($pick <= $acc) {
-                return $name;
-            }
-        }
-        return (string) $eligible[count($eligible) - 1];
+        return $countries[random_int(1, $n) - 1];
     }
 
     /** @return array<string,int> */
     private static function countryWeights(): array
     {
-        return [
-            'Suisse' => 97,
-            'Égypte' => 95,
-            'Algérie' => 94,
-            'Russie' => 90,
-            'Maroc' => 89,
-            'Corée du Sud' => 78,
-            'Brésil' => 78,
-            'Dubaï' => 74,
-            'Turquie' => 66,
-            'Canada' => 43,
-        ];
+        $weights = [];
+        foreach ([
+            'Suisse',
+            'Égypte',
+            'Algérie',
+            'Russie',
+            'Maroc',
+            'Corée du Sud',
+            'Brésil',
+            'Dubaï',
+            'Turquie',
+            'Canada',
+        ] as $name) {
+            $weights[$name] = 1;
+        }
+        return $weights;
     }
 
     /**
-     * Tout le monde est tiré. Le profil choisit la liste, le % choisit le pays.
-     * Sans passeport → Algérie, Russie, Égypte.
-     * Passeport, sans voyage → Suisse, Brésil, Turquie, Corée du Sud + Algérie, Russie, Égypte.
-     * Passeport et voyage → tous les pays.
+     * Aucune condition. Passeport et voyage ne ferment aucun pays.
      * @param array<string,mixed> $payload
      * @return list<string>
      */
     private static function eligibleCountries(array $payload): array
     {
-        $pass = self::isOui((string) ($payload['passeport'] ?? ''));
-        $trip = self::isOui((string) ($payload['voyage'] ?? ''));
-        $low = ['Algérie', 'Russie', 'Égypte'];
-        if (!$pass) {
-            return $low;
-        }
-        if (!$trip) {
-            return ['Suisse', 'Brésil', 'Turquie', 'Corée du Sud', 'Algérie', 'Russie', 'Égypte'];
-        }
+        unset($payload);
         return array_keys(self::countryWeights());
     }
 

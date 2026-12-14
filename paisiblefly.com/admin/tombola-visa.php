@@ -188,36 +188,31 @@ function pf_tv_is_oui(string $value): bool
 /** @return array<string,int> */
 function pf_tv_weights(): array
 {
-    return array(
-        'Suisse' => 97,
-        'Égypte' => 95,
-        'Algérie' => 94,
-        'Russie' => 90,
-        'Maroc' => 89,
-        'Corée du Sud' => 78,
-        'Brésil' => 78,
-        'Dubaï' => 74,
-        'Turquie' => 66,
-        'Canada' => 43,
-    );
+    $weights = array();
+    foreach (array(
+        'Suisse',
+        'Égypte',
+        'Algérie',
+        'Russie',
+        'Maroc',
+        'Corée du Sud',
+        'Brésil',
+        'Dubaï',
+        'Turquie',
+        'Canada',
+    ) as $name) {
+        $weights[$name] = 1;
+    }
+    return $weights;
 }
 
 /**
- * Tout le monde reçoit un pays. Le profil choisit la liste, le % choisit le pays.
- * Sans passeport : Algérie, Russie, Égypte.
- * Passeport, sans voyage : Suisse, Brésil, Turquie, Corée du Sud + les trois ci-dessus.
- * Passeport et voyage : tous les pays.
+ * Aucune condition. Les dix pays restent ouverts à tout dossier.
  * @return list<string>
  */
 function pf_tv_eligible(array $pl): array
 {
-    $low = array('Algérie', 'Russie', 'Égypte');
-    if (!pf_tv_is_oui((string) ($pl['passeport'] ?? ''))) {
-        return $low;
-    }
-    if (!pf_tv_is_oui((string) ($pl['voyage'] ?? ''))) {
-        return array('Suisse', 'Brésil', 'Turquie', 'Corée du Sud', 'Algérie', 'Russie', 'Égypte');
-    }
+    unset($pl);
     return array_keys(pf_tv_weights());
 }
 
