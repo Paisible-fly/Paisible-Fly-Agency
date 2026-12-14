@@ -643,7 +643,38 @@ function pf_csrf_ok(): bool
     return $sent !== '' && $real !== '' && hash_equals($real, $sent);
 }
 
-/** @return list<array{nom:string,code:string,email:string,tel:string}> */
+function pf_work_tombola_continent(string $pays): string
+{
+    $fold = trim($pays);
+    $fold = strtr($fold, array(
+        'É' => 'e', 'È' => 'e', 'Ê' => 'e', 'Ë' => 'e',
+        'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
+        'À' => 'a', 'Â' => 'a', 'Ä' => 'a',
+        'à' => 'a', 'â' => 'a', 'ä' => 'a',
+        'Î' => 'i', 'Ï' => 'i', 'î' => 'i', 'ï' => 'i',
+        'Ô' => 'o', 'Ö' => 'o', 'ô' => 'o', 'ö' => 'o',
+        'Ù' => 'u', 'Û' => 'u', 'Ü' => 'u',
+        'ù' => 'u', 'û' => 'u', 'ü' => 'u',
+        'Ç' => 'c', 'ç' => 'c',
+    ));
+    $fold = strtolower($fold);
+    $map = array(
+        'suisse' => 'Europe',
+        'russie' => 'Europe',
+        'egypte' => 'Afrique',
+        'algerie' => 'Afrique',
+        'maroc' => 'Afrique',
+        'coree du sud' => 'Asie',
+        'dubai' => 'Asie',
+        'malaisie' => 'Asie',
+        'turquie' => 'Asie',
+        'bresil' => 'Amérique',
+        'canada' => 'Amérique',
+    );
+    return $map[$fold] ?? '';
+}
+
+/** @return list<array{nom:string,code:string,email:string,tel:string,femme:bool,deadline:int,selected:bool,continent:string,lieu:string}> */
 function pf_work_tombola_dossiers(string $agent): array
 {
     pf_work_boot();
@@ -669,16 +700,33 @@ function pf_work_tombola_dossiers(string $agent): array
         if (!is_array($data)) {
             continue;
         }
-        if (strtoupper(trim((string) ($data['agent_code'] ?? ''))) !== $agent) {
+        $owner = strtoupper(trim((string) ($data['agent_code'] ?? '')));
+        $payload = is_array($data['payload'] ?? null) ? $data['payload'] : array();
+        if ($owner === '') {
+            $owner = strtoupper(trim((string) ($payload['agent_code'] ?? ($payload['agent'] ?? ''))));
+        }
+        if ($owner !== $agent) {
             continue;
         }
-        $payload = is_array($data['payload'] ?? null) ? $data['payload'] : array();
+        $bloc = strtolower(trim((string) ($data['tv_bloc'] ?? '')));
+        $st = strtolower(trim((string) ($data['status'] ?? '')));
+        $selected = in_array($bloc, array('approuve', 'approuvé'), true)
+            || in_array($st, array('approuve', 'approuvé', 'selectionne', 'sélectionné', 'selectionné'), true);
+        $sexe = strtolower(trim((string) ($payload['sexe'] ?? '')));
+        $sexe = strtr($sexe, array('é' => 'e', 'è' => 'e', 'ê' => 'e'));
+        $created = trim((string) ($data['created_at'] ?? ($data['date_soumission'] ?? '')));
+        $ts = strtotime($created);
         $rows[] = array(
             'nom' => trim((string) ($data['nom'] ?? ($payload['nom_complet'] ?? ''))),
             'code' => trim((string) ($data['code'] ?? '')),
             'email' => trim((string) ($payload['email'] ?? '')),
             'tel' => trim((string) ($payload['telephone'] ?? '')),
-            'at' => (string) ($data['created_at'] ?? ''),
+            'femme' => $sexe !== '' && ($sexe[0] === 'f'),
+            'deadline' => $ts !== false ? $ts + 86400 : 0,
+            'selected' => $selected,
+            'continent' => pf_work_tombola_continent((string) ($data['pays_attribue'] ?? '')),
+            'lieu' => strpos($owner, 'AB-') === 0 ? 'Bureau' : 'Terrain',
+            'at' => $created,
         );
     }
     usort($rows, static function (array $a, array $b): int {
@@ -3171,6 +3219,13 @@ if (!$pfMsgBureau) {
     .parrain-one:first-child{border-top:0;padding-top:0}
     .parrain-one b{display:block;color:#0f172a;font-size:.95rem}
     .parrain-one span{display:block;margin-top:2px;color:#64748b;font-size:.82rem}
+    .tv-row{display:flex;align-items:center;gap:0;padding:14px 6px;border-top:1px solid #e8edf5}
+    .tv-row:first-child{border-top:0;padding-top:4px}
+    .tv-who{flex:1.35;min-width:0;padding-right:16px}
+    .tv-who b{display:block;color:#0f172a;font-size:.98rem}
+    .tv-who span{display:block;margin-top:3px;color:#64748b;font-size:.78rem;line-height:1.35;word-break:break-word}
+    .tv-col{display:flex;align-items:center;gap:8px;flex:none;padding:0 18px;border-left:1px solid #e2e8f0;color:#0f172a;font-size:.9rem;font-weight:800;white-space:nowrap}
+    .tv-dot{width:11px;height:11px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.16);flex:none}
     .panel h3{font-size:1.15rem;color:#2a3142}
     .muted{color:#8b93a7;font-size:.86rem;margin:2px 0 12px}
     .task{display:flex;gap:10px;align-items:flex-start;padding:8px 0;color:#5c657a}
@@ -3198,6 +3253,9 @@ if (!$pfMsgBureau) {
       .side-veil{display:block;position:fixed;inset:0;z-index:48;background:rgba(6,14,32,.5);opacity:0;pointer-events:none}
       .shell.is-menu .side-veil{opacity:1;pointer-events:auto}
       .main{padding:62px 12px 118px;border-radius:18px}
+      .tv-row{flex-direction:column;align-items:flex-start;gap:8px}
+      .tv-who{padding-right:0}
+      .tv-col{border-left:0;padding:0;white-space:normal}
       body.app.is-tv{position:fixed;inset:0;width:100%;height:100dvh;overflow:hidden;padding:0}
       body.app.is-tv .shell{height:100%;min-height:0}
       body.app.is-tv .main{display:flex;flex-direction:column;padding:0 0 calc(92px + env(safe-area-inset-bottom));height:100%;min-height:0;overflow:hidden}
@@ -4566,9 +4624,39 @@ if (!$pfMsgBureau) {
       setMenu(false);
       if (suiviPop) suiviPop.hidden = false;
     }
+    var tvTick = 0;
+    function stopTvChrono() {
+      if (tvTick) clearInterval(tvTick);
+      tvTick = 0;
+    }
+    function tvChrono(deadline) {
+      var left = Math.floor((parseInt(deadline, 10) || 0) - (Date.now() / 1000));
+      if (left < 0) left = 0;
+      var h = Math.floor(left / 3600);
+      var m = Math.floor((left % 3600) / 60);
+      var s = left % 60;
+      function pad(n) { return (n < 10 ? '0' : '') + n; }
+      return pad(h) + ' : ' + pad(m) + ' : ' + pad(s);
+    }
+    function tickTombola() {
+      var panel = document.getElementById('work-suivi-tv');
+      if (!panel || !panel.classList.contains('is-on')) {
+        stopTvChrono();
+        return;
+      }
+      var nodes = panel.querySelectorAll('[data-tv-deadline]');
+      if (!nodes.length) {
+        stopTvChrono();
+        return;
+      }
+      nodes.forEach(function (el) {
+        el.textContent = tvChrono(el.getAttribute('data-tv-deadline'));
+      });
+    }
     function paintTombola(list) {
       var box = document.getElementById('work-suivi-tv-list');
       if (!box) return;
+      stopTvChrono();
       list = list || [];
       if (!list.length) {
         box.innerHTML = '<p class="muted">Aucun dossier Tombola Visa pour le moment.</p>';
@@ -4579,8 +4667,16 @@ if (!$pfMsgBureau) {
         if (p.code) bits.push(esc(p.code));
         if (p.email) bits.push(esc(p.email));
         if (p.tel) bits.push(esc(p.tel));
-        return '<div class="parrain-one"><b>' + esc(p.nom || 'Participant') + '</b><span>' + bits.join(' · ') + '</span></div>';
+        var statut = p.selected
+          ? (p.femme ? 'Sélectionnée' : 'Sélectionné')
+          : '<span data-tv-deadline="' + esc(String(p.deadline || 0)) + '">' + esc(tvChrono(p.deadline || 0)) + '</span>';
+        var continent = p.continent ? esc(p.continent) : '—';
+        return '<article class="tv-row"><div class="tv-who"><b>' + esc(p.nom || 'Participant') + '</b><span>' + bits.join(' · ') + '</span></div>'
+          + '<div class="tv-col">Statut : ' + statut + '</div>'
+          + '<div class="tv-col">' + esc(p.lieu || 'Bureau') + '<i class="tv-dot" aria-hidden="true"></i></div>'
+          + '<div class="tv-col">Select : ' + continent + '</div></article>';
       }).join('');
+      if (box.querySelector('[data-tv-deadline]')) tvTick = setInterval(tickTombola, 1000);
     }
     function showTombola() {
       closeSuiviPop();
