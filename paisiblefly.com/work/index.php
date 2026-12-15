@@ -748,6 +748,8 @@ function pf_work_tombola_dossiers(string $agent): array
             'rejected' => $rejected,
             'pays' => $paysInfo['nom'],
             'flag' => $paysInfo['flag'],
+            'presence' => !empty($data['presence_ok']),
+            'notified' => !empty($data['mail_envoye']) || !empty($data['sms_envoye']) || !empty($data['tv_wa_client_ok']),
             'at' => $created,
         );
     }
@@ -3270,7 +3272,9 @@ if (!$pfMsgBureau) {
     .tv-no{color:#dc2626}
     .tv-wa{color:#128C7E;font-weight:750;text-decoration:underline;text-underline-offset:2px}
     .tv-wa.is-locked{color:#64748b;text-decoration:none;cursor:default;pointer-events:none}
-    .tv-dot{width:11px;height:11px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.16);flex:none}
+    .tv-dot{width:11px;height:11px;border-radius:50%;background:#dc2626;box-shadow:0 0 0 3px rgba(220,38,38,.16);flex:none}
+    .tv-dot.is-wait{background:#f97316;box-shadow:0 0 0 3px rgba(249,115,22,.18)}
+    .tv-dot.is-in{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.16)}
     .panel h3{font-size:1.15rem;color:#2a3142}
     .muted{color:#8b93a7;font-size:.86rem;margin:2px 0 12px}
     .task{display:flex;gap:10px;align-items:flex-start;padding:8px 0;color:#5c657a}
@@ -4767,7 +4771,16 @@ if (!$pfMsgBureau) {
           paysCol.removeAttribute('data-tv-pays');
           paysCol.removeAttribute('data-tv-flag');
         }
+        var dot = row ? row.querySelector('.tv-dot') : null;
+        if (dot && !dot.classList.contains('is-in') && dot.getAttribute('data-tv-notified') === '1') {
+          dot.classList.add('is-wait');
+        }
       });
+    }
+    function tvBureau(p) {
+      if (p.presence) return 'is-in';
+      if (p.notified && tvLeft(p.deadline) <= 0) return 'is-wait';
+      return '';
     }
     function paintTombola(list) {
       var box = document.getElementById('work-suivi-tv-list');
@@ -4801,7 +4814,7 @@ if (!$pfMsgBureau) {
           : '';
         return '<article class="tv-row"><div class="tv-who"><b>' + esc(p.nom || 'Participant') + '</b><span>' + bits.join(' · ') + '</span></div>'
           + '<div class="tv-col tv-statut">Statut : ' + statut + '</div>'
-          + '<div class="tv-col tv-bureau">Bureau<i class="tv-dot" aria-hidden="true"></i></div>'
+          + '<div class="tv-col tv-bureau">Bureau<i class="tv-dot ' + tvBureau(p) + '"' + (p.notified ? ' data-tv-notified="1"' : '') + ' aria-hidden="true"></i></div>'
           + '<div class="tv-col tv-select"' + paysHold + '>Pays : ' + pays + '</div></article>';
       }).join('');
       if (box.querySelector('[data-tv-deadline]')) tvTick = setInterval(tickTombola, 1000);
