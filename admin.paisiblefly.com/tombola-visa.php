@@ -516,7 +516,7 @@ if ($pfTvAjax === 'mail_one' && strtoupper((string) ($_SERVER['REQUEST_METHOD'] 
     ), JSON_UNESCAPED_UNICODE);
     exit;
 }
-if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' || $pfTvAjax === 'bloc' || $pfTvAjax === 'frais' || $pfTvAjax === 'fiche') {
+if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' || $pfTvAjax === 'bloc' || $pfTvAjax === 'frais' || $pfTvAjax === 'fiche' || $pfTvAjax === 'presence') {
     $code = strtoupper(trim((string) ($_GET['code'] ?? $_POST['code'] ?? '')));
     $row = pf_tv_read($code);
     $dir = pf_tv_dir();
@@ -648,6 +648,58 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
             }
         }
     }
+    if ($pfTvAjax === 'presence' && strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) === 'POST' && is_array($row)) {
+        $on = (string) ($_POST['on'] ?? '') === '1';
+        $row['presence_ok'] = $on;
+        if ($on) {
+            $row['presence_at'] = date('Y-m-d H:i:s');
+        }
+        $json = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        if ($json !== false) {
+            file_put_contents($dir . '/' . $code . '.json', $json, LOCK_EX);
+        }
+        if ($on) {
+            $whoId = (string) ($_SESSION['pf_admin_user_id'] ?? '');
+            $whoName = trim((string) ($_SESSION['pf_admin_name'] ?? ''));
+            if ($whoName === '') {
+                $whoName = 'Admin';
+            }
+            try {
+                pf_sub_require('includes/PfAdminNotif.php');
+            } catch (Throwable $e) {
+            }
+            if (class_exists('PfAdminNotif', false)) {
+                PfAdminNotif::push(array(
+                    'id' => 'tv-presence:' . $code . ':' . date('YmdHis'),
+                    'type' => 'tv_presence',
+                    'title' => 'Tombola Visa',
+                    'body' => 'Vous venez de valider la présence du client Tombola Visa numéro ' . $code,
+                    'action' => 'ouvrir_admin',
+                    'ref' => '/tombola-visa.php',
+                    'actor_id' => $whoId,
+                    'actor_name' => $whoName,
+                ));
+            }
+            $agent = pf_tv_provenance($row);
+            if (preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $agent) === 1) {
+                try {
+                    pf_sub_require('includes/PfWorkNotif.php');
+                } catch (Throwable $e) {
+                }
+                if (class_exists('PfWorkNotif', false)) {
+                    try {
+                        PfWorkNotif::push(
+                            $agent,
+                            'Tombola Visa',
+                            'L’administration Paisible Fly vient de confirmer le passage de votre client enregistré sous le numéro ' . $code,
+                            'tv-presence:' . $code . ':' . date('YmdHis')
+                        );
+                    } catch (Throwable $e) {
+                    }
+                }
+            }
+        }
+    }
     $pl = is_array($row['payload'] ?? null) ? $row['payload'] : array();
     $type = (string) ($pl['type'] ?? 'individuel');
     $bloc = pf_tv_bloc($row);
@@ -720,6 +772,7 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
             'frais_suite' => $frais[1],
             'frais_paid' => $partPaid,
             'fiche_paid' => $fichePaid,
+            'presence_ok' => !empty($row['presence_ok']),
             'status_label' => $st[0],
             'status_class' => $st[1],
             'has_photo' => $photo !== '',
@@ -854,8 +907,8 @@ require __DIR__ . '/layout/header.php';
 .tv-st-btns,.tv-pay-btns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.55rem;margin:.75rem 0 0}
 .tv-st-btn,.tv-pay-btn{border:0;border-radius:999px;min-height:46px;background:#94a3b8;color:#fff;font-weight:800;cursor:pointer}
 .tv-st-btn.is-on{background:#0b3d6e}
-.tv-st-btn.is-busy{pointer-events:none}
-.tv-st-btn .tv-spin{display:inline-block;width:16px;height:16px;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;animation:tv-spin .7s linear infinite;vertical-align:middle}
+.tv-st-btn.is-busy,.tv-pay-btn.is-busy{pointer-events:none}
+.tv-st-btn .tv-spin,.tv-pay-btn .tv-spin{display:inline-block;width:16px;height:16px;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;animation:tv-spin .7s linear infinite;vertical-align:middle}
 @keyframes tv-spin{to{transform:rotate(360deg)}}
 .tv-pay-btn.is-on{background:#16a34a}
 #pf-load.pf-ld-overlay{display:none}
@@ -1095,7 +1148,7 @@ require __DIR__ . '/layout/header.php';
       + '<button type="button" class="tv-pay-btn">Envoyer le contrat</button>'
       + '<button type="button" class="tv-pay-btn' + (d.frais_paid ? ' is-on' : '') + '" id="tv-frais-btn">Frais de participation</button>'
       + '<button type="button" class="tv-pay-btn">Acompte</button>'
-      + '<button type="button" class="tv-pay-btn">Totalité</button>'
+      + '<button type="button" class="tv-pay-btn' + (d.presence_ok ? ' is-on' : '') + '" id="tv-presence-btn" data-code="' + esc(d.code) + '" data-on="' + (d.presence_ok ? '1' : '0') + '">' + (d.presence_ok ? 'Présence approuvée' : 'Présence') + '</button>'
       + '</div>'
       + '<div class="tv-io-grid"><section class="tv-io"><div class="tv-io-top"><h3>Fichiers</h3>'
       + (d.has_pdf ? '<a class="tv-dl" href="' + pdfHref + '" download>TÉLÉCHARGER</a>' : '<span class="tv-dl">TÉLÉCHARGER</span>')
@@ -1219,6 +1272,36 @@ require __DIR__ . '/layout/header.php';
         .then(function (r) { return r.json(); })
         .then(finish)
         .catch(function () { finish(null); });
+    });
+    detail.addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('#tv-presence-btn') : null;
+      if (!btn || btn.disabled || btn.classList.contains('is-busy')) return;
+      e.preventDefault();
+      var code = btn.getAttribute('data-code') || '';
+      var turningOn = btn.getAttribute('data-on') !== '1';
+      var label = btn.textContent;
+      btn.classList.add('is-busy');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="tv-spin"></span>';
+      var fd = new FormData();
+      fd.append('ajax', 'presence');
+      fd.append('code', code);
+      fd.append('on', turningOn ? '1' : '0');
+      fetch('/tombola-visa.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          if (res && res.success && res.dossier) renderDetail(res.dossier);
+          else {
+            btn.classList.remove('is-busy');
+            btn.disabled = false;
+            btn.textContent = label;
+          }
+        })
+        .catch(function () {
+          btn.classList.remove('is-busy');
+          btn.disabled = false;
+          btn.textContent = label;
+        });
     });
   }
   function openCard(r) {
