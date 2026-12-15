@@ -143,19 +143,57 @@ function pf_tv_fee_label(string $type): string
     return '10,00 $';
 }
 
-function pf_tv_total_label(string $type): string
+function pf_tv_fiche_usd(string $type): float
+{
+    if ($type === 'couple') {
+        return 20.0;
+    }
+    if ($type === 'famille' || $type === 'enfants_uniquement') {
+        return 30.0;
+    }
+    return 10.0;
+}
+
+function pf_tv_fc_usd(string $type): float
 {
     $fc = 5000;
-    $base = 10.0;
     if ($type === 'couple') {
         $fc = 10000;
-        $base = 20.0;
     } elseif ($type === 'famille' || $type === 'enfants_uniquement') {
         $fc = 15000;
-        $base = 30.0;
     }
-    $total = $base + ($fc / 2260.94);
-    return number_format($total, 2, ',', ' ') . ' $';
+    return $fc / 2260.94;
+}
+
+function pf_tv_money(float $amount): string
+{
+    if ($amount < 0.005) {
+        $amount = 0.0;
+    }
+    return number_format($amount, 2, ',', ' ') . ' $';
+}
+
+function pf_tv_total_label(string $type): string
+{
+    return pf_tv_money(pf_tv_fiche_usd($type) + pf_tv_fc_usd($type));
+}
+
+/** @return array{prix:string,prix_total:string,reste:string} */
+function pf_tv_prices(string $type, bool $fichePaid, bool $partPaid): array
+{
+    $fiche = pf_tv_fiche_usd($type);
+    $fc = pf_tv_fc_usd($type);
+    $total = $fiche + $fc;
+    $shown = $fichePaid ? $fc : $total;
+    $reste = $shown;
+    if ($partPaid) {
+        $reste = $fichePaid ? 0.0 : $fiche;
+    }
+    return array(
+        'prix' => pf_tv_money($fiche),
+        'prix_total' => pf_tv_money($shown),
+        'reste' => pf_tv_money($reste),
+    );
 }
 
 function pf_tv_frais_parts(string $type, bool $paid): array
@@ -324,7 +362,7 @@ if ($pfTvAjax === 'mail_one' && strtoupper((string) ($_SERVER['REQUEST_METHOD'] 
     ), JSON_UNESCAPED_UNICODE);
     exit;
 }
-if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' || $pfTvAjax === 'bloc' || $pfTvAjax === 'frais') {
+if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' || $pfTvAjax === 'bloc' || $pfTvAjax === 'frais' || $pfTvAjax === 'fiche') {
     $code = strtoupper(trim((string) ($_GET['code'] ?? $_POST['code'] ?? '')));
     $row = pf_tv_read($code);
     $dir = pf_tv_dir();
@@ -425,6 +463,31 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
             ));
         }
     }
+    if ($pfTvAjax === 'fiche' && strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) === 'POST' && is_array($row) && empty($row['frais_fiche_paye'])) {
+        $row['frais_fiche_paye'] = true;
+        $row['frais_fiche_at'] = date('Y-m-d H:i:s');
+        $json = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        if ($json !== false) {
+            file_put_contents($dir . '/' . $code . '.json', $json, LOCK_EX);
+        }
+        $agent = pf_tv_provenance($row);
+        if (preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $agent) === 1) {
+            try {
+                pf_sub_require('includes/PfWorkNotif.php');
+            } catch (Throwable $e) {
+            }
+            if (class_exists('PfWorkNotif', false)) {
+                $plNow = is_array($row['payload'] ?? null) ? $row['payload'] : array();
+                $usd = (int) pf_tv_fiche_usd((string) ($plNow['type'] ?? 'individuel'));
+                PfWorkNotif::push(
+                    $agent,
+                    'Tombola Visa',
+                    'Votre client du dossier ' . $code . ' vient de payer le ' . $usd . '$ de frais pour la fiche',
+                    'tv-fiche:' . $code
+                );
+            }
+        }
+    }
     $pl = is_array($row['payload'] ?? null) ? $row['payload'] : array();
     $type = (string) ($pl['type'] ?? 'individuel');
     $bloc = pf_tv_bloc($row);
@@ -459,7 +522,10 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
             file_put_contents($dir . '/' . $code . '.json', $saved, LOCK_EX);
         }
     }
-    $frais = pf_tv_frais_parts($type, !empty($row['frais_participation_paye']));
+    $fichePaid = !empty($row['frais_fiche_paye']);
+    $partPaid = !empty($row['frais_participation_paye']);
+    $prices = pf_tv_prices($type, $fichePaid, $partPaid);
+    $frais = pf_tv_frais_parts($type, $partPaid);
     $profilBits = array(
         'Travail ' . (pf_tv_is_oui((string) ($pl['travail'] ?? '')) ? 'Oui' : 'Non'),
         'Passeport ' . (pf_tv_is_oui((string) ($pl['passeport'] ?? '')) ? 'Oui' : 'Non'),
@@ -485,11 +551,13 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
             'type' => trim((string) ($pl['type_label'] ?? '')),
             'provenance' => pf_tv_provenance($row),
             'soumission' => trim((string) ($pl['date_candidature'] ?? '')),
-            'prix' => pf_tv_fee_label($type),
-            'prix_total' => pf_tv_total_label($type),
+            'prix' => $prices['prix'],
+            'prix_total' => $prices['prix_total'],
+            'reste' => $prices['reste'],
             'frais_montant' => $frais[0],
             'frais_suite' => $frais[1],
-            'frais_paid' => !empty($row['frais_participation_paye']),
+            'frais_paid' => $partPaid,
+            'fiche_paid' => $fichePaid,
             'status_label' => $st[0],
             'status_class' => $st[1],
             'has_photo' => $photo !== '',
@@ -802,7 +870,7 @@ require __DIR__ . '/layout/header.php';
       destHtml = (d.dest_flag ? '<img class="tv-flag" src="https://flagcdn.com/w40/' + esc(d.dest_flag) + '.png" alt="">' : '') + esc(d.destination);
     }
     var fraisHtml = '<span class="' + (d.frais_paid ? 'tv-paid' : 'tv-due') + '">' + esc(d.frais_montant || '') + '</span>' + esc(d.frais_suite || '');
-    var reste = d.frais_paid ? (d.prix || '—') : (d.prix_total || d.prix || '—');
+    var reste = d.reste || (d.frais_paid ? (d.prix || '—') : (d.prix_total || d.prix || '—'));
     var passHtml = d.passeport ? '<span class="tv-paid">' + esc(d.passeport) + '</span>' : 'Aucun';
     function stBtn(bloc, label) {
       return '<button type="button" class="tv-st-btn' + (d.bloc === bloc ? ' is-on' : '') + '" data-bloc="' + bloc + '">' + label + '</button>';
@@ -832,7 +900,7 @@ require __DIR__ . '/layout/header.php';
       + infoRow('Prix total à payer', esc(d.prix_total || d.prix || '—'))
       + infoRow('Frais de participation', fraisHtml)
       + infoRow('Reduction %', 'Aucune')
-      + infoRow('Frais d\'ouverture de dossier', 'OFF')
+      + infoRow('Frais d\'ouverture de dossier', d.fiche_paid ? '<span class="tv-paid">Payé</span>' : 'OFF')
       + '<div class="pp-info-row"><span class="k">Statut</span><span class="v"><span class="pp-status-pill ' + esc(d.status_class || '') + '">' + esc(d.status_label || 'Nouveau') + '</span></span></div>'
       + '</div>'
       + '<div class="pp-col docs"><h3><i class="fa-solid fa-paperclip"></i> Documents &amp; pièces jointes</h3>'
@@ -855,7 +923,7 @@ require __DIR__ . '/layout/header.php';
       + '<div class="tv-st-btns">'
       + stBtn('traitement', 'Dossier en cours')
       + stBtn('refuse', 'Dossier Refus')
-      + '<button type="button" class="tv-st-btn">Frais de fiche</button>'
+      + '<button type="button" class="tv-st-btn' + (d.fiche_paid ? ' is-on' : '') + '" id="tv-fiche-btn">Frais de fiche</button>'
       + stBtn('approuve', 'Dossier Approuvé')
       + '</div>'
       + '<div class="tv-pay-btns">'
@@ -892,6 +960,18 @@ require __DIR__ . '/layout/header.php';
           if (done) { done.textContent = 'Message enregistré.'; done.classList.add('ok'); }
         })
         .catch(function () { if (stEl) stEl.textContent = 'Erreur enregistrement'; });
+    };
+    var ficheBtn = document.getElementById('tv-fiche-btn');
+    if (ficheBtn) ficheBtn.onclick = function () {
+      if (d.fiche_paid) return;
+      var fd = new FormData();
+      fd.append('ajax', 'fiche');
+      fd.append('code', d.code || '');
+      fetch('/tombola-visa.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          if (res && res.success && res.dossier) renderDetail(res.dossier);
+        });
     };
     var fraisBtn = document.getElementById('tv-frais-btn');
     if (fraisBtn) fraisBtn.onclick = function () {
