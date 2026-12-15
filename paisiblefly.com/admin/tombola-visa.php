@@ -64,6 +64,160 @@ function pf_tv_provenance(array $row): string
     return 'Source d\'origine';
 }
 
+function pf_tv_wa_digits(string $raw): string
+{
+    $digits = preg_replace('/\D+/', '', $raw) ?? '';
+    if (strpos($digits, '00') === 0) {
+        $digits = substr($digits, 2);
+    }
+    if (strlen($digits) === 10 && $digits[0] === '0') {
+        $digits = '243' . substr($digits, 1);
+    } elseif (strlen($digits) === 9 && ($digits[0] === '8' || $digits[0] === '9')) {
+        $digits = '243' . $digits;
+    }
+    if (strlen($digits) < 8 || strlen($digits) > 15) {
+        return '';
+    }
+    return $digits;
+}
+
+function pf_tv_phone_in(array $bag): string
+{
+    foreach (array('whatsapp', 'telephone', 'tel', 'phone', 'mobile') as $key) {
+        $digits = pf_tv_wa_digits((string) ($bag[$key] ?? ''));
+        if ($digits !== '') {
+            return $digits;
+        }
+    }
+    return '';
+}
+
+function pf_tv_agent_phone(string $agent): string
+{
+    if (!preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $agent)) {
+        return '';
+    }
+    $root = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/');
+    $files = array(
+        $root . '/generated/jobs/' . $agent . '.json',
+        $root . '/generated/agents/' . $agent . '.json',
+        $root . '/generated/' . $agent . '.json',
+    );
+    foreach ($files as $file) {
+        if (!is_file($file)) {
+            continue;
+        }
+        $row = json_decode((string) @file_get_contents($file), true);
+        if (!is_array($row)) {
+            continue;
+        }
+        $bags = array($row);
+        if (is_array($row['payload'] ?? null)) {
+            $bags[] = $row['payload'];
+        }
+        foreach ($bags as $bag) {
+            if (!is_array($bag)) {
+                continue;
+            }
+            $phone = pf_tv_phone_in($bag);
+            if ($phone !== '') {
+                return $phone;
+            }
+        }
+    }
+    return '';
+}
+
+function pf_tv_variant(string $seed, array $options): string
+{
+    if ($options === array()) {
+        return '';
+    }
+    $index = abs(crc32($seed)) % count($options);
+    return (string) $options[$index];
+}
+
+/** @param array<string,mixed> $row */
+function pf_tv_send_approval(array &$row, string $code): bool
+{
+    $agent = pf_tv_provenance($row);
+    $hasAgent = preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $agent) === 1;
+    $agentDone = !$hasAgent || !empty($row['tv_wa_agent_ok']) || (($row['tv_wa_agent_error'] ?? '') === 'numero_absent');
+    $clientDone = !empty($row['tv_wa_client_ok']) || (($row['tv_wa_client_error'] ?? '') === 'numero_absent');
+    if ($agentDone && $clientDone) {
+        return true;
+    }
+    try {
+        pf_sub_require('includes/PfWhatsAppMeta.php');
+    } catch (Throwable $e) {
+        return false;
+    }
+    if (!class_exists('PfWhatsAppMeta', false) || !method_exists('PfWhatsAppMeta', 'sendAutomationMessage')) {
+        return false;
+    }
+    if (!$agentDone) {
+        $phone = pf_tv_agent_phone($agent);
+        if ($phone === '') {
+            $row['tv_wa_agent_error'] = 'numero_absent';
+        } else {
+            $text = pf_tv_variant($code . ':agent', array(
+                "Bonjour 👋\n\nCher agent {$agent},\n\nLe dossier de votre client {$code} a été retenu. ✅\n\nConnectez-vous à votre espace pour le vérifier.",
+                "Bonjour,\n\nAgent {$agent}, une bonne nouvelle vous attend. 🎉\n\nLe dossier {$code} de votre client vient d’être approuvé.\n\nOuvrez votre application pour en prendre connaissance.",
+                "Cher agent {$agent},\n\nNous confirmons que le dossier de votre client {$code} est retenu. 🟢\n\nMerci de vous connecter afin de le consulter.",
+            ));
+            try {
+                $sent = PfWhatsAppMeta::sendAutomationMessage($phone, $text, array(
+                    array('label' => 'Se connecter', 'url' => 'https://work.paisiblefly.com'),
+                ), null, '12063363620');
+            } catch (Throwable $e) {
+                $sent = array('ok' => false);
+            }
+            if (!empty($sent['ok'])) {
+                $row['tv_wa_agent_ok'] = true;
+                unset($row['tv_wa_agent_error']);
+            } else {
+                $row['tv_wa_agent_error'] = 'envoi';
+            }
+        }
+    }
+    if (!$clientDone) {
+        $pl = is_array($row['payload'] ?? null) ? $row['payload'] : array();
+        $phone = pf_tv_phone_in($pl);
+        if ($phone === '') {
+            $phone = pf_tv_phone_in($row);
+        }
+        if ($phone === '') {
+            $row['tv_wa_client_error'] = 'numero_absent';
+        } else {
+            $sex = strtolower(trim((string) ($pl['sexe'] ?? '')));
+            $fold = strtr($sex, array('é' => 'e', 'è' => 'e', 'ê' => 'e'));
+            $title = (strpos($fold, 'f') === 0) ? 'Madame' : ((strpos($fold, 'm') === 0 || strpos($fold, 'h') === 0) ? 'Monsieur' : '');
+            $hello = $title !== '' ? 'Bonjour ' . $title : 'Bonjour';
+            $text = pf_tv_variant($code . ':client', array(
+                "{$hello} 🌷\n\nVotre candidature au Jeu Concours Tombola Visa, 2ᵉ édition, a été sélectionnée.\n\nMerci de passer au bureau dans les 48 heures.\n\nAppuyez sur le bouton ci-dessous pour prendre rendez-vous.",
+                "{$hello} 👋\n\nFélicitations : votre participation au Jeu Concours Tombola Visa (2ᵉ édition) est retenue.\n\nPrésentez-vous au bureau avant 48 h.\n\nLe bouton Rendez-vous vous permet de choisir votre créneau.",
+                "{$hello},\n\nVotre dossier pour le concours Tombola Visa, deuxième édition, a été retenu. 🎯\n\nPassez au bureau sous 48 heures, puis fixez votre passage avec le bouton.",
+            ));
+            try {
+                $sent = PfWhatsAppMeta::sendAutomationMessage($phone, $text, array(
+                    array('label' => 'Rendez-vous', 'url' => 'https://paisiblefly.com/rendez-vous'),
+                ), null, '12063363620');
+            } catch (Throwable $e) {
+                $sent = array('ok' => false);
+            }
+            if (!empty($sent['ok'])) {
+                $row['tv_wa_client_ok'] = true;
+                unset($row['tv_wa_client_error']);
+            } else {
+                $row['tv_wa_client_error'] = 'envoi';
+            }
+        }
+    }
+    $agentDone = !$hasAgent || !empty($row['tv_wa_agent_ok']) || (($row['tv_wa_agent_error'] ?? '') === 'numero_absent');
+    $clientDone = !empty($row['tv_wa_client_ok']) || (($row['tv_wa_client_error'] ?? '') === 'numero_absent');
+    return $agentDone && $clientDone;
+}
+
 function pf_tv_pack(): array
 {
     $dir = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/') . '/generated/tombola';
@@ -421,6 +575,9 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
             $row['tv_bloc'] = $next;
             if ($next === 'approuve' && trim((string) ($row['approuve_at'] ?? '')) === '') {
                 $row['approuve_at'] = date('Y-m-d H:i:s');
+            }
+            if ($next === 'approuve') {
+                pf_tv_send_approval($row, $code);
             }
             if (in_array($next, array('approuve', 'non_presente'), true)) {
                 $eligibleNow = pf_tv_eligible(is_array($row['payload'] ?? null) ? $row['payload'] : array());

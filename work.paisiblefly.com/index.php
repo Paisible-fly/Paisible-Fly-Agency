@@ -812,7 +812,7 @@ function pf_work_tombola_approved_notifs(string $agent): array
         $out[] = array(
             'id' => 'tv-ok:' . $code,
             'title' => 'Tombola Visa',
-            'body' => 'Félicitations, le dossier de votre client ' . $code . ' a été sélectionné, veuillez l’informer.',
+            'body' => "✅ Le dossier de votre client " . $code . " a été approuvé.\nVeuillez prévenir votre client.",
             'at' => $at,
         );
     }
