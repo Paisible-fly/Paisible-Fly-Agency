@@ -1192,7 +1192,7 @@ function pf_work_notifs(array $user): array
             continue;
         }
         $itemId = (string) ($item['id'] ?? '');
-        if ($itemId === 'compte' || strpos($itemId, 'rdv:') === 0 || strpos($itemId, 'wn:') === 0 || strpos($itemId, 'tv-ok:') === 0 || strpos($itemId, 'tv-fiche:') === 0 || strpos($itemId, 'tv-presence:') === 0) {
+        if ($itemId === 'compte' || strpos($itemId, 'rdv:') === 0 || strpos($itemId, 'wn:') === 0 || strpos($itemId, 'tv-ok:') === 0 || strpos($itemId, 'tv-fiche:') === 0 || strpos($itemId, 'tv-presence:') === 0 || strpos($itemId, 'chef-off:') === 0) {
             $kept[] = $item;
             continue;
         }
@@ -4059,7 +4059,7 @@ if (!$pfMsgBureau) {
     var accountSince = <?= json_encode((string) ($user['created_at'] ?? ''), JSON_UNESCAPED_UNICODE) ?>;
     function afterSignup(it) {
       var id = String((it && it.id) || '');
-      if (id === 'compte' || id.indexOf('rdv:') === 0 || id.indexOf('wn:') === 0 || id.indexOf('tv-ok:') === 0 || id.indexOf('tv-fiche:') === 0 || id.indexOf('tv-presence:') === 0) return true;
+      if (id === 'compte' || id.indexOf('rdv:') === 0 || id.indexOf('wn:') === 0 || id.indexOf('tv-ok:') === 0 || id.indexOf('tv-fiche:') === 0 || id.indexOf('tv-presence:') === 0 || id.indexOf('chef-off:') === 0) return true;
       if (!accountSince) return false;
       var limit = new Date(String(accountSince).replace(' ', 'T'));
       var at = new Date(String((it && it.at) || '').replace(' ', 'T'));

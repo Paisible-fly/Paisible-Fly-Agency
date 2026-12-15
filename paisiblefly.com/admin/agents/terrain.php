@@ -460,6 +460,100 @@ function pf_terrain_chefs(): array
     return $out;
 }
 
+/** @return list<string> */
+function pf_terrain_agents_du_secteur(string $key, string $except): array
+{
+    $dir = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/') . '/generated/jobs';
+    $out = array();
+    $except = strtoupper(trim($except));
+    foreach (glob($dir . '/AT-*.json') ?: array() as $file) {
+        $row = json_decode((string) @file_get_contents($file), true);
+        if (!is_array($row) || empty($row['agent_valide'])) {
+            continue;
+        }
+        $st = strtolower(trim((string) ($row['status'] ?? '')));
+        if (in_array($st, array('rejete', 'rejeté', 'refuse', 'refusé', 'rejected', 'non_retenu', 'non-retenu'), true)) {
+            continue;
+        }
+        $code = strtoupper(trim((string) ($row['code'] ?? '')));
+        if (!preg_match('/^AT-\d{3}-\d{3}$/', $code) || $code === $except || isset($out[$code])) {
+            continue;
+        }
+        $blocs = is_array($row['agent_blocs'] ?? null) ? $row['agent_blocs'] : array();
+        $in = false;
+        foreach ($blocs as $bloc) {
+            if (pf_terrain_secteur_key((string) $bloc) === $key) {
+                $in = true;
+                break;
+            }
+        }
+        if ($in) {
+            $out[$code] = true;
+        }
+    }
+    return array_keys($out);
+}
+
+function pf_terrain_work_push(string $agent, string $body, string $id): void
+{
+    try {
+        pf_sub_require('includes/PfWorkNotif.php');
+    } catch (Throwable $e) {
+    }
+    if (!class_exists('PfWorkNotif', false)) {
+        return;
+    }
+    try {
+        PfWorkNotif::push($agent, 'Chef de secteur', $body, $id);
+    } catch (Throwable $e) {
+    }
+}
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['ajax'] ?? '') === 'chef_retrait') {
+    header('Content-Type: application/json; charset=utf-8');
+    $code = strtoupper(trim((string) ($_POST['code'] ?? '')));
+    $names = pf_terrain_secteurs();
+    if (!preg_match('/^AT-\d{3}-\d{3}$/', $code)) {
+        echo json_encode(array('success' => false, 'message' => 'Agent introuvable.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $dir = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/') . '/generated/jobs';
+    $path = $dir . '/' . $code . '.json';
+    $row = is_file($path) ? json_decode((string) @file_get_contents($path), true) : null;
+    if (!is_array($row)) {
+        echo json_encode(array('success' => false, 'message' => 'Dossier introuvable.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $key = pf_terrain_secteur_key((string) ($row['chef_secteur'] ?? ''));
+    if ($key === '') {
+        echo json_encode(array('success' => false, 'message' => 'Cet agent n’est pas chef de secteur.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    unset($row['chef_secteur']);
+    $row['chef_secteur_retire_at'] = date('c');
+    $saved = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+    if ($saved === false || @file_put_contents($path, $saved, LOCK_EX) === false) {
+        echo json_encode(array('success' => false, 'message' => 'Retrait impossible.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $stamp = date('YmdHis');
+    $nom = $names[$key];
+    pf_terrain_work_push(
+        $code,
+        'L’agence Paisible Fly vient de vous retirer vos fonctions de chef des agents. Si cette décision ne vous a pas été communiquée en présentiel, veuillez contacter l’agence.',
+        'chef-off:' . $code . ':' . $stamp
+    );
+    foreach (pf_terrain_agents_du_secteur($key, $code) as $peer) {
+        pf_terrain_work_push(
+            $peer,
+            'L’agence vient de retirer les fonctions de votre chef ' . $code . ' pour le secteur de ' . $nom . '. Il n’est plus votre chef à ce jour.',
+            'chef-off:' . $code . ':' . $peer . ':' . $stamp
+        );
+    }
+    echo json_encode(array('success' => true, 'chef' => ''), JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['ajax'] ?? '') === 'chef_secteur') {
     header('Content-Type: application/json; charset=utf-8');
     $code = strtoupper(trim((string) ($_POST['code'] ?? '')));
@@ -733,6 +827,11 @@ if (is_file($pfLoaderFile)) {
 .ag-chef-one small{font-weight:700;font-size:.72rem}
 .ag-chef-note{min-height:2.6rem;margin:.35rem 0 0;font-size:.82rem;font-weight:700;color:#b91c1c}
 .ag-chef-note.is-ok{color:#166534}
+.ag-chef-ask{margin:0 1.4rem .9rem 0;color:#0f172a;font-size:.95rem;font-weight:750;line-height:1.45}
+.ag-chef-actions{display:grid;grid-template-columns:1fr 1fr;gap:.55rem}
+.ag-chef-actions button{border:0;border-radius:.8rem;padding:.72rem .6rem;font:inherit;font-weight:800;color:#fff;cursor:pointer}
+.ag-chef-actions .is-yes{background:#b91c1c}
+.ag-chef-actions .is-no{background:#64748b}
 #pf-load.pf-ld-overlay{display:none;z-index:100000}
 #pf-load.pf-ld-overlay.is-on{display:flex}
 @media(max-width:640px){.ag-ex-btns{grid-template-columns:1fr}}
@@ -808,6 +907,15 @@ if (is_file($pfLoaderFile)) {
     <p>Un seul chef par secteur.</p>
     <div id="ag-chef-list"></div>
     <p class="ag-chef-note" id="ag-chef-note"></p>
+  </div>
+</div>
+<div class="ag-chef" id="ag-chef-off" aria-hidden="true">
+  <div class="ag-chef-card" role="dialog" aria-modal="true" aria-labelledby="ag-chef-off-text">
+    <p class="ag-chef-ask" id="ag-chef-off-text"></p>
+    <div class="ag-chef-actions">
+      <button type="button" class="is-yes" id="ag-chef-off-yes">Oui</button>
+      <button type="button" class="is-no" id="ag-chef-off-no">Non</button>
+    </div>
   </div>
 </div>
 <?php
@@ -906,6 +1014,20 @@ if (function_exists('pf_loader_markup')) {
     }).join('');
   }
   var chefAgent = null;
+  var chefOffAgent = null;
+  function closeChefOff() {
+    var box = document.getElementById('ag-chef-off');
+    if (box) { box.classList.remove('is-on'); box.setAttribute('aria-hidden', 'true'); }
+  }
+  function openChefOff(agent) {
+    chefOffAgent = agent;
+    var box = document.getElementById('ag-chef-off');
+    var text = document.getElementById('ag-chef-off-text');
+    var code = agent.at || agent.code || '';
+    var nom = secteurNoms[agent.chef] || agent.chef || '';
+    if (text) text.textContent = 'Voulez-vous réellement retirer l’agent ' + code + ' de ses fonctions de chef du secteur de ' + nom + ' ?';
+    if (box) { box.classList.add('is-on'); box.setAttribute('aria-hidden', 'false'); }
+  }
   function openChef(agent) {
     chefAgent = agent;
     var box = document.getElementById('ag-chef');
@@ -1000,6 +1122,39 @@ if (function_exists('pf_loader_markup')) {
   if (parrainClose) parrainClose.addEventListener('click', closeParrainages);
   var chefClose = document.getElementById('ag-chef-x');
   if (chefClose) chefClose.addEventListener('click', closeChef);
+  var chefOffNo = document.getElementById('ag-chef-off-no');
+  if (chefOffNo) chefOffNo.addEventListener('click', closeChefOff);
+  var chefOffYes = document.getElementById('ag-chef-off-yes');
+  if (chefOffYes) chefOffYes.addEventListener('click', function () {
+    var agent = chefOffAgent;
+    if (!agent || chefOffYes.disabled) return;
+    var code = agent.at || agent.code || '';
+    var secteur = agent.chef || '';
+    chefOffYes.disabled = true;
+    chefOffYes.textContent = '…';
+    var fd = new FormData();
+    fd.append('ajax', 'chef_retrait');
+    fd.append('code', code);
+    fetch('/agents/terrain.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        chefOffYes.disabled = false;
+        chefOffYes.textContent = 'Oui';
+        if (!j || !j.success) return;
+        if (chefs[secteur] === code) delete chefs[secteur];
+        agent.chef = '';
+        var chefBtn = document.getElementById('ag-chef-btn');
+        if (chefBtn) {
+          chefBtn.classList.remove('is-on');
+          chefBtn.innerHTML = '<i class="fa-solid fa-location-dot"></i> Chef de secteur';
+        }
+        closeChefOff();
+      })
+      .catch(function () {
+        chefOffYes.disabled = false;
+        chefOffYes.textContent = 'Oui';
+      });
+  });
   var chefBox = document.getElementById('ag-chef');
   if (chefBox) chefBox.addEventListener('click', function (e) {
     if (e.target === chefBox) closeChef();
@@ -1101,7 +1256,10 @@ if (function_exists('pf_loader_markup')) {
     var parrainBtn = document.getElementById('ag-parrain-btn');
     if (parrainBtn) parrainBtn.addEventListener('click', function () { openParrainages(d.at || oe); });
     var chefBtn = document.getElementById('ag-chef-btn');
-    if (chefBtn) chefBtn.addEventListener('click', function () { openChef(d); });
+    if (chefBtn) chefBtn.addEventListener('click', function () {
+      if (d.chef) openChefOff(d);
+      else openChef(d);
+    });
     var photoBtn = document.getElementById('ag-photo');
     var zoomBox = document.getElementById('ag-zoom');
     var zoomPic = document.getElementById('ag-zoom-img');
