@@ -3309,7 +3309,10 @@ if (!$pfMsgBureau) {
       .shell.is-menu .side-veil{opacity:1;pointer-events:auto}
       .main{padding:62px 12px 118px;border-radius:18px}
       #work-suivi-tv .panel{padding:12px 12px 8px}
-      #work-suivi-tv-list{max-height:calc(100dvh - 280px)}
+      body.app:has(#work-suivi-tv.is-on){overflow:hidden;height:100dvh}
+      body.app:has(#work-suivi-tv.is-on) .main{overflow:hidden}
+      #work-suivi-tv.is-on{overflow:hidden}
+      #work-suivi-tv-list{max-height:none;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
       .tv-row{grid-template-columns:1fr 1fr;gap:8px 10px;padding:12px 0 14px}
       .tv-who{grid-column:1 / -1;padding-right:0}
       .tv-col{grid-column:auto;border-left:0;padding:8px 10px;border-radius:12px;background:#f8fafc;font-size:.84rem;white-space:normal}
@@ -4824,7 +4827,35 @@ if (!$pfMsgBureau) {
           + '<div class="tv-col tv-select"' + paysHold + '>Pays : ' + pays + '</div></article>';
       }).join('');
       if (box.querySelector('[data-tv-deadline]')) tvTick = setInterval(tickTombola, 1000);
+      tvFitList();
     }
+    function tvFitList() {
+      var box = document.getElementById('work-suivi-tv-list');
+      if (!box) return;
+      if (!window.matchMedia('(max-width: 900px)').matches) {
+        box.style.height = '';
+        box.style.maxHeight = '';
+        return;
+      }
+      var rows = box.querySelectorAll('.tv-row');
+      if (!rows.length) {
+        box.style.height = '';
+        box.style.maxHeight = '';
+        return;
+      }
+      var n = Math.min(3, rows.length);
+      var h = 0;
+      var i;
+      for (i = 0; i < n; i++) h += rows[i].getBoundingClientRect().height;
+      var cs = window.getComputedStyle(box);
+      var extra = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+      var wanted = Math.ceil(h + extra);
+      var room = window.innerHeight - box.getBoundingClientRect().top - 118;
+      if (room > 80) wanted = Math.min(wanted, Math.floor(room));
+      box.style.height = wanted + 'px';
+      box.style.maxHeight = wanted + 'px';
+    }
+    window.addEventListener('resize', tvFitList);
     var tvFind = document.getElementById('tv-find');
     if (tvFind) tvFind.addEventListener('input', function () {
       var masked = tvMask(tvFind.value);
