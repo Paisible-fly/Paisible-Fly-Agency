@@ -152,6 +152,7 @@ function pf_terrain_agents(): array
             'presence_at' => $seenAt,
             'en_ligne' => $seenAt > 0 && (time() - $seenAt) <= 120,
             'parrains' => (int) ($parrainN[$code] ?? 0),
+            'chef' => pf_terrain_secteur_key((string) ($row['chef_secteur'] ?? '')),
             'valide' => !empty($row['agent_valide']),
             'has_photo' => $has['photo'],
             'has_cv' => $has['cv'],
@@ -417,6 +418,89 @@ function pf_terrain_parraines(string $sponsor): array
     return array_values($best);
 }
 
+/** @return array<string,string> */
+function pf_terrain_secteurs(): array
+{
+    return array(
+        'tshangu' => 'Tshangu',
+        'mont-amba' => 'Mont-Amba',
+        'funa' => 'Funa',
+        'lukunga' => 'Lukunga',
+    );
+}
+
+function pf_terrain_secteur_key(string $raw): string
+{
+    $value = strtolower(trim($raw));
+    $value = strtr($value, array('é' => 'e', 'è' => 'e', 'ê' => 'e'));
+    $value = (string) preg_replace('/\s+/', '-', $value);
+    if ($value === 'montamba') {
+        $value = 'mont-amba';
+    }
+    return isset(pf_terrain_secteurs()[$value]) ? $value : '';
+}
+
+/** @return array<string,string> secteur => code AT */
+function pf_terrain_chefs(): array
+{
+    $dir = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/') . '/generated/jobs';
+    $out = array();
+    foreach (glob($dir . '/AT-*.json') ?: array() as $file) {
+        $row = json_decode((string) @file_get_contents($file), true);
+        if (!is_array($row)) {
+            continue;
+        }
+        $code = strtoupper(trim((string) ($row['code'] ?? '')));
+        $key = pf_terrain_secteur_key((string) ($row['chef_secteur'] ?? ''));
+        if (!preg_match('/^AT-\d{3}-\d{3}$/', $code) || $key === '' || isset($out[$key])) {
+            continue;
+        }
+        $out[$key] = $code;
+    }
+    return $out;
+}
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['ajax'] ?? '') === 'chef_secteur') {
+    header('Content-Type: application/json; charset=utf-8');
+    $code = strtoupper(trim((string) ($_POST['code'] ?? '')));
+    $key = pf_terrain_secteur_key((string) ($_POST['secteur'] ?? ''));
+    $names = pf_terrain_secteurs();
+    if (!preg_match('/^AT-\d{3}-\d{3}$/', $code) || $key === '') {
+        echo json_encode(array('success' => false, 'message' => 'Secteur introuvable.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $dir = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/') . '/generated/jobs';
+    $path = $dir . '/' . $code . '.json';
+    $row = is_file($path) ? json_decode((string) @file_get_contents($path), true) : null;
+    if (!is_array($row)) {
+        echo json_encode(array('success' => false, 'message' => 'Dossier introuvable.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $holder = '';
+    foreach (pf_terrain_chefs() as $secteur => $owner) {
+        if ($secteur === $key && $owner !== $code) {
+            $holder = $owner;
+            break;
+        }
+    }
+    if ($holder !== '') {
+        echo json_encode(array(
+            'success' => false,
+            'message' => 'Désolé, il existe déjà un chef pour le secteur de ' . $names[$key] . ' (' . $holder . '). Veuillez choisir une autre option disponible.',
+        ), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $row['chef_secteur'] = $key;
+    $row['chef_secteur_at'] = date('c');
+    @file_put_contents($path, json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX);
+    echo json_encode(array(
+        'success' => true,
+        'chef' => $key,
+        'message' => $names[$key] . ' est réservé à ' . $code . '.',
+    ), JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['ajax'] ?? '') === 'parrainages') {
     header('Content-Type: application/json; charset=utf-8');
     $code = strtoupper(trim((string) ($_POST['code'] ?? '')));
@@ -509,7 +593,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['ajax'] ??
 }
 
 $pfTerrain = pf_terrain_agents();
+$pfChefs = pf_terrain_chefs();
 $pfTerrainJson = json_encode($pfTerrain, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS);
+$pfChefsJson = json_encode($pfChefs, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS);
+if ($pfChefsJson === false) {
+    $pfChefsJson = '{}';
+}
 if ($pfTerrainJson === false) {
     $pfTerrainJson = '{}';
 }
@@ -609,6 +698,7 @@ if (is_file($pfLoaderFile)) {
 .ag-ex-btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem;margin-top:.95rem}
 .ag-ex-btn{border:0;border-radius:.85rem;padding:.72rem .55rem;font:inherit;font-weight:800;font-size:.8rem;cursor:pointer;color:#fff;background:#94a3b8;display:inline-flex;align-items:center;justify-content:center;gap:.4rem;box-shadow:0 8px 16px rgba(15,23,42,.08)}
 .ag-ex-btn.c6,.ag-ex-btn.c1.is-on{background:linear-gradient(135deg,#f97316,#ea580c)}
+.ag-ex-btn.c3.is-on{background:linear-gradient(135deg,#0f766e,#0b3d6e)}
 .ag-ex-btn.c2{background:linear-gradient(135deg,#e879f9,#7c3aed 48%,#6d28d9);box-shadow:0 0 18px rgba(192,132,252,.95),0 0 34px rgba(124,58,237,.55),0 10px 18px rgba(76,29,149,.35)}
 .ag-parrain-n{display:inline-flex;align-items:center;justify-content:center;min-width:1.45rem;height:1.25rem;padding:0 .38rem;border-radius:999px;background:rgba(255,255,255,.28);font-size:.78rem;line-height:1;box-shadow:0 0 10px rgba(255,255,255,.45)}
 .ag-ex-btn.c5{background:linear-gradient(135deg,#0ea5e9,#0369a1)}
@@ -632,6 +722,17 @@ if (is_file($pfLoaderFile)) {
 .ag-parrain-co.is-actif{color:#16a34a}
 .ag-parrain-co.is-inactif{color:#dc2626}
 .ag-parrain-empty{margin:.8rem 0 0;color:#64748b}
+.ag-chef{position:fixed;inset:0;z-index:85;display:none;align-items:center;justify-content:center;padding:1.2rem;background:rgba(8,18,40,.48)}
+.ag-chef.is-on{display:flex}
+.ag-chef-card{position:relative;width:min(22rem,100%);background:#fff;border-radius:1.2rem;padding:1.05rem 1rem .9rem;box-shadow:0 24px 60px rgba(15,23,42,.28)}
+.ag-chef-card h3{margin:0 1.6rem .2rem 0;font-size:1.02rem;color:#0f172a}
+.ag-chef-card > p{margin:.15rem 0 .7rem;color:#64748b;font-size:.82rem}
+.ag-chef-one{width:100%;display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin:0 0 .45rem;border:1px solid #dbe3ef;border-radius:.8rem;background:#f8fafc;padding:.7rem .8rem;font:inherit;font-weight:800;color:#0f172a;cursor:pointer;text-align:left}
+.ag-chef-one.is-mine{background:#0b3d6e;border-color:#0b3d6e;color:#fff}
+.ag-chef-one.is-taken{background:#f1f5f9;color:#64748b}
+.ag-chef-one small{font-weight:700;font-size:.72rem}
+.ag-chef-note{min-height:2.6rem;margin:.35rem 0 0;font-size:.82rem;font-weight:700;color:#b91c1c}
+.ag-chef-note.is-ok{color:#166534}
 #pf-load.pf-ld-overlay{display:none;z-index:100000}
 #pf-load.pf-ld-overlay.is-on{display:flex}
 @media(max-width:640px){.ag-ex-btns{grid-template-columns:1fr}}
@@ -700,6 +801,15 @@ if (is_file($pfLoaderFile)) {
     <div id="ag-parrain-list"></div>
   </div>
 </div>
+<div class="ag-chef" id="ag-chef" aria-hidden="true">
+  <div class="ag-chef-card" role="dialog" aria-modal="true" aria-labelledby="ag-chef-title">
+    <button type="button" class="ag-parrain-x" id="ag-chef-x" aria-label="Fermer">×</button>
+    <h3 id="ag-chef-title">Chef de secteur</h3>
+    <p>Un seul chef par secteur.</p>
+    <div id="ag-chef-list"></div>
+    <p class="ag-chef-note" id="ag-chef-note"></p>
+  </div>
+</div>
 <?php
 if (function_exists('pf_loader_css')) {
     echo '<style>' . pf_loader_css() . '</style>';
@@ -727,6 +837,9 @@ if (function_exists('pf_loader_markup')) {
 <script>
 (function () {
   var data = <?= $pfTerrainJson ?>;
+  var chefs = <?= $pfChefsJson ?>;
+  var secteurNoms = { tshangu: 'Tshangu', 'mont-amba': 'Mont-Amba', funa: 'Funa', lukunga: 'Lukunga' };
+  var secteurOrdre = ['tshangu', 'mont-amba', 'funa', 'lukunga'];
   var names = { lukunga: 'Lukunga', 'mont-amba': 'Mont Amba', tshangu: 'Tshangu', funa: 'Funa' };
   var current = [];
   var body = document.getElementById('hub-list-body');
@@ -772,6 +885,83 @@ if (function_exists('pf_loader_markup')) {
     var box = document.getElementById('ag-parrain');
     if (box) { box.classList.remove('is-on'); box.setAttribute('aria-hidden', 'true'); }
   }
+  function closeChef() {
+    var box = document.getElementById('ag-chef');
+    if (box) { box.classList.remove('is-on'); box.setAttribute('aria-hidden', 'true'); }
+  }
+  function paintChef(agent) {
+    var list = document.getElementById('ag-chef-list');
+    var note = document.getElementById('ag-chef-note');
+    if (note) { note.textContent = ''; note.classList.remove('is-ok'); }
+    if (!list) return;
+    var code = agent.at || agent.code || '';
+    list.innerHTML = secteurOrdre.map(function (key) {
+      var nom = secteurNoms[key] || key;
+      var owner = chefs[key] || '';
+      var mine = owner !== '' && owner === code;
+      var taken = owner !== '' && owner !== code;
+      var cls = mine ? ' is-mine' : (taken ? ' is-taken' : '');
+      var side = mine ? 'Attribué' : (taken ? owner : 'Disponible');
+      return '<button type="button" class="ag-chef-one' + cls + '" data-secteur="' + esc(key) + '"><span>' + esc(nom) + '</span><small>' + esc(side) + '</small></button>';
+    }).join('');
+  }
+  var chefAgent = null;
+  function openChef(agent) {
+    chefAgent = agent;
+    var box = document.getElementById('ag-chef');
+    var list = document.getElementById('ag-chef-list');
+    if (!box || !list) return;
+    paintChef(agent);
+    box.classList.add('is-on');
+    box.setAttribute('aria-hidden', 'false');
+    if (list.dataset.bound === '1') return;
+    list.dataset.bound = '1';
+    list.addEventListener('click', function (e) {
+      var agent = chefAgent;
+      if (!agent) return;
+      var btn = e.target && e.target.closest ? e.target.closest('[data-secteur]') : null;
+      if (!btn || btn.disabled) return;
+      var key = btn.getAttribute('data-secteur') || '';
+      var note = document.getElementById('ag-chef-note');
+      var code = agent.at || agent.code || '';
+      btn.disabled = true;
+      var fd = new FormData();
+      fd.append('ajax', 'chef_secteur');
+      fd.append('code', code);
+      fd.append('secteur', key);
+      fetch('/agents/terrain.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          btn.disabled = false;
+          if (!j || !j.success) {
+            if (note) {
+              note.classList.remove('is-ok');
+              note.textContent = (j && j.message) || 'Attribution impossible.';
+            }
+            return;
+          }
+          Object.keys(chefs).forEach(function (k) {
+            if (chefs[k] === code) delete chefs[k];
+          });
+          chefs[j.chef] = code;
+          agent.chef = j.chef;
+          var chefBtn = document.getElementById('ag-chef-btn');
+          if (chefBtn) {
+            chefBtn.classList.add('is-on');
+            chefBtn.innerHTML = '<i class="fa-solid fa-location-dot"></i> Chef de secteur <b class="ag-parrain-n">' + esc(secteurNoms[j.chef] || '') + '</b>';
+          }
+          paintChef(agent);
+          if (note) {
+            note.classList.add('is-ok');
+            note.textContent = j.message || '';
+          }
+        })
+        .catch(function () {
+          btn.disabled = false;
+          if (note) note.textContent = 'Erreur réseau.';
+        });
+    });
+  }
   function openParrainages(code) {
     var box = document.getElementById('ag-parrain');
     var list = document.getElementById('ag-parrain-list');
@@ -808,6 +998,12 @@ if (function_exists('pf_loader_markup')) {
   }
   var parrainClose = document.getElementById('ag-parrain-x');
   if (parrainClose) parrainClose.addEventListener('click', closeParrainages);
+  var chefClose = document.getElementById('ag-chef-x');
+  if (chefClose) chefClose.addEventListener('click', closeChef);
+  var chefBox = document.getElementById('ag-chef');
+  if (chefBox) chefBox.addEventListener('click', function (e) {
+    if (e.target === chefBox) closeChef();
+  });
   var parrainList = document.getElementById('ag-parrain-list');
   if (parrainList) parrainList.addEventListener('click', function (e) {
     var btn = e.target.closest('[data-open]');
@@ -869,7 +1065,7 @@ if (function_exists('pf_loader_markup')) {
       + '<div class="ag-ex-btns">'
       + '<button type="button" class="ag-ex-btn c1' + (d.valide ? ' is-on' : '') + '"><i class="fa-solid fa-circle-check"></i> Validation</button>'
       + '<button type="button" class="ag-ex-btn c2" id="ag-parrain-btn"><i class="fa-solid fa-user-group"></i> Parrainages <b class="ag-parrain-n">' + parrainLabel(d.parrains) + '</b></button>'
-      + '<button type="button" class="ag-ex-btn c3"><i class="fa-solid fa-percent"></i> Exemple 3</button>'
+      + '<button type="button" class="ag-ex-btn c3' + (d.chef ? ' is-on' : '') + '" id="ag-chef-btn"><i class="fa-solid fa-location-dot"></i> Chef de secteur' + (d.chef ? ' <b class="ag-parrain-n">' + esc(secteurNoms[d.chef] || '') + '</b>' : '') + '</button>'
       + '<button type="button" class="ag-ex-btn c4"><i class="fa-solid fa-circle-check"></i> Exemple 4</button>'
       + '<button type="button" class="ag-ex-btn c5"><i class="fa-solid fa-file-signature"></i> Exemple 5</button>'
       + '<button type="button" class="ag-ex-btn c6"><i class="fa-solid fa-receipt"></i> Exemple 6</button>'
@@ -904,6 +1100,8 @@ if (function_exists('pf_loader_markup')) {
     }
     var parrainBtn = document.getElementById('ag-parrain-btn');
     if (parrainBtn) parrainBtn.addEventListener('click', function () { openParrainages(d.at || oe); });
+    var chefBtn = document.getElementById('ag-chef-btn');
+    if (chefBtn) chefBtn.addEventListener('click', function () { openChef(d); });
     var photoBtn = document.getElementById('ag-photo');
     var zoomBox = document.getElementById('ag-zoom');
     var zoomPic = document.getElementById('ag-zoom-img');
