@@ -855,7 +855,7 @@ require __DIR__ . '/layout/header.php';
       + '<div class="tv-st-btns">'
       + stBtn('traitement', 'Dossier en cours')
       + stBtn('refuse', 'Dossier Refus')
-      + '<button type="button" class="tv-st-btn">% Réductions</button>'
+      + '<button type="button" class="tv-st-btn">Frais de fiche</button>'
       + stBtn('approuve', 'Dossier Approuvé')
       + '</div>'
       + '<div class="tv-pay-btns">'
