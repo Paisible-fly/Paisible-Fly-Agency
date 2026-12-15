@@ -477,14 +477,17 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
             } catch (Throwable $e) {
             }
             if (class_exists('PfWorkNotif', false)) {
-                $plNow = is_array($row['payload'] ?? null) ? $row['payload'] : array();
-                $usd = (int) pf_tv_fiche_usd((string) ($plNow['type'] ?? 'individuel'));
-                PfWorkNotif::push(
-                    $agent,
-                    'Tombola Visa',
-                    'Votre client du dossier ' . $code . ' vient de payer le ' . $usd . '$ de frais pour la fiche',
-                    'tv-fiche:' . $code
-                );
+                try {
+                    $plNow = is_array($row['payload'] ?? null) ? $row['payload'] : array();
+                    $usd = (int) pf_tv_fiche_usd((string) ($plNow['type'] ?? 'individuel'));
+                    PfWorkNotif::push(
+                        $agent,
+                        'Tombola Visa',
+                        'Votre client du dossier ' . $code . ' vient de payer le ' . $usd . '$ de frais pour la fiche',
+                        'tv-fiche:' . $code
+                    );
+                } catch (Throwable $e) {
+                }
             }
         }
     }
@@ -531,6 +534,8 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
         'Passeport ' . (pf_tv_is_oui((string) ($pl['passeport'] ?? '')) ? 'Oui' : 'Non'),
         'Voyage ' . (pf_tv_is_oui((string) ($pl['voyage'] ?? '')) ? 'Oui' : 'Non'),
     );
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
     echo json_encode(array(
         'success' => true,
         'dossier' => array(
@@ -692,6 +697,9 @@ require __DIR__ . '/layout/header.php';
 .tv-st-btns,.tv-pay-btns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.55rem;margin:.75rem 0 0}
 .tv-st-btn,.tv-pay-btn{border:0;border-radius:999px;min-height:46px;background:#94a3b8;color:#fff;font-weight:800;cursor:pointer}
 .tv-st-btn.is-on{background:#0b3d6e}
+.tv-st-btn.is-busy{pointer-events:none}
+.tv-st-btn .tv-spin{display:inline-block;width:16px;height:16px;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;animation:tv-spin .7s linear infinite;vertical-align:middle}
+@keyframes tv-spin{to{transform:rotate(360deg)}}
 .tv-pay-btn.is-on{background:#16a34a}
 #pf-load.pf-ld-overlay{display:none}
 #pf-load.pf-ld-overlay.is-on{display:flex}
@@ -923,7 +931,7 @@ require __DIR__ . '/layout/header.php';
       + '<div class="tv-st-btns">'
       + stBtn('traitement', 'Dossier en cours')
       + stBtn('refuse', 'Dossier Refus')
-      + '<button type="button" class="tv-st-btn' + (d.fiche_paid ? ' is-on' : '') + '" id="tv-fiche-btn">Frais de fiche</button>'
+      + '<button type="button" class="tv-st-btn' + (d.fiche_paid ? ' is-on' : '') + '" id="tv-fiche-btn" data-code="' + esc(d.code) + '" data-paid="' + (d.fiche_paid ? '1' : '0') + '"' + (d.fiche_paid ? ' disabled' : '') + '>Frais de fiche</button>'
       + stBtn('approuve', 'Dossier Approuvé')
       + '</div>'
       + '<div class="tv-pay-btns">'
@@ -960,18 +968,6 @@ require __DIR__ . '/layout/header.php';
           if (done) { done.textContent = 'Message enregistré.'; done.classList.add('ok'); }
         })
         .catch(function () { if (stEl) stEl.textContent = 'Erreur enregistrement'; });
-    };
-    var ficheBtn = document.getElementById('tv-fiche-btn');
-    if (ficheBtn) ficheBtn.onclick = function () {
-      if (d.fiche_paid) return;
-      var fd = new FormData();
-      fd.append('ajax', 'fiche');
-      fd.append('code', d.code || '');
-      fetch('/tombola-visa.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-        .then(function (r) { return r.json(); })
-        .then(function (res) {
-          if (res && res.success && res.dossier) renderDetail(res.dossier);
-        });
     };
     var fraisBtn = document.getElementById('tv-frais-btn');
     if (fraisBtn) fraisBtn.onclick = function () {
@@ -1036,6 +1032,37 @@ require __DIR__ . '/layout/header.php';
       };
     });
     detail.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  if (detail && !detail.dataset.ficheBound) {
+    detail.dataset.ficheBound = '1';
+    detail.addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('#tv-fiche-btn') : null;
+      if (!btn || btn.disabled || btn.classList.contains('is-busy') || btn.getAttribute('data-paid') === '1') return;
+      e.preventDefault();
+      var code = btn.getAttribute('data-code') || '';
+      btn.classList.add('is-busy');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="tv-spin"></span>';
+      var started = Date.now();
+      var fd = new FormData();
+      fd.append('ajax', 'fiche');
+      fd.append('code', code);
+      function finish(res) {
+        var wait = Math.max(0, 700 - (Date.now() - started));
+        setTimeout(function () {
+          if (res && res.success && res.dossier) renderDetail(res.dossier);
+          else {
+            btn.classList.remove('is-busy');
+            btn.disabled = false;
+            btn.textContent = 'Réessayez';
+          }
+        }, wait);
+      }
+      fetch('/tombola-visa.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(finish)
+        .catch(function () { finish(null); });
+    });
   }
   function openCard(r) {
     fetch('/tombola-visa.php?ajax=dossier&code=' + encodeURIComponent(r.code || ''), { credentials: 'same-origin', cache: 'no-store' })
