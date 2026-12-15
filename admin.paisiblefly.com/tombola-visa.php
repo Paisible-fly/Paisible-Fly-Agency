@@ -525,6 +525,19 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
         $path = '';
         if (is_array($row) && $kind === 'photo') {
             $path = pf_tv_photo_file($row, $code);
+        } elseif (is_array($row) && $kind === 'preuve') {
+            $stored = (string) ($row['preuve_paiement'] ?? '');
+            if ($stored !== '' && is_file($stored)) {
+                $path = $stored;
+            } else {
+                foreach (array('jpg', 'jpeg', 'png', 'webp', 'gif', 'pdf') as $ext) {
+                    $cand = $dir . '/preuves/' . $code . '.' . $ext;
+                    if (is_file($cand)) {
+                        $path = $cand;
+                        break;
+                    }
+                }
+            }
         } elseif ($kind === 'pdf') {
             foreach (array($dir . '/pdf/' . $code . '.pdf', $dir . '/pdf/Convocation-' . $code . '.pdf') as $cand) {
                 if (is_file($cand)) {
@@ -777,6 +790,7 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
             'status_class' => $st[1],
             'has_photo' => $photo !== '',
             'has_pdf' => $pdf !== '',
+            'has_preuve' => trim((string) ($row['preuve_paiement'] ?? '')) !== '' && is_file((string) ($row['preuve_paiement'] ?? '')),
             'auth_texte' => (string) ($row['auth_texte'] ?? ''),
             'allow_reply' => !empty($row['allow_reply']),
             'allow_file' => !empty($row['allow_file']),
@@ -1127,6 +1141,8 @@ require __DIR__ . '/layout/header.php';
       + '<a class="pp-doc-dl' + (d.has_pdf ? '' : ' is-off') + '" href="' + (d.has_pdf ? pdfHref : '#') + '"' + (d.has_pdf ? ' download' : '') + '><i class="fa-solid fa-download"></i> Télécharger</a></div>'
       + '<div class="pp-doc-card' + (d.has_photo ? '' : ' is-missing') + '"><span class="pp-doc-ico"><i class="fa-solid fa-folder-open"></i></span><div class="pp-doc-body"><div class="pp-doc-title">Pièces jointes client</div><p class="pp-doc-meta">' + esc(pieceMeta) + '</p></div>'
       + '<a class="pp-doc-dl' + (d.has_photo ? '' : ' is-off') + '" href="' + (d.has_photo ? photo : '#') + '"' + (d.has_photo ? ' download' : '') + '><i class="fa-solid fa-download"></i> Télécharger</a></div>'
+      + '<div class="pp-doc-card' + (d.has_preuve ? '' : ' is-missing') + '"><span class="pp-doc-ico"><i class="fa-solid fa-receipt"></i></span><div class="pp-doc-body"><div class="pp-doc-title">Preuve de paiement</div><p class="pp-doc-meta">' + (d.has_preuve ? 'Image ou PDF joint à l’inscription' : 'Aucune preuve jointe') + '</p></div>'
+      + '<a class="pp-doc-dl' + (d.has_preuve ? '' : ' is-off') + '" href="' + (d.has_preuve ? ('/tombola-visa.php?ajax=file&kind=preuve&code=' + encodeURIComponent(d.code)) : '#') + '"' + (d.has_preuve ? ' target="_blank" rel="noopener"' : '') + '><i class="fa-solid fa-download"></i> Télécharger</a></div>'
       + '</div>'
       + '<div class="tv-auth"><h4>Autorisations</h4><div class="tv-auth-checks">'
       + '<label class="tv-chk"><input type="checkbox" id="tv-allow-reply"' + (d.allow_reply ? ' checked' : '') + '><span><b>L\'utilisateur vous écrit ?</b><small>Case vide = champ écriture invisible chez le demandeur</small></span></label>'

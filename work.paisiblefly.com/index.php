@@ -3064,6 +3064,12 @@ if (!$pfMsgBureau) {
     #pf-job-share .pf-share-menu button.is-on{background:#eff6ff;color:#0b3d6e}
     #pf-job-share .pf-share-menu button:hover{background:#f8fafc}
     #pfJobShareToast{position:fixed;z-index:47;left:50%;bottom:max(24px, env(safe-area-inset-bottom));transform:translateX(-50%);background:#0b3d6e;color:#fff;border-radius:999px;padding:10px 16px;font:700 .86rem "Segoe UI",sans-serif}
+    @media(max-width:900px){
+      #pf-job-share{top:calc(max(48px, env(safe-area-inset-top)) + 8px);z-index:74}
+      body.app.is-form #pf-job-share{display:none !important}
+      #pf-job-share .pf-share-btn{height:42px;padding:0 14px;background:#fff;color:#e10600;box-shadow:0 8px 20px rgba(15,23,42,.28)}
+      #pf-job-share .pf-share-btn i{color:#e10600}
+    }
     #pfJobShareToast[hidden]{display:none !important}
     body.app.is-tv{overflow:hidden;height:100dvh}
     body.app.is-tv .shell{height:calc(100dvh - 36px);min-height:0;overflow:hidden}
@@ -5151,7 +5157,7 @@ if (!$pfMsgBureau) {
         passeport: ['https://paisiblefly.com/passeport.php?from=iframe&embed=work<?php $pfAg = is_array($user ?? null) ? strtoupper((string) ($user['code'] ?? '')) : ''; echo preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $pfAg) ? ('&agent=' . rawurlencode($pfAg)) : ''; ?>', 'Demande Passeport', false],
         visa: ['https://paisiblefly.com/reservez-voyage.php?from=iframe&embed=work<?php echo preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $pfAg) ? ('&agent=' . rawurlencode($pfAg)) : ''; ?>', 'Demande Visa', false],
         nif: ['https://paisiblefly.com/nif.php?from=iframe&embed=work<?php echo preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $pfAg) ? ('&agent=' . rawurlencode($pfAg)) : ''; ?>', 'Demande NIF', false],
-        formulaire: ['https://paisiblefly.com/from-jobs.php?from=iframe&embed=work&v=5<?php echo preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $pfAg) ? ('&agent=' . rawurlencode($pfAg)) : ''; ?>', 'Formulaire', false]
+        formulaire: ['https://paisiblefly.com/from-jobs.php?from=iframe&embed=work&v=6<?php echo preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $pfAg) ? ('&agent=' . rawurlencode($pfAg)) : ''; ?>', 'Formulaire', false]
       };
       var spec = jobs[job];
       var frame = document.getElementById('work-job-view');

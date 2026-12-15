@@ -65,6 +65,14 @@ class PfTombola
         if ($photo === '') {
             throw new RuntimeException('La photo du participant est obligatoire.');
         }
+        $paidFee = (string) ($_POST['frais_participation_paye'] ?? '') === '1';
+        $proofTmp = '';
+        if ($paidFee) {
+            $proofTmp = self::storeProof($_FILES['preuve_paiement'] ?? null);
+            if ($proofTmp === '') {
+                throw new RuntimeException('Joignez la preuve de paiement : une image ou un PDF.');
+            }
+        }
 
         $enfants = self::enfants();
         foreach ($enfants as $kid) {
@@ -84,6 +92,17 @@ class PfTombola
             @mkdir($photoDir, 0755, true);
         }
         $photoPath = self::asJpeg(self::moveStored($photo, $photoDir . '/' . $code));
+        $proofPath = '';
+        if ($proofTmp !== '') {
+            $proofDir = $dir . '/preuves';
+            if (!is_dir($proofDir)) {
+                @mkdir($proofDir, 0755, true);
+            }
+            $proofPath = self::moveStored($proofTmp, $proofDir . '/' . $code);
+            if ($proofPath === '') {
+                throw new RuntimeException('La preuve de paiement n’a pas pu être enregistrée.');
+            }
+        }
         $conjoint = self::conjoint($photoDir, $code);
         $kidSaved = [];
         $n = 0;
@@ -154,7 +173,8 @@ class PfTombola
             'agent_code' => $agent,
             'from_work' => $fromWork,
             'decision_envoyee' => false,
-            'frais_participation_paye' => (string) ($_POST['frais_participation_paye'] ?? '') === '1',
+            'frais_participation_paye' => $paidFee,
+            'preuve_paiement' => $proofPath,
             'token' => $token,
             'nom' => $nom,
             'photo' => $photoUrl,
@@ -1304,6 +1324,43 @@ class PfTombola
         }
         $mime = (string) ($info['mime'] ?? '');
         $ext = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif'][$mime] ?? '';
+        if ($ext === '') {
+            return '';
+        }
+        $dest = self::baseDir() . '/tmp-' . bin2hex(random_bytes(6)) . '.' . $ext;
+        $folder = dirname($dest);
+        if (!is_dir($folder)) {
+            @mkdir($folder, 0755, true);
+        }
+        if (!@move_uploaded_file($tmp, $dest)) {
+            return '';
+        }
+        return $dest;
+    }
+
+    /** @param array<string,mixed>|null $file */
+    private static function storeProof(?array $file): string
+    {
+        if (!is_array($file) || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            return '';
+        }
+        $tmp = (string) ($file['tmp_name'] ?? '');
+        $size = (int) ($file['size'] ?? 0);
+        if ($tmp === '' || !is_uploaded_file($tmp) || $size < 1 || $size > 10 * 1024 * 1024) {
+            return '';
+        }
+        $ext = '';
+        $info = @getimagesize($tmp);
+        if (is_array($info)) {
+            $mime = (string) ($info['mime'] ?? '');
+            $ext = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif'][$mime] ?? '';
+        }
+        if ($ext === '') {
+            $head = (string) @file_get_contents($tmp, false, null, 0, 5);
+            if (strncmp($head, '%PDF-', 5) === 0) {
+                $ext = 'pdf';
+            }
+        }
         if ($ext === '') {
             return '';
         }

@@ -924,9 +924,21 @@ if (is_file(__DIR__ . '/includes/PfTombola.php')) {
     <div class="pf-fee-card">
       <span class="pf-fee-mark"><i class="fa-solid fa-coins"></i></span>
       <h2 id="pf-fee-q">Avez-vous déjà payé les frais de participation ?</h2>
-      <div class="pf-fee-actions">
+      <div class="pf-fee-actions" id="pf-fee-actions">
         <button type="button" id="pf-fee-yes">Oui</button>
         <button type="button" id="pf-fee-no">Non</button>
+      </div>
+      <div class="pf-fee-proof" id="pf-fee-proof" hidden>
+        <p>Joignez la preuve de paiement, en image ou en PDF.</p>
+        <label class="pf-fee-file">
+          <input type="file" id="pf-fee-file" name="preuve_paiement" accept="image/*,.pdf,application/pdf" form="visaForm">
+          <span id="pf-fee-file-name">Choisir une image ou un PDF</span>
+        </label>
+        <p class="pf-fee-err" id="pf-fee-err"></p>
+        <div class="pf-fee-actions">
+          <button type="button" id="pf-fee-send">Envoyer</button>
+          <button type="button" id="pf-fee-back">Retour</button>
+        </div>
       </div>
     </div>
   </div>
@@ -937,9 +949,15 @@ if (is_file(__DIR__ . '/includes/PfTombola.php')) {
     .pf-fee-mark{width:64px;height:64px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:26px;background:linear-gradient(135deg,#f5b400,#1a1f71)}
     #pf-fee-q{margin:0 0 18px;color:#0b3d6e;font-size:1.25rem;line-height:1.35}
     .pf-fee-actions{display:flex;gap:12px}
+    .pf-fee-actions[hidden],.pf-fee-proof[hidden]{display:none !important}
     .pf-fee-actions button{flex:1;min-height:48px;border:0;border-radius:999px;font:inherit;font-weight:800;cursor:pointer;color:#fff}
-    #pf-fee-yes{background:linear-gradient(180deg,#16a34a,#15803d)}
-    #pf-fee-no{background:linear-gradient(180deg,#1d4ed8,#1e3a8a)}
+    #pf-fee-yes,#pf-fee-send{background:linear-gradient(180deg,#16a34a,#15803d)}
+    #pf-fee-no,#pf-fee-back{background:linear-gradient(180deg,#1d4ed8,#1e3a8a)}
+    .pf-fee-proof{margin-top:4px;text-align:left}
+    .pf-fee-proof p{margin:0 0 12px;color:#334155;font-size:.95rem;line-height:1.4;text-align:center}
+    .pf-fee-file{display:flex;align-items:center;justify-content:center;min-height:52px;margin:0 0 8px;border:1.5px dashed #93c5fd;border-radius:16px;background:#f8fbff;color:#0b3d6e;font-weight:800;cursor:pointer;padding:10px 14px;text-align:center}
+    .pf-fee-file input{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+    .pf-fee-err{min-height:1.2em;color:#b91c1c;font-weight:700;font-size:.86rem}
   </style>
   <script>
     function genID() {
@@ -1271,12 +1289,49 @@ if (is_file(__DIR__ . '/includes/PfTombola.php')) {
       if (mode === "couple") amount = "10 000 FC";
       else if (mode === "famille" || mode === "enfants_uniquement") amount = "15 000 FC";
       if (feeQ) feeQ.textContent = "Avez-vous déjà payé les " + amount + " ?";
+      pfFeeReset();
       if (feeBox) feeBox.classList.add("is-on");
       return;
     });
+    function pfFeeReset() {
+      var actions = document.getElementById("pf-fee-actions");
+      var proof = document.getElementById("pf-fee-proof");
+      var file = document.getElementById("pf-fee-file");
+      var name = document.getElementById("pf-fee-file-name");
+      var err = document.getElementById("pf-fee-err");
+      if (actions) actions.hidden = false;
+      if (proof) proof.hidden = true;
+      if (file) file.value = "";
+      if (name) name.textContent = "Choisir une image ou un PDF";
+      if (err) err.textContent = "";
+    }
+    function pfFeeProofOk() {
+      var input = document.getElementById("pf-fee-file");
+      var err = document.getElementById("pf-fee-err");
+      var file = input && input.files && input.files[0];
+      if (!file) {
+        if (err) err.textContent = "Joignez la preuve de paiement : une image ou un PDF.";
+        return false;
+      }
+      var type = String(file.type || "").toLowerCase();
+      var fname = String(file.name || "").toLowerCase();
+      var ok = type.indexOf("image/") === 0 || type === "application/pdf" || /\.pdf$/.test(fname);
+      if (!ok) {
+        if (err) err.textContent = "Le fichier doit être une image ou un PDF.";
+        return false;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        if (err) err.textContent = "Le fichier dépasse 10 Mo.";
+        return false;
+      }
+      if (err) err.textContent = "";
+      return true;
+    }
     function pfFeeSend(paid) {
       var feeBox = document.getElementById("pf-fee");
       var flag = document.getElementById("frais_participation_paye");
+      var file = document.getElementById("pf-fee-file");
+      if (!paid && file) file.value = "";
       if (feeBox) feeBox.classList.remove("is-on");
       if (flag) flag.value = paid ? "1" : "0";
       var form = document.getElementById("visaForm");
@@ -1330,8 +1385,26 @@ if (is_file(__DIR__ . '/includes/PfTombola.php')) {
     }
     var feeYes = document.getElementById("pf-fee-yes");
     var feeNo = document.getElementById("pf-fee-no");
-    if (feeYes) feeYes.addEventListener("click", function () { pfFeeSend(true); });
+    var feeSend = document.getElementById("pf-fee-send");
+    var feeBack = document.getElementById("pf-fee-back");
+    var feeFile = document.getElementById("pf-fee-file");
+    if (feeYes) feeYes.addEventListener("click", function () {
+      var actions = document.getElementById("pf-fee-actions");
+      var proof = document.getElementById("pf-fee-proof");
+      if (actions) actions.hidden = true;
+      if (proof) proof.hidden = false;
+    });
     if (feeNo) feeNo.addEventListener("click", function () { pfFeeSend(false); });
+    if (feeSend) feeSend.addEventListener("click", function () {
+      if (pfFeeProofOk()) pfFeeSend(true);
+    });
+    if (feeBack) feeBack.addEventListener("click", pfFeeReset);
+    if (feeFile) feeFile.addEventListener("change", function () {
+      var name = document.getElementById("pf-fee-file-name");
+      var file = feeFile.files && feeFile.files[0];
+      if (name) name.textContent = file ? file.name : "Choisir une image ou un PDF";
+      pfFeeProofOk();
+    });
 
     document.getElementById("autre").hidden = true;
     genID();

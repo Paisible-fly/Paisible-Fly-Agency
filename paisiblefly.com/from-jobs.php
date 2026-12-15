@@ -2140,6 +2140,13 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
       body.is-work-embed .pf-share-btn span{position:static;color:#fff;font-size:.78rem}
       body.is-work-embed .pf-share-menu{margin-top:0}
     }
+    @media (max-width:900px){
+      body.is-work-embed .pf-share{top:16px;right:12px}
+      body.is-work-embed .pf-share-btn{width:auto;height:42px;border-radius:999px;padding:0 14px 0 12px;display:inline-flex;align-items:center;gap:6px;background:#fff;color:#e10600;box-shadow:0 8px 20px rgba(15,23,42,.28);animation:none}
+      body.is-work-embed .pf-share-btn i{font-size:.95rem;color:#e10600}
+      body.is-work-embed .pf-share-btn span{position:static;color:#e10600;font-size:.84rem}
+      body.is-work-embed .pf-share-menu{margin-top:0}
+    }
     html.is-work-embed,
     html.is-work-embed body {
       background: transparent !important;
