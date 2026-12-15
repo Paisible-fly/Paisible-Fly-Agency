@@ -584,9 +584,26 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['ajax'] ??
         ), JSON_UNESCAPED_UNICODE);
         exit;
     }
+    $previous = pf_terrain_secteur_key((string) ($row['chef_secteur'] ?? ''));
     $row['chef_secteur'] = $key;
     $row['chef_secteur_at'] = date('c');
     @file_put_contents($path, json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX);
+    if ($previous !== $key) {
+        $stamp = date('YmdHis');
+        $nom = $names[$key];
+        pf_terrain_work_push(
+            $code,
+            'L’agence Paisible Fly vient de vous nommer chef des agents du secteur de ' . $nom . '.',
+            'chef-on:' . $code . ':' . $stamp
+        );
+        foreach (pf_terrain_agents_du_secteur($key, $code) as $peer) {
+            pf_terrain_work_push(
+                $peer,
+                'L’agence vient de désigner ' . $code . ' comme votre chef pour le secteur de ' . $nom . '.',
+                'chef-on:' . $code . ':' . $peer . ':' . $stamp
+            );
+        }
+    }
     echo json_encode(array(
         'success' => true,
         'chef' => $key,
