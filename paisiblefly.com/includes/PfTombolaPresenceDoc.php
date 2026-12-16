@@ -303,7 +303,6 @@ class PfTombolaPresenceDoc
             . '<td width="50%" style="' . $h . 'font-size:12pt;font-weight:bold;color:#0b3d6e;">Jeu Concours</td>'
             . '<td width="50%" align="right" style="' . $h . 'font-size:12pt;font-weight:bold;color:#0b3d6e;">2ème Édition</td>'
             . '</tr></table>'
-            . '<div style="height:2px;line-height:2px;background-color:#c8102e;">&nbsp;</div>'
             . '<p style="' . $h . 'text-align:center;font-size:15pt;font-weight:bold;color:#0b3d6e;letter-spacing:1.5px;margin:8px 0 4px;">T O M B O L A &nbsp;-&nbsp; V I S A</p>'
             . '<p style="' . $h . 'font-size:10.5pt;color:#1e293b;line-height:1.5;text-align:justify;margin:8px 0;">'
             . 'Cher candidat<br><span style="font-size:16pt;font-weight:bold;color:#0b3d6e;">' . $name . '</span>, '
