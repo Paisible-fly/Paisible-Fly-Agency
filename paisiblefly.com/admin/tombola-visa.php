@@ -24,6 +24,12 @@ function pf_tv_stamp(array $row): int
 function pf_tv_bloc(array $row): string
 {
     $flag = strtolower(trim((string) ($row['tv_bloc'] ?? '')));
+    if (in_array($flag, array('refuse', 'supprime'), true)) {
+        return $flag;
+    }
+    if (!empty($row['presence_ok'])) {
+        return 'approuve';
+    }
     $known = array('traitement', 'refuse', 'supprime', 'approuve');
     if (in_array($flag, $known, true)) {
         return $flag;
@@ -666,6 +672,9 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
         $row['presence_ok'] = $on;
         if ($on) {
             $row['presence_at'] = date('Y-m-d H:i:s');
+            $row['tv_bloc'] = 'approuve';
+        } elseif (strtolower(trim((string) ($row['tv_bloc'] ?? ''))) === 'approuve') {
+            unset($row['tv_bloc']);
         }
         $json = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
         if ($json !== false) {
@@ -994,7 +1003,7 @@ require __DIR__ . '/layout/header.php';
   </article>
   <article class="hub-bloc b-tv-ok" role="button" tabindex="0" data-tv="approuve">
     <span class="hub-bloc-tag">BLOC 06</span>
-    <div class="hub-bloc-body"><span class="hub-bloc-ico"><i class="fa-solid fa-circle-check"></i></span><span class="hub-bloc-label">Dossier Approuvé</span><span class="hub-bloc-num"><?= (int) $c['approuve'] ?></span></div>
+    <div class="hub-bloc-body"><span class="hub-bloc-ico"><i class="fa-solid fa-circle-check"></i></span><span class="hub-bloc-label">Présence approuvé</span><span class="hub-bloc-num"><?= (int) $c['approuve'] ?></span></div>
   </article>
 </section>
 <div id="tv-detail" hidden></div>
@@ -1035,7 +1044,7 @@ require __DIR__ . '/layout/header.php';
     traitement: 'Traitement en cours',
     refuse: 'Candidature réfusé',
     supprime: 'Dossier supprimer',
-    approuve: 'Dossier Approuvé'
+    approuve: 'Présence approuvé'
   };
   var modal = document.getElementById('modal-hub-list');
   var body = document.getElementById('tv-body');
@@ -1165,7 +1174,7 @@ require __DIR__ . '/layout/header.php';
       + '<button type="button" class="tv-pay-btn">Envoyer le contrat</button>'
       + '<button type="button" class="tv-pay-btn' + (d.frais_paid ? ' is-on' : '') + '" id="tv-frais-btn">Frais de participation</button>'
       + '<button type="button" class="tv-pay-btn">Acompte</button>'
-      + '<button type="button" class="tv-pay-btn' + (d.presence_ok ? ' is-on' : '') + '" id="tv-presence-btn" data-code="' + esc(d.code) + '" data-on="' + (d.presence_ok ? '1' : '0') + '">' + (d.presence_ok ? 'Présence approuvée' : 'Présence') + '</button>'
+      + '<button type="button" class="tv-pay-btn' + (d.presence_ok ? ' is-on' : '') + '" id="tv-presence-btn" data-code="' + esc(d.code) + '" data-on="' + (d.presence_ok ? '1' : '0') + '" data-bloc="' + esc(d.bloc || '') + '">' + (d.presence_ok ? 'Présence approuvé' : 'Présence') + '</button>'
       + '</div>'
       + '<div class="tv-io-grid"><section class="tv-io"><div class="tv-io-top"><h3>Fichiers</h3>'
       + (d.has_pdf ? '<a class="tv-dl" href="' + pdfHref + '" download>TÉLÉCHARGER</a>' : '<span class="tv-dl">TÉLÉCHARGER</span>')
@@ -1296,29 +1305,58 @@ require __DIR__ . '/layout/header.php';
       e.preventDefault();
       var code = btn.getAttribute('data-code') || '';
       var turningOn = btn.getAttribute('data-on') !== '1';
+      var fromBloc = btn.getAttribute('data-bloc') || '';
       var label = btn.textContent;
-      btn.classList.add('is-busy');
-      btn.disabled = true;
-      btn.innerHTML = '<span class="tv-spin"></span>';
+      var load = document.getElementById('pf-load');
+      var started = Date.now();
+      if (turningOn && load) load.classList.add('is-on');
+      else {
+        btn.classList.add('is-busy');
+        btn.disabled = true;
+        btn.innerHTML = '<span class="tv-spin"></span>';
+      }
       var fd = new FormData();
       fd.append('ajax', 'presence');
       fd.append('code', code);
       fd.append('on', turningOn ? '1' : '0');
-      fetch('/tombola-visa.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-        .then(function (r) { return r.json(); })
-        .then(function (res) {
-          if (res && res.success && res.dossier) renderDetail(res.dossier);
-          else {
-            btn.classList.remove('is-busy');
-            btn.disabled = false;
-            btn.textContent = label;
+      var req = fetch('/tombola-visa.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); });
+      var wait = turningOn
+        ? new Promise(function (resolve) { setTimeout(resolve, Math.max(0, 5000 - (Date.now() - started))); })
+        : Promise.resolve();
+      Promise.all([req, wait]).then(function (pack) {
+        if (load) load.classList.remove('is-on');
+        var res = pack[0];
+        if (res && res.success && res.dossier) {
+          var nextBloc = String(res.dossier.bloc || '');
+          if (fromBloc && nextBloc && fromBloc !== nextBloc && lists[fromBloc]) {
+            var moved = null;
+            lists[fromBloc] = lists[fromBloc].filter(function (row) {
+              if (String(row.code || '') === code) { moved = row; return false; }
+              return true;
+            });
+            if (moved) {
+              lists[nextBloc] = lists[nextBloc] || [];
+              lists[nextBloc].unshift(moved);
+            }
+            ['nouveaux', 'non_presente', 'traitement', 'refuse', 'supprime', 'approuve'].forEach(function (key) {
+              var num = document.querySelector('#tv-blocs [data-tv="' + key + '"] .hub-bloc-num');
+              if (num && lists[key]) num.textContent = String(lists[key].length);
+            });
+            if (currentKey === fromBloc || currentKey === nextBloc) paintList();
           }
-        })
-        .catch(function () {
+          renderDetail(res.dossier);
+        } else if (!turningOn) {
           btn.classList.remove('is-busy');
           btn.disabled = false;
           btn.textContent = label;
-        });
+        }
+      }).catch(function () {
+        if (load) load.classList.remove('is-on');
+        btn.classList.remove('is-busy');
+        btn.disabled = false;
+        btn.textContent = label;
+      });
     });
   }
   function openCard(r) {
