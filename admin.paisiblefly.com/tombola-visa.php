@@ -932,10 +932,11 @@ require __DIR__ . '/layout/header.php';
 .tv-pay-card{width:min(420px,100%);background:#fff;border-radius:18px;padding:22px 18px 16px;text-align:center;box-shadow:0 18px 44px rgba(11,61,110,.28)}
 .tv-pay-card p{margin:0 0 16px;color:#0b3d6e;font-weight:750;line-height:1.4}
 .tv-pay-actions{display:flex;gap:10px}
+.tv-pay-actions[hidden],#tv-pay-done[hidden]{display:none !important}
 .tv-pay-actions button{flex:1;min-height:44px;border:0;border-radius:999px;color:#fff;font-weight:800;cursor:pointer}
 #tv-pay-ok,#tv-pay-done{background:#16a34a}
 #tv-pay-no{background:#64748b}
-#tv-pay-done{width:100%;min-height:44px;border:0;border-radius:999px;color:#fff;font-weight:800;cursor:pointer}
+#tv-pay-done{display:block;width:100%;min-height:44px;border:0;border-radius:999px;color:#fff;font-weight:800;cursor:pointer}
 .tv-io-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.9rem;margin-top:.85rem}
 .tv-io{background:#fff;border:1px solid #e2e8f0;border-radius:1.1rem;padding:.95rem 1rem 1.1rem}
 .tv-io h3{margin:0;color:#0b3d6e}
