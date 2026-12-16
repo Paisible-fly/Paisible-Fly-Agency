@@ -3593,12 +3593,12 @@ if (!$pfMsgBureau) {
         <div class="pay-board">
           <div class="pay-kpis">
             <article class="pay-kpi">
-              <span class="pay-ico"><i class="fa-solid fa-cart-shopping"></i></span>
-              <div><small>Ventes totales</small><strong>263k <span class="pay-up"><i class="fa-solid fa-arrow-up"></i> 15,6%</span></strong></div>
+              <span class="pay-ico"><i class="fa-solid fa-dollar-sign"></i></span>
+              <div><small>Encaissement</small><strong>263k <span class="pay-up"><i class="fa-solid fa-arrow-up"></i> 15,6%</span></strong></div>
             </article>
             <article class="pay-kpi">
               <span class="pay-ico"><i class="fa-solid fa-user-group"></i></span>
-              <div><small>Visiteurs</small><strong>35k <span class="pay-down"><i class="fa-solid fa-arrow-down"></i> 6,2%</span></strong></div>
+              <div><small>Parrain</small><strong>35k <span class="pay-down"><i class="fa-solid fa-arrow-down"></i> 5%</span></strong></div>
             </article>
             <article class="pay-kpi">
               <span class="pay-ico"><i class="fa-solid fa-bag-shopping"></i></span>
@@ -3611,7 +3611,7 @@ if (!$pfMsgBureau) {
                 <div class="pay-card-top"><h3>Sessions de la boutique</h3><button class="pay-pill" type="button">Voir le rapport</button></div>
                 <div class="pay-sessions">
                   <span class="pay-ico"><i class="fa-solid fa-user-group"></i></span>
-                  <div><small>Visiteurs</small><b>68</b></div>
+                  <div><small>Parrain</small><b>68</b></div>
                   <span class="pay-up"><i class="fa-solid fa-arrow-up"></i> 15,6%</span>
                   <span class="pay-side">26 <span class="pay-down"><i class="fa-solid fa-arrow-down"></i> 1,6%</span></span>
                 </div>
@@ -4507,6 +4507,8 @@ if (!$pfMsgBureau) {
       var pay = document.getElementById('work-pay');
       if (pay && !pay.hidden) {
         pay.hidden = true;
+        var topBack = document.getElementById('dash-top');
+        if (topBack) topBack.classList.remove('is-off');
         document.querySelectorAll('#side-main .nav-btn').forEach(function (b) {
           b.classList.toggle('is-on', b.id === 'btn-nav-board');
         });
@@ -4754,15 +4756,13 @@ if (!$pfMsgBureau) {
       if (box) box.hidden = true;
       document.body.classList.remove('is-channel');
       var top = document.getElementById('dash-top');
-      if (top) top.classList.remove('is-off');
+      if (top) top.classList.add('is-off');
       if (dashHome) dashHome.classList.add('is-off');
       if (workProfil) workProfil.classList.remove('is-on');
       var parrainBox = document.getElementById('work-parrains');
       if (parrainBox) parrainBox.classList.remove('is-on');
       var suiviTv = document.getElementById('work-suivi-tv');
       if (suiviTv) suiviTv.classList.remove('is-on');
-      var hello = document.querySelector('.hello-card');
-      if (hello) hello.hidden = false;
       var side = document.querySelector('.side');
       if (side) side.classList.remove('is-msg', 'is-work', 'is-parrain');
       var pay = document.getElementById('work-pay');
