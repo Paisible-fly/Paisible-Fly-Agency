@@ -1308,9 +1308,14 @@ require __DIR__ . '/layout/header.php';
       var fromBloc = btn.getAttribute('data-bloc') || '';
       var label = btn.textContent;
       var load = document.getElementById('pf-load');
+      var loadText = load ? load.querySelector('.pf-ld-text') : null;
+      var prevText = loadText ? loadText.textContent : '';
       var started = Date.now();
-      if (turningOn && load) load.classList.add('is-on');
-      else {
+      if (turningOn && load) {
+        if (loadText) loadText.textContent = 'Chargement…';
+        load.setAttribute('aria-label', 'Chargement…');
+        load.classList.add('is-on');
+      } else {
         btn.classList.add('is-busy');
         btn.disabled = true;
         btn.innerHTML = '<span class="tv-spin"></span>';
@@ -1325,7 +1330,11 @@ require __DIR__ . '/layout/header.php';
         ? new Promise(function (resolve) { setTimeout(resolve, Math.max(0, 5000 - (Date.now() - started))); })
         : Promise.resolve();
       Promise.all([req, wait]).then(function (pack) {
-        if (load) load.classList.remove('is-on');
+        if (loadText && prevText) loadText.textContent = prevText;
+        if (load) {
+          if (prevText) load.setAttribute('aria-label', prevText);
+          load.classList.remove('is-on');
+        }
         var res = pack[0];
         if (res && res.success && res.dossier) {
           var nextBloc = String(res.dossier.bloc || '');
@@ -1352,7 +1361,11 @@ require __DIR__ . '/layout/header.php';
           btn.textContent = label;
         }
       }).catch(function () {
-        if (load) load.classList.remove('is-on');
+        if (loadText && prevText) loadText.textContent = prevText;
+        if (load) {
+          if (prevText) load.setAttribute('aria-label', prevText);
+          load.classList.remove('is-on');
+        }
         btn.classList.remove('is-busy');
         btn.disabled = false;
         btn.textContent = label;
