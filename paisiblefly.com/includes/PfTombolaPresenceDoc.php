@@ -247,13 +247,14 @@ class PfTombolaPresenceDoc
             throw new RuntimeException('TCPDF introuvable. Le PDF n’a pas pu être généré.');
         }
         $pdf = new PfTombolaPresencePdf('P', 'mm', 'A4', true, 'UTF-8', false);
-        $pdf->logo = self::logoPath();
+        $pdf->logo = self::emblemPath();
+        $pdf->checkUrl = 'https://paisiblefly.com/checking.php?code=' . rawurlencode($c['code']);
         $pdf->SetCreator('Paisible Fly – Agency');
         $pdf->SetAuthor('Paisible Fly – Agency');
         $pdf->SetTitle('Tombola Visa ' . $c['code']);
         $pdf->setPrintHeader(true);
         $pdf->setPrintFooter(true);
-        $pdf->SetMargins(14, 32, 14);
+        $pdf->SetMargins(14, 46, 14);
         $pdf->SetHeaderMargin(0);
         $pdf->SetFooterMargin(8);
         $pdf->SetAutoPageBreak(false);
@@ -315,12 +316,12 @@ class PfTombolaPresenceDoc
             . '<strong style="color:#0b3d6e;">Pays attribué :</strong> <strong>' . $country . '</strong><br>'
             . '<strong style="color:#0b3d6e;">Code enregistré :</strong> <strong>' . $code . '</strong>'
             . '</td></tr></table>'
-            . '<p style="' . $h . 'font-size:12pt;font-weight:bold;color:#0b3d6e;margin:12px 0 4px;">Documents</p>'
+            . '<p style="' . $h . 'font-size:11pt;font-weight:bold;color:#0b3d6e;margin:8px 0 2px;">Documents</p>'
             . '<table cellpadding="1" cellspacing="0" border="0" width="100%">' . $docHtml . '</table>'
-            . '<p style="' . $h . 'font-size:12pt;font-weight:bold;color:#0b3d6e;margin:10px 0 4px;">Frais demandés</p>'
+            . '<p style="' . $h . 'font-size:11pt;font-weight:bold;color:#0b3d6e;margin:6px 0 2px;">Frais demandés</p>'
             . '<p style="' . $h . 'font-size:10.5pt;color:#1e293b;line-height:1.5;margin:0 0 4px;"><strong>Frais d’ouverture de dossier :</strong> <strong>100 $</strong>, exigibles à l’agence avant de débuter vos démarches (obligatoire).</p>'
             . '<p style="' . $h . 'font-size:10.5pt;color:#1e293b;line-height:1.5;margin:0;"><strong>Frais de visa :</strong> <strong>' . $feeLine . '</strong></p>'
-            . '<p style="' . $h . 'font-size:12pt;font-weight:bold;color:#9a3412;margin:12px 0 4px;">Date limite</p>'
+            . '<p style="' . $h . 'font-size:11pt;font-weight:bold;color:#9a3412;margin:6px 0 2px;">Date limite</p>'
             . '<table cellpadding="8" cellspacing="0" border="0" width="100%" style="background-color:#fff7ed;border:1px solid #fdba74;">'
             . '<tr><td style="' . $h . 'font-size:10.5pt;color:#7c2d12;line-height:1.5;">'
             . 'La date limite pour repasser à l’agence afin de commencer vos démarches est fixée à <strong>14 jours</strong>. Vous devez donc vous présenter au bureau avant l’expiration de ce délai de 14 jours. Si vous ne vous présentez pas dans ce délai, votre sélection sera <strong>complètement annulée</strong> et, pour recommencer, vous devrez participer à nouveau au jeu.'
@@ -367,6 +368,41 @@ class PfTombolaPresenceDoc
             return '';
         }
         return $path;
+    }
+
+    private static function emblemPath(): string
+    {
+        $src = dirname(__DIR__) . '/logo.jpg';
+        if (!is_file($src)) {
+            return self::logoPath();
+        }
+        $dir = self::storeDir();
+        if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
+            return $src;
+        }
+        $out = $dir . '/logo-mark.jpg';
+        if (is_file($out) && filesize($out) > 800 && filemtime($out) >= filemtime($src)) {
+            return $out;
+        }
+        if (!function_exists('imagecreatefromjpeg') || !function_exists('imagejpeg')) {
+            return $src;
+        }
+        $im = @imagecreatefromjpeg($src);
+        if (!$im) {
+            return $src;
+        }
+        $w = imagesx($im);
+        $h = imagesy($im);
+        $cropY = (int) round($h * 0.02);
+        $cropH = (int) round($h * 0.70);
+        $dst = imagecreatetruecolor($w, $cropH);
+        $white = imagecolorallocate($dst, 255, 255, 255);
+        imagefilledrectangle($dst, 0, 0, $w, $cropH, $white);
+        imagecopy($dst, $im, 0, 0, 0, $cropY, $w, $cropH);
+        imagejpeg($dst, $out, 90);
+        imagedestroy($im);
+        imagedestroy($dst);
+        return is_file($out) ? $out : $src;
     }
 
     private static function logoPath(): string
@@ -419,45 +455,64 @@ if (class_exists('TCPDF', false)) {
 class PfTombolaPresencePdf extends TCPDF
 {
     public string $logo = '';
+    public string $checkUrl = '';
 
     public function Header(): void
     {
         $this->tcpdflink = false;
-        $this->SetFillColor(11, 61, 110);
-        $this->Rect(0, 0, 210, 24, 'F');
-        $this->SetFillColor(200, 16, 46);
-        $this->Rect(0, 24, 210, 1.4, 'F');
-        $textX = 14;
-        if ($this->logo !== '' && is_file($this->logo)) {
-            $this->Image($this->logo, 12, 4.2, 16, 16, '', '', '', false, 300, '', false, false, 0, 'CM');
-            $textX = 32;
-        }
-        $this->SetTextColor(255, 255, 255);
-        $this->SetFont('dejavusans', 'B', 15);
-        $this->SetXY($textX, 5.5);
-        $this->Cell(100, 7, 'PAISIBLE FLY', 0, 0, 'L');
-        $this->SetFont('dejavusans', '', 8.5);
-        $this->SetTextColor(232, 197, 107);
-        $this->SetXY($textX, 13);
-        $this->Cell(80, 5, 'Agency', 0, 0, 'L');
-        $this->SetTextColor(255, 255, 255);
+        $this->SetTextColor(26, 26, 26);
+        $this->SetFont('dejavusans', 'B', 16);
+        $this->SetXY(12, 6);
+        $markW = $this->GetStringWidth('PAISIBLE');
+        $this->Cell($markW, 7, 'PAISIBLE', 0, 0, 'L');
+        $this->SetTextColor(239, 107, 107);
+        $this->Cell($this->GetStringWidth('FLY') + 1, 7, 'FLY', 0, 1, 'L');
+        $this->SetTextColor(120, 120, 120);
         $this->SetFont('dejavusans', '', 8);
-        $this->SetXY(110, 9);
-        $this->Cell(86, 5, 'Document officiel', 0, 0, 'R');
+        $this->SetX(12);
+        $this->Cell(90, 4.2, 'A g e n c e   d e   v o y a g e', 0, 1, 'L');
+        $this->SetTextColor(35, 35, 35);
+        $this->SetFont('dejavusans', '', 7.2);
+        $lines = array(
+            '110, Av. Lokolela, Q/ Pende Commune de Kinshasa',
+            'Fax : +243 84 444 4486',
+            'RCCM : CD/KNG/RCCM/26-A-05706',
+            'N° Impôt : D232443X',
+            'Identification Nationale : 01-G4201-N13517R',
+        );
+        foreach ($lines as $line) {
+            $this->SetX(12);
+            $this->Cell(120, 3.5, $line, 0, 1, 'L');
+        }
+        $this->SetDrawColor(239, 107, 107);
+        $this->SetLineWidth(0.4);
+        $this->Line(12, 42, 198, 42);
+        if ($this->logo !== '' && is_file($this->logo)) {
+            $this->Image($this->logo, 158, 5, 38, 34, '', '', '', false, 300, '', false, false, 0, 'CM');
+        }
     }
 
     public function Footer(): void
     {
-        $this->SetY(-18);
-        $this->SetDrawColor(11, 61, 110);
-        $this->SetLineWidth(0.35);
-        $this->Line(14, $this->GetY(), 196, $this->GetY());
-        $this->Ln(1.4);
-        $this->SetFont('dejavusans', '', 7.4);
+        $this->tcpdflink = false;
+        $size = 26.0;
+        $x = 210 - 12 - $size;
+        $y = 297 - 8 - $size;
+        $this->SetDrawColor(226, 232, 240);
+        $this->SetLineWidth(0.3);
+        $this->Line(12, $y - 2, 198, $y - 2);
+        $this->SetFont('dejavusans', '', 7.5);
         $this->SetTextColor(71, 85, 105);
-        $this->MultiCell(168, 3.5, "Paisible Fly – Agency  ·  119, Av. Lokolela, 2ème niveau, Immeuble Voici l'homme, Kinshasa – RDC\n+243 84 444 4486  ·  infos@paisiblefly.com  ·  www.paisiblefly.com", 0, 'L');
-        $this->SetXY(160, -12);
-        $this->Cell(36, 4, 'Page ' . $this->getAliasNumPage() . ' / ' . $this->getAliasNbPages(), 0, 0, 'R');
+        $this->SetXY(12, $y + 4);
+        $this->MultiCell(148, 4, "Scannez le code pour ouvrir la vérification du dossier.\nLe chrono de 14 jours s’affiche sur la page.", 0, 'L');
+        if ($this->checkUrl !== '') {
+            $this->write2DBarcode($this->checkUrl, 'QRCODE,M', $x, $y, $size, $size, array(
+                'border' => false,
+                'padding' => 0,
+                'fgcolor' => array(17, 24, 39),
+                'bgcolor' => array(255, 255, 255),
+            ), 'N');
+        }
     }
 }
 }

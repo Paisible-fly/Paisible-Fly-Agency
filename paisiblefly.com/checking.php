@@ -897,7 +897,38 @@ if ($prefix === 'TV' && isset($_GET['photo']) && (string) $_GET['photo'] === '1'
     readfile($tvFile);
     exit;
 }
-if ($prefix === 'TV' && is_array($found)) {
+$tvReady = false;
+$tvGreeting = '';
+$tvRemain = 0;
+if ($prefix === 'TV' && is_array($found) && !empty($found['presence_ok'])) {
+    $tvReady = true;
+    $tvPlG = is_array($found['payload'] ?? null) ? $found['payload'] : array();
+    $tvSex = strtolower(trim((string) ($tvPlG['sexe'] ?? $tvPlG['genre'] ?? '')));
+    $tvSex = strtr($tvSex, array('é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e'));
+    $tvCivil = '';
+    if ($tvSex !== '' && ($tvSex[0] === 'f' || strpos($tvSex, 'fem') !== false)) {
+        $tvCivil = 'Madame';
+    } elseif ($tvSex !== '' && ($tvSex[0] === 'm' || $tvSex[0] === 'h' || strpos($tvSex, 'hom') !== false)) {
+        $tvCivil = 'Monsieur';
+    }
+    $tvGreeting = 'Félicitations' . ($tvCivil !== '' ? ' ' . $tvCivil : '') . ', votre dossier est déjà validé et l’agence vous attend pour débuter vos démarches.';
+    $tvStart = strtotime(trim((string) ($found['presence_at'] ?? $found['approuve_at'] ?? '')));
+    if ($tvStart === false) {
+        $tvStart = time();
+    }
+    $tvRemain = max(0, ($tvStart + (14 * 86400)) - time());
+    $tvClock = intdiv($tvRemain, 86400)
+        . ' : ' . sprintf('%02d', intdiv($tvRemain % 86400, 3600))
+        . ' : ' . sprintf('%02d', intdiv($tvRemain % 3600, 60))
+        . ' : ' . sprintf('%02d', $tvRemain % 60);
+    if ($tvRemain <= 0) {
+        $tvGreeting = 'Le délai de 14 jours est écoulé. Votre sélection n’est plus active. Pour recommencer, il faut participer à nouveau au jeu.';
+    }
+    $headline = 'Dossier validé';
+    $tone = 'ok';
+    $detail = $tvGreeting;
+}
+if ($prefix === 'TV' && is_array($found) && !$tvReady) {
     if (in_array($status, ['accepte', 'accepté', 'retenu', 'valide', 'validé', 'selectionne', 'sélectionné'], true)) {
         $headline = 'Sélectionné / Validé';
         $tone = 'ok';
@@ -1385,6 +1416,11 @@ $ogDesc = 'Authentifiez votre document Paisible Fly. Saisissez votre code pour v
     .bourse-note strong{display:block;color:#166534;font-size:clamp(.86rem,3.2vw,.98rem)}
     .bourse-note span{display:block;color:#3f6212;font-size:clamp(.78rem,2.8vw,.86rem);font-style:italic;margin-top:2px}
     .bourse-pro:after{content:"";display:block;height:26px;margin:0 calc(clamp(12px,3vw,18px) * -1);background:radial-gradient(120% 80% at 50% -30%,transparent 58%,#1d4ed8 59% 72%,#f5c542 73% 78%,#1e3a8a 79%)}
+    .tv-hello{margin:14px 0 0;background:#f0fdf4;border:1px solid #86efac;border-radius:16px;padding:16px 18px;color:#14532d;font-weight:750;line-height:1.5;text-align:center;font-size:clamp(.95rem,3.4vw,1.05rem)}
+    .tv-hello.is-end{background:#fff7ed;border-color:#fdba74;color:#9a3412}
+    .tv-clock{margin-top:14px;background:#0b3d6e;color:#fff;border-radius:16px;padding:16px 12px 14px;text-align:center;box-shadow:0 12px 26px rgba(11,61,110,.22)}
+    .tv-clock b{display:block;font-size:clamp(1.45rem,6vw,2rem);letter-spacing:.06em;font-variant-numeric:tabular-nums;font-weight:800}
+    .tv-clock span{display:block;margin-top:6px;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:#dbe7f5;font-weight:700}
     @media (max-width:480px){
       .bourse-sep{display:none}
       .bourse-fly{width:100%}
@@ -1443,7 +1479,10 @@ $ogDesc = 'Authentifiez votre document Paisible Fly. Saisissez votre code pour v
           $tvPart = trim((string) ($tvPl['type_label'] ?? ''));
           $tvPill = '';
           $tvStatut = 'En cours';
-          if ($tone === 'ok') {
+          if ($tvReady) {
+              $tvPill = 'is-ok';
+              $tvStatut = 'Validé';
+          } elseif ($tone === 'ok') {
               $tvPill = 'is-ok';
               $tvStatut = 'Sélectionné';
           } elseif ($tone === 'miss') {
@@ -1497,10 +1536,18 @@ $ogDesc = 'Authentifiez votre document Paisible Fly. Saisissez votre code pour v
               <strong class="visa-pill<?php echo $tvPill !== '' ? ' ' . pf_check_h($tvPill) : ''; ?>"><?php echo pf_check_h($tvStatut); ?></strong>
             </div>
           </div>
+          <?php if ($tvReady): ?>
+          <div class="tv-hello<?php echo $tvRemain <= 0 ? ' is-end' : ''; ?>"><?php echo pf_check_h($tvGreeting); ?></div>
+          <div class="tv-clock" id="pf-tv-chrono" data-remain="<?php echo (int) $tvRemain; ?>">
+            <b id="pf-tv-clock"><?php echo pf_check_h($tvClock); ?></b>
+            <span>Jour · Heure · Minute · Seconde</span>
+          </div>
+          <?php else: ?>
           <div class="visa-note">
             <span class="visa-shield" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></span>
             <strong>Ce code est authentifié comme Tombola Visa.</strong>
           </div>
+          <?php endif; ?>
         </div>
       <?php elseif ($kind === 'job' && is_array($found)): ?>
         <div class="oe-card">
@@ -2000,6 +2047,29 @@ $ogDesc = 'Authentifiez votre document Paisible Fly. Saisissez votre code pour v
         setTimeout(tick, 30000);
       }
       tick();
+    })();
+    (function tvPresenceClock() {
+      var box = document.getElementById('pf-tv-chrono');
+      var out = document.getElementById('pf-tv-clock');
+      if (!box || !out) return;
+      var left = parseInt(box.getAttribute('data-remain') || '0', 10);
+      if (isNaN(left)) left = 0;
+      function pad(n) { return (n < 10 ? '0' : '') + n; }
+      function paint() {
+        var sec = Math.max(0, left);
+        var days = Math.floor(sec / 86400);
+        var hours = Math.floor((sec % 86400) / 3600);
+        var mins = Math.floor((sec % 3600) / 60);
+        var secs = sec % 60;
+        out.textContent = days + ' : ' + pad(hours) + ' : ' + pad(mins) + ' : ' + pad(secs);
+        if (left <= 0) {
+          box.classList.add('is-end');
+          return;
+        }
+        left -= 1;
+        setTimeout(paint, 1000);
+      }
+      paint();
     })();
     (function chronoTick() {
       var el = document.getElementById('pf-chrono');
