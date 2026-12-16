@@ -763,6 +763,38 @@ function pf_work_encaissement(string $agent): float
     return round($sum, 2);
 }
 
+/** Vrai si cet agent a été parrainé par un autre compte AT ou AB. */
+function pf_work_a_parrain(string $agent): bool
+{
+    $agent = strtoupper(trim($agent));
+    if (!preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $agent)) {
+        return false;
+    }
+    $row = pf_agent_dossier($agent);
+    if (!is_array($row)) {
+        return false;
+    }
+    foreach (pf_work_row_bags($row) as $bag) {
+        if (strcasecmp(trim((string) ($bag['parrain'] ?? '')), 'Un Agent') !== 0) {
+            continue;
+        }
+        $sponsor = strtoupper(trim((string) ($bag['code_agent'] ?? '')));
+        if (preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $sponsor) && $sponsor !== $agent) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** 5 % de l’encaissement quand l’agent a un parrain, sinon 0. */
+function pf_work_parrain_usd(string $agent, float $encaissement): float
+{
+    if (!pf_work_a_parrain($agent)) {
+        return 0.0;
+    }
+    return round(max(0, $encaissement) * 0.05, 2);
+}
+
 /** @return list<array{nom:string,code:string,email:string,tel:string,femme:bool,deadline:int,selected:bool,rejected:bool,pays:string,flag:string}> */
 function pf_work_tombola_dossiers(string $agent): array
 {
@@ -2783,11 +2815,16 @@ if ($user && (string) ($_GET['ajax'] ?? '') === 'rdv_personnes') {
 if ($user && (string) ($_GET['ajax'] ?? '') === 'encaissement') {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
-    $amount = pf_work_encaissement((string) ($user['code'] ?? ''));
+    $code = (string) ($user['code'] ?? '');
+    $amount = pf_work_encaissement($code);
+    $parrain = pf_work_parrain_usd($code, $amount);
     echo json_encode(array(
         'success' => true,
         'amount' => $amount,
         'label' => pf_work_pay_label($amount),
+        'parrain' => $parrain,
+        'parrain_label' => pf_work_pay_label($parrain) . ' $',
+        'parraine' => pf_work_a_parrain($code),
     ), JSON_UNESCAPED_UNICODE);
     exit;
 }
@@ -3690,11 +3727,11 @@ if (!$pfMsgBureau) {
           <div class="pay-kpis">
             <article class="pay-kpi">
               <span class="pay-ico"><i class="fa-solid fa-dollar-sign"></i></span>
-              <div><small>Encaissement</small><strong><span id="pay-encaissement">00.00</span> <span class="pay-up"><i class="fa-solid fa-arrow-up"></i> 15,6%</span></strong></div>
+              <div><small>Encaissement</small><strong><span id="pay-encaissement">00.00</span> <span class="pay-up"><i class="fa-solid fa-arrow-up"></i> 32,8%</span></strong></div>
             </article>
             <article class="pay-kpi">
               <span class="pay-ico"><i class="fa-solid fa-user-group"></i></span>
-              <div><small>Parrain</small><strong>35k <span class="pay-down"><i class="fa-solid fa-arrow-down"></i> 5%</span></strong></div>
+              <div><small>Parrain</small><strong><span id="pay-parrain">00.00 $</span> <span class="pay-down"><i class="fa-solid fa-arrow-down"></i> 5%</span></strong></div>
             </article>
             <article class="pay-kpi">
               <span class="pay-ico"><i class="fa-solid fa-bag-shopping"></i></span>
@@ -6286,10 +6323,12 @@ if (!$pfMsgBureau) {
     }
     function loadEncaissement() {
       var el = document.getElementById('pay-encaissement');
+      var parrain = document.getElementById('pay-parrain');
       return fetch('/?ajax=encaissement', { credentials: 'same-origin', cache: 'no-store' })
         .then(function (r) { return r.json(); })
         .then(function (j) {
           if (el && j && j.label) el.textContent = String(j.label);
+          if (parrain && j && j.parrain_label) parrain.textContent = String(j.parrain_label);
         })
         .catch(function () {});
     }
