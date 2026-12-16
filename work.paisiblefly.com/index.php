@@ -1205,9 +1205,23 @@ function pf_work_notifs(array $user): array
         }
     }
     usort($kept, static function ($a, $b) {
-        return strcmp((string) ($b['at'] ?? ''), (string) ($a['at'] ?? ''));
+        $ta = strtotime((string) ($a['at'] ?? '')) ?: 0;
+        $tb = strtotime((string) ($b['at'] ?? '')) ?: 0;
+        if ($ta === $tb) {
+            return 0;
+        }
+        return $tb <=> $ta;
     });
-    return $kept;
+    $welcome = array();
+    $rest = array();
+    foreach ($kept as $item) {
+        if ((string) ($item['id'] ?? '') === 'compte') {
+            $welcome[] = $item;
+        } else {
+            $rest[] = $item;
+        }
+    }
+    return array_merge($rest, $welcome);
 }
 
 function pf_work_pick(array $row, array $keys): string
@@ -3898,10 +3912,13 @@ if (!$pfMsgBureau) {
           : (!!readMap[id] || (!!seenAt && !!at && at <= seenAt));
         return { id: id, title: it.title, body: it.body, at: at, unread: !already };
       }).sort(function (a, b) {
-        if (!b.at && !a.at) return 0;
-        if (!b.at) return -1;
-        if (!a.at) return 1;
-        return b.at.localeCompare(a.at);
+        if (a.id === 'compte' && b.id !== 'compte') return 1;
+        if (b.id === 'compte' && a.id !== 'compte') return -1;
+        var ta = a.at ? new Date(String(a.at).replace(' ', 'T')).getTime() : 0;
+        var tb = b.at ? new Date(String(b.at).replace(' ', 'T')).getTime() : 0;
+        if (isNaN(ta)) ta = 0;
+        if (isNaN(tb)) tb = 0;
+        return tb - ta;
       });
       var unreadN = rows.filter(function (it) { return it.unread; }).length;
       paintBadge('notif-count', unreadN);
