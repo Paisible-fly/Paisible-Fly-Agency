@@ -667,20 +667,88 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
             }
         }
     }
+    $pfTvMailState = '';
+    $pfTvMailDetail = '';
     if ($pfTvAjax === 'presence' && strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) === 'POST' && is_array($row)) {
+        $lockDir = $dir . '/locks';
+        if (!is_dir($lockDir)) {
+            @mkdir($lockDir, 0755, true);
+        }
+        $lockFh = @fopen($lockDir . '/' . $code . '.presence.lock', 'c');
+        if (is_resource($lockFh)) {
+            flock($lockFh, LOCK_EX);
+        }
+        $fresh = pf_tv_read($code);
+        if (is_array($fresh)) {
+            $row = $fresh;
+        }
         $on = (string) ($_POST['on'] ?? '') === '1';
-        $row['presence_ok'] = $on;
-        if ($on) {
-            $row['presence_at'] = date('Y-m-d H:i:s');
-            $row['tv_bloc'] = 'approuve';
-        } elseif (strtolower(trim((string) ($row['tv_bloc'] ?? ''))) === 'approuve') {
-            unset($row['tv_bloc']);
+        $alreadyOn = !empty($row['presence_ok']);
+        $sentTs = strtotime((string) ($row['presence_doc_sent_at'] ?? ''));
+        $duplicate = $on && $alreadyOn && $sentTs !== false && (time() - $sentTs) < 120;
+        if (!$duplicate) {
+            $row['presence_ok'] = $on;
+            if ($on) {
+                $row['presence_at'] = date('Y-m-d H:i:s');
+                $row['tv_bloc'] = 'approuve';
+                if (trim((string) ($row['approuve_at'] ?? '')) === '') {
+                    $row['approuve_at'] = (string) $row['presence_at'];
+                }
+                $plNow = is_array($row['payload'] ?? null) ? $row['payload'] : array();
+                $eligibleNow = pf_tv_eligible($plNow);
+                $paysNow = pf_tv_canon(trim((string) ($row['pays_attribue'] ?? '')), $eligibleNow);
+                if ($paysNow === '') {
+                    $paysNow = pf_tv_pick_country($code, $eligibleNow);
+                }
+                if ($paysNow !== '') {
+                    $row['pays_attribue'] = $paysNow;
+                }
+                unset($row['presence_doc_error']);
+            } elseif (strtolower(trim((string) ($row['tv_bloc'] ?? ''))) === 'approuve') {
+                unset($row['tv_bloc']);
+            }
         }
         $json = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
         if ($json !== false) {
             file_put_contents($dir . '/' . $code . '.json', $json, LOCK_EX);
         }
-        if ($on) {
+        if ($duplicate) {
+            $pfTvMailState = 'sent';
+            $pfTvMailDetail = 'Document déjà envoyé à ' . trim((string) ((is_array($row['payload'] ?? null) ? $row['payload'] : array())['email'] ?? '')) . '.';
+        } elseif ($on) {
+            try {
+                pf_sub_require('includes/PfTombolaPresenceDoc.php');
+                if (!class_exists('PfTombolaPresenceDoc', false)) {
+                    throw new RuntimeException('Le document Présence est indisponible.');
+                }
+                $sentDoc = PfTombolaPresenceDoc::send($row, $code);
+                $row['presence_doc_sent_at'] = date('c');
+                $row['presence_doc_file'] = (string) ($sentDoc['file'] ?? '');
+                unset($row['presence_doc_error']);
+                $savedDoc = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+                if ($savedDoc !== false) {
+                    file_put_contents($dir . '/' . $code . '.json', $savedDoc, LOCK_EX);
+                }
+                $pfTvMailState = 'sent';
+                $pfTvMailDetail = (string) ($sentDoc['detail'] ?? 'Document PDF envoyé.');
+            } catch (Throwable $e) {
+                $public = class_exists('PfTombolaPresenceDoc', false)
+                    ? PfTombolaPresenceDoc::publicError($e)
+                    : 'L’e-mail n’a pas pu être envoyé.';
+                $row['presence_doc_error'] = $public;
+                $savedDoc = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+                if ($savedDoc !== false) {
+                    file_put_contents($dir . '/' . $code . '.json', $savedDoc, LOCK_EX);
+                }
+                $pfTvMailState = 'failed';
+                $pfTvMailDetail = $public;
+            }
+        }
+        if (is_resource($lockFh)) {
+            flock($lockFh, LOCK_UN);
+            fclose($lockFh);
+        }
+        if ($on && !$duplicate) {
             $whoId = (string) ($_SESSION['pf_admin_user_id'] ?? '');
             $whoName = trim((string) ($_SESSION['pf_admin_name'] ?? ''));
             if ($whoName === '') {
@@ -765,6 +833,10 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
         'Passeport ' . (pf_tv_is_oui((string) ($pl['passeport'] ?? '')) ? 'Oui' : 'Non'),
         'Voyage ' . (pf_tv_is_oui((string) ($pl['voyage'] ?? '')) ? 'Oui' : 'Non'),
     );
+    if ($pfTvMailState === '' && !empty($row['presence_ok']) && trim((string) ($row['presence_doc_sent_at'] ?? '')) === '' && trim((string) ($row['presence_doc_error'] ?? '')) !== '') {
+        $pfTvMailState = 'failed';
+        $pfTvMailDetail = trim((string) $row['presence_doc_error']);
+    }
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     echo json_encode(array(
@@ -795,6 +867,9 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
             'frais_paid' => $partPaid,
             'fiche_paid' => $fichePaid,
             'presence_ok' => !empty($row['presence_ok']),
+            'presence_mail' => $pfTvMailState,
+            'presence_mail_detail' => $pfTvMailDetail,
+            'presence_doc_sent' => ($sentNice = trim((string) ($row['presence_doc_sent_at'] ?? ''))) !== '' && ($sentTsShow = strtotime($sentNice)) ? date('d/m/Y H:i', $sentTsShow) : '',
             'status_label' => $st[0],
             'status_class' => $st[1],
             'has_photo' => $photo !== '',
@@ -936,6 +1011,10 @@ require __DIR__ . '/layout/header.php';
 .tv-pay-btn.is-on{background:#16a34a}
 #pf-load.pf-ld-overlay{display:none}
 #pf-load.pf-ld-overlay.is-on{display:flex}
+.tv-mail-ok,.tv-mail-bad,.tv-mail-note{margin:0 0 .85rem;padding:.75rem .9rem;border-radius:.8rem;font-weight:700;line-height:1.4}
+.tv-mail-ok{background:#ecfdf3;color:#166534;border:1px solid #86efac}
+.tv-mail-bad{background:#fef2f2;color:#991b1b;border:1px solid #fecaca}
+.tv-mail-note{background:#f8fafc;color:#475569;border:1px solid #e2e8f0;font-weight:600}
 #tv-pay-pop{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(8,16,48,.45)}
 #tv-pay-pop.is-on{display:flex}
 .tv-pay-card{width:min(420px,100%);background:#fff;border-radius:18px;padding:22px 18px 16px;text-align:center;box-shadow:0 18px 44px rgba(11,61,110,.28)}
@@ -1117,7 +1196,15 @@ require __DIR__ . '/layout/header.php';
     function stBtn(bloc, label) {
       return '<button type="button" class="tv-st-btn' + (d.bloc === bloc ? ' is-on' : '') + '" data-bloc="' + bloc + '">' + label + '</button>';
     }
-    detail.innerHTML = '<div class="tv-detail-head"><strong>' + esc(d.code) + '</strong>'
+    var mailBanner = '';
+    if (d.presence_mail === 'sent') {
+      mailBanner = '<div class="tv-mail-ok"><i class="fa-solid fa-circle-check"></i> ' + esc(d.presence_mail_detail || 'Document PDF envoyé.') + '</div>';
+    } else if (d.presence_mail === 'failed') {
+      mailBanner = '<div class="tv-mail-bad"><i class="fa-solid fa-triangle-exclamation"></i> ' + esc(d.presence_mail_detail || 'L’e-mail n’a pas pu être envoyé.') + '</div>';
+    } else if (d.presence_doc_sent) {
+      mailBanner = '<div class="tv-mail-note">Document envoyé le ' + esc(d.presence_doc_sent) + '.</div>';
+    }
+    detail.innerHTML = mailBanner + '<div class="tv-detail-head"><strong>' + esc(d.code) + '</strong>'
       + '<div style="display:flex;gap:.45rem;flex-wrap:wrap">'
       + '<button type="button" id="tv-detail-change">Changer dossier</button>'
       + '<button type="button" id="tv-detail-close">Fermer</button></div></div>'
@@ -1311,6 +1398,7 @@ require __DIR__ . '/layout/header.php';
       var loadText = load ? load.querySelector('.pf-ld-text') : null;
       var prevText = loadText ? loadText.textContent : '';
       var started = Date.now();
+      btn.disabled = true;
       if (turningOn && load) {
         if (loadText) loadText.textContent = 'Chargement…';
         load.setAttribute('aria-label', 'Chargement…');
