@@ -678,6 +678,91 @@ function pf_work_tombola_pays(string $pays): array
     return array('nom' => trim($pays), 'flag' => '');
 }
 
+function pf_work_pay_part_usd(string $type): float
+{
+    if ($type === 'couple') {
+        return 4.42;
+    }
+    if ($type === 'famille' || $type === 'enfants_uniquement') {
+        return 6.63;
+    }
+    return 2.21;
+}
+
+function pf_work_pay_fiche_usd(string $type): float
+{
+    if ($type === 'couple') {
+        return 20.0;
+    }
+    if ($type === 'famille' || $type === 'enfants_uniquement') {
+        return 30.0;
+    }
+    return 10.0;
+}
+
+function pf_work_pay_label(float $amount): string
+{
+    $amount = round(max(0, $amount), 2);
+    $text = number_format($amount, 2, '.', '');
+    $bits = explode('.', $text);
+    $whole = $bits[0];
+    if (strlen($whole) < 2) {
+        $whole = str_pad($whole, 2, '0', STR_PAD_LEFT);
+    }
+    return $whole . '.' . ($bits[1] ?? '00');
+}
+
+/** Encaissement : 32,8 % des frais activés sur les dossiers TV de cet agent. */
+function pf_work_encaissement(string $agent): float
+{
+    $agent = strtoupper(trim($agent));
+    if (!preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $agent)) {
+        return 0.0;
+    }
+    pf_work_boot();
+    $root = rtrim(str_replace('\\', '/', (string) ($GLOBALS['pf_work_site'] ?? '')), '/');
+    if ($root === '' || !is_dir($root . '/generated/tombola')) {
+        return 0.0;
+    }
+    $files = glob($root . '/generated/tombola/TV-*.json');
+    if (!is_array($files)) {
+        return 0.0;
+    }
+    $sum = 0.0;
+    foreach ($files as $file) {
+        if (!is_file($file)) {
+            continue;
+        }
+        $raw = @file_get_contents($file);
+        $data = is_string($raw) ? json_decode($raw, true) : null;
+        if (!is_array($data)) {
+            continue;
+        }
+        $payload = is_array($data['payload'] ?? null) ? $data['payload'] : array();
+        $owner = '';
+        foreach (array($data['agent_code'] ?? '', $payload['agent_code'] ?? '', $payload['agent'] ?? '') as $rawCode) {
+            $try = strtoupper(trim((string) $rawCode));
+            if (preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $try)) {
+                $owner = $try;
+                break;
+            }
+        }
+        if ($owner !== $agent) {
+            continue;
+        }
+        $type = strtolower(trim((string) ($payload['type'] ?? 'individuel')));
+        $gain = 0.0;
+        if (!empty($data['frais_participation_paye'])) {
+            $gain += pf_work_pay_part_usd($type) * 0.328;
+        }
+        if (!empty($data['frais_fiche_paye'])) {
+            $gain += pf_work_pay_fiche_usd($type) * 0.328;
+        }
+        $sum += $gain;
+    }
+    return round($sum, 2);
+}
+
 /** @return list<array{nom:string,code:string,email:string,tel:string,femme:bool,deadline:int,selected:bool,rejected:bool,pays:string,flag:string}> */
 function pf_work_tombola_dossiers(string $agent): array
 {
@@ -2695,6 +2780,17 @@ if ($user && (string) ($_GET['ajax'] ?? '') === 'rdv_personnes') {
     echo json_encode(array('success' => true) + pf_work_rdv_people((string) ($user['code'] ?? '')), JSON_UNESCAPED_UNICODE);
     exit;
 }
+if ($user && (string) ($_GET['ajax'] ?? '') === 'encaissement') {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    $amount = pf_work_encaissement((string) ($user['code'] ?? ''));
+    echo json_encode(array(
+        'success' => true,
+        'amount' => $amount,
+        'label' => pf_work_pay_label($amount),
+    ), JSON_UNESCAPED_UNICODE);
+    exit;
+}
 if ($user && (string) ($_GET['ajax'] ?? '') === 'suivi_tombola') {
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(array(
@@ -3594,7 +3690,7 @@ if (!$pfMsgBureau) {
           <div class="pay-kpis">
             <article class="pay-kpi">
               <span class="pay-ico"><i class="fa-solid fa-dollar-sign"></i></span>
-              <div><small>Encaissement</small><strong>263k <span class="pay-up"><i class="fa-solid fa-arrow-up"></i> 15,6%</span></strong></div>
+              <div><small>Encaissement</small><strong><span id="pay-encaissement">00.00</span> <span class="pay-up"><i class="fa-solid fa-arrow-up"></i> 15,6%</span></strong></div>
             </article>
             <article class="pay-kpi">
               <span class="pay-ico"><i class="fa-solid fa-user-group"></i></span>
@@ -4767,6 +4863,7 @@ if (!$pfMsgBureau) {
       if (side) side.classList.remove('is-msg', 'is-work', 'is-parrain');
       var pay = document.getElementById('work-pay');
       if (pay) pay.hidden = false;
+      if (typeof loadEncaissement === 'function') loadEncaissement();
       document.querySelectorAll('#side-main .nav-btn').forEach(function (b) {
         b.classList.toggle('is-on', b.id === 'btn-nav-pay');
       });
@@ -6187,6 +6284,15 @@ if (!$pfMsgBureau) {
         el.textContent = '0';
       }
     }
+    function loadEncaissement() {
+      var el = document.getElementById('pay-encaissement');
+      return fetch('/?ajax=encaissement', { credentials: 'same-origin', cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (el && j && j.label) el.textContent = String(j.label);
+        })
+        .catch(function () {});
+    }
     function loadRdvCount() {
       if (!pfMsgBureau) return;
       return fetch('/rendez-vous.php?ajax=badge', { credentials: 'same-origin', cache: 'no-store' })
@@ -6195,6 +6301,7 @@ if (!$pfMsgBureau) {
         .catch(function () {});
     }
     loadChannels();
+    loadEncaissement();
     if (pfMsgBureau) loadRdvCount();
     try {
       var startCh = new URLSearchParams(location.search).get('channel') || <?= json_encode($pfMsgChannel, JSON_UNESCAPED_UNICODE) ?>;
