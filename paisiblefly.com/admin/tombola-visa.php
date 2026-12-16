@@ -369,12 +369,19 @@ function pf_tv_frais_parts(string $type, bool $paid): array
 
 function pf_tv_fold(string $value): string
 {
-    $value = strtolower(trim($value));
-    return strtr($value, array(
+    $value = trim($value);
+    $value = strtr($value, array(
+        'É' => 'e', 'È' => 'e', 'Ê' => 'e', 'Ë' => 'e',
         'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
-        'à' => 'a', 'â' => 'a', 'ù' => 'u', 'û' => 'u',
-        'ô' => 'o', 'î' => 'i', 'ï' => 'i', 'ç' => 'c',
+        'À' => 'a', 'Â' => 'a', 'Ä' => 'a',
+        'à' => 'a', 'â' => 'a', 'ä' => 'a',
+        'Î' => 'i', 'Ï' => 'i', 'î' => 'i', 'ï' => 'i',
+        'Ô' => 'o', 'Ö' => 'o', 'ô' => 'o', 'ö' => 'o',
+        'Ù' => 'u', 'Û' => 'u', 'Ü' => 'u',
+        'ù' => 'u', 'û' => 'u', 'ü' => 'u',
+        'Ç' => 'c', 'ç' => 'c',
     ));
+    return strtolower($value);
 }
 
 function pf_tv_is_oui(string $value): bool
@@ -429,22 +436,18 @@ function pf_tv_flag_iso(string $pays): string
 {
     $map = array(
         'suisse' => 'ch',
-        'égypte' => 'eg',
         'egypte' => 'eg',
-        'algérie' => 'dz',
         'algerie' => 'dz',
         'russie' => 'ru',
         'maroc' => 'ma',
-        'corée du sud' => 'kr',
         'coree du sud' => 'kr',
-        'brésil' => 'br',
         'bresil' => 'br',
-        'dubaï' => 'ae',
         'dubai' => 'ae',
         'turquie' => 'tr',
         'canada' => 'ca',
+        'japon' => 'jp',
     );
-    return $map[strtolower(trim($pays))] ?? '';
+    return $map[pf_tv_fold($pays)] ?? '';
 }
 
 function pf_tv_pick_country(string $code, array $eligible): string
@@ -669,6 +672,8 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
     }
     $pfTvMailState = '';
     $pfTvMailDetail = '';
+    $pfTvPresenceBlocked = false;
+    $pfTvPresenceBlock = '';
     if ($pfTvAjax === 'presence' && strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) === 'POST' && is_array($row)) {
         $lockDir = $dir . '/locks';
         if (!is_dir($lockDir)) {
@@ -684,9 +689,22 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
         }
         $on = (string) ($_POST['on'] ?? '') === '1';
         $alreadyOn = !empty($row['presence_ok']);
+        $feesReady = !empty($row['frais_fiche_paye']) && !empty($row['frais_participation_paye']);
         $sentTs = strtotime((string) ($row['presence_doc_sent_at'] ?? ''));
         $duplicate = $on && $alreadyOn && $sentTs !== false && (time() - $sentTs) < 120;
-        if (!$duplicate) {
+        if ($on && !$alreadyOn && !$feesReady) {
+            $pfTvPresenceBlocked = true;
+            $missing = array();
+            if (empty($row['frais_fiche_paye'])) {
+                $missing[] = 'Frais de fiche';
+            }
+            if (empty($row['frais_participation_paye'])) {
+                $missing[] = 'Frais de participation';
+            }
+            $pfTvPresenceBlock = count($missing) === 1
+                ? ('Activez d’abord ' . $missing[0] . '.')
+                : 'Activez d’abord Frais de fiche et Frais de participation.';
+        } elseif (!$duplicate) {
             $row['presence_ok'] = $on;
             if ($on) {
                 $row['presence_at'] = date('Y-m-d H:i:s');
@@ -708,6 +726,7 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
                 unset($row['tv_bloc']);
             }
         }
+        if (!$pfTvPresenceBlocked) {
         $json = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
         if ($json !== false) {
             file_put_contents($dir . '/' . $code . '.json', $json, LOCK_EX);
@@ -744,11 +763,12 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
                 $pfTvMailDetail = $public;
             }
         }
+        }
         if (is_resource($lockFh)) {
             flock($lockFh, LOCK_UN);
             fclose($lockFh);
         }
-        if ($on && !$duplicate) {
+        if ($on && !$duplicate && !$pfTvPresenceBlocked) {
             $whoId = (string) ($_SESSION['pf_admin_user_id'] ?? '');
             $whoName = trim((string) ($_SESSION['pf_admin_name'] ?? ''));
             if ($whoName === '') {
@@ -841,6 +861,8 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
     header('Cache-Control: no-store');
     echo json_encode(array(
         'success' => true,
+        'presence_blocked' => $pfTvPresenceBlocked,
+        'presence_block' => $pfTvPresenceBlock,
         'dossier' => array(
             'code' => $code,
             'nom' => trim((string) ($pl['nom_complet'] ?? ($row['nom'] ?? ''))),
@@ -1009,6 +1031,7 @@ require __DIR__ . '/layout/header.php';
 .tv-st-btn .tv-spin,.tv-pay-btn .tv-spin{display:inline-block;width:16px;height:16px;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;animation:tv-spin .7s linear infinite;vertical-align:middle}
 @keyframes tv-spin{to{transform:rotate(360deg)}}
 .tv-pay-btn.is-on{background:#16a34a}
+.tv-pay-btn.is-locked{opacity:.55;cursor:not-allowed}
 #pf-load.pf-ld-overlay{display:none}
 #pf-load.pf-ld-overlay.is-on{display:flex}
 .tv-mail-ok,.tv-mail-bad,.tv-mail-note{margin:0 0 .85rem;padding:.75rem .9rem;border-radius:.8rem;font-weight:700;line-height:1.4}
@@ -1197,6 +1220,11 @@ require __DIR__ . '/layout/header.php';
       return '<button type="button" class="tv-st-btn' + (d.bloc === bloc ? ' is-on' : '') + '" data-bloc="' + bloc + '">' + label + '</button>';
     }
     var mailBanner = '';
+    var feesReady = !!(d.fiche_paid && d.frais_paid);
+    var presenceLocked = !d.presence_ok && !feesReady;
+    var presenceLockMsg = 'Activez d’abord Frais de fiche et Frais de participation.';
+    if (!d.fiche_paid && d.frais_paid) presenceLockMsg = 'Activez d’abord Frais de fiche.';
+    if (d.fiche_paid && !d.frais_paid) presenceLockMsg = 'Activez d’abord Frais de participation.';
     if (d.presence_mail === 'sent') {
       mailBanner = '<div class="tv-mail-ok"><i class="fa-solid fa-circle-check"></i> ' + esc(d.presence_mail_detail || 'Document PDF envoyé.') + '</div>';
     } else if (d.presence_mail === 'failed') {
@@ -1261,7 +1289,7 @@ require __DIR__ . '/layout/header.php';
       + '<button type="button" class="tv-pay-btn">Envoyer le contrat</button>'
       + '<button type="button" class="tv-pay-btn' + (d.frais_paid ? ' is-on' : '') + '" id="tv-frais-btn">Frais de participation</button>'
       + '<button type="button" class="tv-pay-btn">Acompte</button>'
-      + '<button type="button" class="tv-pay-btn' + (d.presence_ok ? ' is-on' : '') + '" id="tv-presence-btn" data-code="' + esc(d.code) + '" data-on="' + (d.presence_ok ? '1' : '0') + '" data-bloc="' + esc(d.bloc || '') + '">' + (d.presence_ok ? 'Présence approuvé' : 'Présence') + '</button>'
+      + '<button type="button" class="tv-pay-btn' + (d.presence_ok ? ' is-on' : '') + (presenceLocked ? ' is-locked' : '') + '" id="tv-presence-btn" data-code="' + esc(d.code) + '" data-on="' + (d.presence_ok ? '1' : '0') + '" data-bloc="' + esc(d.bloc || '') + '" data-locked="' + (presenceLocked ? '1' : '0') + '" data-lock-msg="' + esc(presenceLockMsg) + '">' + (d.presence_ok ? 'Présence approuvé' : 'Présence') + '</button>'
       + '</div>'
       + '<div class="tv-io-grid"><section class="tv-io"><div class="tv-io-top"><h3>Fichiers</h3>'
       + (d.has_pdf ? '<a class="tv-dl" href="' + pdfHref + '" download>TÉLÉCHARGER</a>' : '<span class="tv-dl">TÉLÉCHARGER</span>')
@@ -1390,6 +1418,22 @@ require __DIR__ . '/layout/header.php';
       var btn = e.target && e.target.closest ? e.target.closest('#tv-presence-btn') : null;
       if (!btn || btn.disabled || btn.classList.contains('is-busy')) return;
       e.preventDefault();
+      if (btn.getAttribute('data-locked') === '1') {
+        var gatePop = document.getElementById('tv-pay-pop');
+        var gateMsg = document.getElementById('tv-pay-msg');
+        if (gatePop && gateMsg) {
+          var gateActions = gatePop.querySelector('.tv-pay-actions');
+          var gateDone = document.getElementById('tv-pay-done');
+          gateMsg.textContent = btn.getAttribute('data-lock-msg') || 'Activez d’abord Frais de fiche et Frais de participation.';
+          if (gateActions) gateActions.hidden = true;
+          if (gateDone) {
+            gateDone.hidden = false;
+            gateDone.textContent = 'Fermer';
+          }
+          gatePop.classList.add('is-on');
+        }
+        return;
+      }
       var code = btn.getAttribute('data-code') || '';
       var turningOn = btn.getAttribute('data-on') !== '1';
       var fromBloc = btn.getAttribute('data-bloc') || '';
@@ -1424,6 +1468,23 @@ require __DIR__ . '/layout/header.php';
           load.classList.remove('is-on');
         }
         var res = pack[0];
+        if (res && res.presence_blocked) {
+          var blockPop = document.getElementById('tv-pay-pop');
+          var blockMsg = document.getElementById('tv-pay-msg');
+          if (blockPop && blockMsg) {
+            var blockActions = blockPop.querySelector('.tv-pay-actions');
+            var blockDone = document.getElementById('tv-pay-done');
+            blockMsg.textContent = res.presence_block || 'Activez d’abord Frais de fiche et Frais de participation.';
+            if (blockActions) blockActions.hidden = true;
+            if (blockDone) {
+              blockDone.hidden = false;
+              blockDone.textContent = 'Fermer';
+            }
+            blockPop.classList.add('is-on');
+          }
+          if (res.dossier) renderDetail(res.dossier);
+          return;
+        }
         if (res && res.success && res.dossier) {
           var nextBloc = String(res.dossier.bloc || '');
           if (fromBloc && nextBloc && fromBloc !== nextBloc && lists[fromBloc]) {
