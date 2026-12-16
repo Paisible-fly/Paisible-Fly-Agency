@@ -24,7 +24,13 @@ if (!$user) {
 $pfWorkCode = strtoupper(trim((string) ($user['code'] ?? '')));
 $pfWorkIsAb = (bool) preg_match('/^AB-\d{3}-\d{3}$/', $pfWorkCode);
 $pfAjaxEarly = strtolower(trim((string) ($_GET['ajax'] ?? $_POST['ajax'] ?? '')));
-if (!$pfWorkIsAb && $pfAjaxEarly !== 'badge') {
+if (!$pfWorkIsAb) {
+    if ($pfAjaxEarly === 'badge') {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo json_encode(array('success' => true, 'count' => 0, 'today' => 0, 'today_key' => '', 'soon' => array()), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
     header('Location: /');
     exit;
 }

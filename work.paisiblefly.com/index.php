@@ -3413,8 +3413,9 @@ if (!$pfMsgBureau) {
       <button class="nav-btn is-on" id="btn-nav-board" type="button"><i class="fa-solid fa-table-cells-large"></i> Tableau de bord</button>
       <button class="nav-btn" id="btn-nav-work" type="button"><i class="fa-solid fa-briefcase"></i> Travail</button>
       <button class="nav-btn" id="btn-nav-sec" type="button"><i class="fa-solid fa-folder-open"></i> Secrétariat</button>
-      <button class="nav-btn" id="btn-nav-rdv" type="button"><i class="fa-regular fa-calendar-check"></i> Rendez-vous<span class="nav-msg-count" id="work-rdv-count" hidden>0</span></button>
+      <button class="nav-btn" id="btn-nav-rdv" type="button"><i class="fa-regular fa-calendar-check"></i> Rendez-vous<?php if ($pfMsgBureau): ?><span class="nav-msg-count" id="work-rdv-count" hidden>0</span><?php endif; ?></button>
       <button class="nav-btn" type="button"><i class="fa-regular fa-file-lines"></i> Rapport</button>
+      <button class="nav-btn" id="btn-nav-pay" type="button"><i class="fa-solid fa-wallet"></i> Paiement</button>
       <button class="nav-btn" id="btn-nav-parrain" type="button"><i class="fa-solid fa-users"></i> Parrainages</button>
       <button class="nav-btn" id="btn-nav-suivi-list" type="button"><i class="fa-solid fa-list-check"></i> Suivi</button>
       <button class="nav-btn" id="btn-nav-msg" type="button"><i class="fa-regular fa-comment"></i> Messages<span class="nav-msg-count" id="work-msg-total" hidden>0</span></button>
@@ -3549,6 +3550,13 @@ if (!$pfMsgBureau) {
         </section>
       </div>
       </div>
+      <section id="work-pay" hidden aria-label="Paiement">
+        <h2 class="block-title">Paiement</h2>
+        <div class="panel">
+          <h3>Aucun paiement</h3>
+          <p class="muted">Les paiements de vos dossiers s’afficheront ici.</p>
+        </div>
+      </section>
       <section id="work-parrains" aria-label="Agents parrainés">
         <h2 class="block-title">Agents parrainés</h2>
         <div class="panel" id="work-parrain-list"><p class="muted">Chargement…</p></div>
@@ -4387,6 +4395,13 @@ if (!$pfMsgBureau) {
       document.body.classList.remove('is-tv', 'is-form');
       useTvBg(false);
       if (typeof setJobShare === 'function') setJobShare('');
+      var pay = document.getElementById('work-pay');
+      if (pay && !pay.hidden) {
+        pay.hidden = true;
+        document.querySelectorAll('#side-main .nav-btn').forEach(function (b) {
+          b.classList.toggle('is-on', b.id === 'btn-nav-board');
+        });
+      }
     }
     var pfShareAgent = <?php $pfAg = is_array($user ?? null) ? strtoupper((string) ($user['code'] ?? '')) : ''; echo json_encode(preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $pfAg) ? $pfAg : ''); ?>;
     var pfShareBox = document.getElementById('pf-job-share');
@@ -4623,11 +4638,40 @@ if (!$pfMsgBureau) {
     if (mobMenu) mobMenu.addEventListener('click', function () { setMenu(!shell.classList.contains('is-menu')); });
     if (sideVeil) sideVeil.addEventListener('click', function () { setMenu(false); });
     if (sideClose) sideClose.addEventListener('click', function () { setMenu(false); });
+    var navPay = document.getElementById('btn-nav-pay');
+    function showPay() {
+      hideWorkJob();
+      var box = document.getElementById('work-inbox');
+      if (box) box.hidden = true;
+      document.body.classList.remove('is-channel');
+      var top = document.getElementById('dash-top');
+      if (top) top.classList.remove('is-off');
+      if (dashHome) dashHome.classList.add('is-off');
+      if (workProfil) workProfil.classList.remove('is-on');
+      var parrainBox = document.getElementById('work-parrains');
+      if (parrainBox) parrainBox.classList.remove('is-on');
+      var suiviTv = document.getElementById('work-suivi-tv');
+      if (suiviTv) suiviTv.classList.remove('is-on');
+      var hello = document.querySelector('.hello-card');
+      if (hello) hello.hidden = false;
+      var side = document.querySelector('.side');
+      if (side) side.classList.remove('is-msg', 'is-work', 'is-parrain');
+      var pay = document.getElementById('work-pay');
+      if (pay) pay.hidden = false;
+      document.querySelectorAll('#side-main .nav-btn').forEach(function (b) {
+        b.classList.toggle('is-on', b.id === 'btn-nav-pay');
+      });
+      setMenu(false);
+    }
+    if (navPay) navPay.addEventListener('click', showPay);
     var boardBtn = document.getElementById('btn-nav-board');
     if (boardBtn) boardBtn.addEventListener('click', function () {
       var side = document.querySelector('.side');
       if (side) side.classList.remove('is-msg', 'is-work', 'is-parrain');
       showProfil(false);
+      document.querySelectorAll('#side-main .nav-btn').forEach(function (b) {
+        b.classList.toggle('is-on', b.id === 'btn-nav-board');
+      });
       setMenu(false);
     });
     var parrainBtn = document.getElementById('btn-nav-parrain');
@@ -5081,6 +5125,8 @@ if (!$pfMsgBureau) {
       if (parrainPanel) parrainPanel.classList.remove('is-on');
       var suiviTv = document.getElementById('work-suivi-tv');
       if (suiviTv) suiviTv.classList.remove('is-on');
+      var payPanel = document.getElementById('work-pay');
+      if (payPanel) payPanel.hidden = true;
       var top = document.getElementById('dash-top');
       if (top) top.classList.add('is-off');
       var hello = document.querySelector('.hello-card');
@@ -5226,6 +5272,8 @@ if (!$pfMsgBureau) {
       if (parrainPanel) parrainPanel.classList.remove('is-on');
       var suiviTv = document.getElementById('work-suivi-tv');
       if (suiviTv) suiviTv.classList.remove('is-on');
+      var payPanel = document.getElementById('work-pay');
+      if (payPanel) payPanel.hidden = true;
       var top = document.getElementById('dash-top');
       if (top) top.classList.add('is-off');
       var hello = document.querySelector('.hello-card');
@@ -6031,13 +6079,14 @@ if (!$pfMsgBureau) {
       }
     }
     function loadRdvCount() {
+      if (!pfMsgBureau) return;
       return fetch('/rendez-vous.php?ajax=badge', { credentials: 'same-origin', cache: 'no-store' })
         .then(function (r) { return r.json(); })
         .then(function (j) { paintRdvCount(j && j.count); })
         .catch(function () {});
     }
     loadChannels();
-    loadRdvCount();
+    if (pfMsgBureau) loadRdvCount();
     try {
       var startCh = new URLSearchParams(location.search).get('channel') || <?= json_encode($pfMsgChannel, JSON_UNESCAPED_UNICODE) ?>;
       if (/^(whatsapp|messenger|instagram|tiktok)$/.test(startCh)) {
@@ -6147,6 +6196,7 @@ if (!$pfMsgBureau) {
       if (kind === 'agents') { showAgents(); return; }
       if (kind === 'formulaire') { setParrainMenu(true); markParrain('btn-nav-formulaire'); openWorkJob('formulaire'); return; }
       if (kind === 'suivi') { if (suiviBtn) suiviBtn.click(); return; }
+      if (kind === 'pay') { showPay(); return; }
       if (kind === 'board') { showProfil(false); markFind(el); return; }
       if (kind === 'reglages') {
         showProfil(true);
@@ -6175,7 +6225,8 @@ if (!$pfMsgBureau) {
         var name = btn.textContent || '';
         var kind = 'board';
         var target = document.getElementById('dash-home');
-        if (btn.id === 'btn-nav-msg') { kind = 'msgmenu'; target = null; }
+        if (btn.id === 'btn-nav-pay') { kind = 'pay'; target = null; }
+        else if (btn.id === 'btn-nav-msg') { kind = 'msgmenu'; target = null; }
         else if (btn.id === 'btn-nav-work') { kind = 'workmenu'; target = null; }
         else if (btn.id === 'btn-nav-parrain') { kind = 'parrainmenu'; target = null; }
         else if (btn.id === 'btn-nav-suivi-list') { kind = 'suivilist'; target = null; }
