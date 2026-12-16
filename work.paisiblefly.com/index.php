@@ -3257,6 +3257,43 @@ if (!$pfMsgBureau) {
     .p3{background:linear-gradient(135deg,#89a6ff,#6d8ef5)}
     .split{display:grid;grid-template-columns:1fr 1.35fr;gap:14px}
     .panel{background:#fff;border-radius:18px;padding:16px 16px 12px;box-shadow:0 10px 24px rgba(40,50,90,.05)}
+    #work-pay{display:block}
+    #work-pay[hidden]{display:none !important}
+    .pay-board{background:#f4f5fb;border-radius:22px;padding:16px;color:#3a3458}
+    .pay-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+    .pay-kpi,.pay-card{background:#fff;border-radius:22px;box-shadow:0 10px 28px rgba(70,60,140,.06)}
+    .pay-kpi{display:flex;align-items:center;gap:14px;padding:16px 18px;min-height:92px}
+    .pay-ico{width:52px;height:52px;border-radius:50%;background:#f1ecff;color:#7a6af0;display:inline-flex;align-items:center;justify-content:center;font-size:1.15rem;flex:none}
+    .pay-kpi small{display:block;color:#8b87a3;font-size:.78rem;font-weight:650}
+    .pay-kpi strong{display:block;margin-top:2px;color:#3d3568;font-size:1.7rem;line-height:1.1;letter-spacing:-.03em}
+    .pay-up,.pay-down{display:inline-flex;align-items:center;gap:3px;margin-left:8px;font-size:.78rem;font-weight:800;vertical-align:middle}
+    .pay-up{color:#22a559}
+    .pay-down{color:#ef4444}
+    .pay-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:14px;margin-top:14px}
+    .pay-col{display:flex;flex-direction:column;gap:14px;min-width:0}
+    .pay-card{padding:16px 18px 14px}
+    .pay-card-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+    .pay-card h3{margin:0;color:#3d3568;font-size:1rem}
+    .pay-pill{border:0;background:#f4f5fb;color:#6d6788;border-radius:999px;padding:8px 14px;font:inherit;font-size:.78rem;font-weight:750;cursor:pointer}
+    .pay-sessions{display:flex;align-items:center;gap:14px;margin-top:16px}
+    .pay-sessions b{display:block;color:#3d3568;font-size:2rem;line-height:1}
+    .pay-sessions small{color:#8b87a3;font-size:.78rem;font-weight:650}
+    .pay-side{margin-left:auto;color:#3d3568;font-size:1.15rem;font-weight:800}
+    .pay-chart{width:100%;height:150px;margin-top:8px;display:block}
+    .pay-days{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:4px;color:#9a96b0;font-weight:750}
+    .pay-days button{border:0;background:transparent;color:#b0acc2;font:inherit;cursor:pointer;width:28px;height:28px}
+    .pay-days span{width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center}
+    .pay-days span.is-on{background:#6d5efc;color:#fff}
+    .pay-promo{position:relative;overflow:hidden;border-radius:22px;min-height:168px;padding:22px 20px;color:#fff;background:linear-gradient(120deg,#5b4dff 0%,#7a5cff 55%,#6a4dff 100%);box-shadow:0 14px 30px rgba(90,70,240,.28)}
+    .pay-promo h3{margin:0 0 6px;font-size:1.35rem}
+    .pay-promo p{margin:0;max-width:230px;color:rgba(255,255,255,.88);font-size:.92rem}
+    .pay-go{margin-top:16px;border:0;border-radius:999px;background:#2fbe63;color:#fff;font:inherit;font-weight:800;padding:10px 16px;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+    .pay-art{position:absolute;right:8px;bottom:0;width:148px;height:150px;pointer-events:none}
+    .pay-gauge{width:100%;height:150px;display:block}
+    .pay-gauge-label{margin-top:-18px;text-align:center}
+    .pay-gauge-label b{display:block;color:#3d3568;font-size:1.8rem;letter-spacing:-.03em}
+    .pay-foot{display:flex;justify-content:space-between;gap:12px;margin-top:12px;padding-top:10px;color:#6d6788;font-size:.82rem;font-weight:700}
+    .pay-foot b{color:#3d3568}
     #work-parrains,#work-suivi-tv{display:none}
     #work-parrains.is-on,#work-suivi-tv.is-on{display:block}
     #work-suivi-tv.is-on{display:flex;flex-direction:column;min-height:0}
@@ -3322,6 +3359,8 @@ if (!$pfMsgBureau) {
       .side-veil{display:block;position:fixed;inset:0;z-index:48;background:rgba(6,14,32,.5);opacity:0;pointer-events:none}
       .shell.is-menu .side-veil{opacity:1;pointer-events:auto}
       .main{padding:62px 12px 118px;border-radius:18px}
+      .pay-kpis,.pay-grid{grid-template-columns:1fr}
+      .pay-board{padding:12px}
       #work-suivi-tv .panel{padding:12px 12px 8px}
       body.app:has(#work-suivi-tv.is-on){overflow:hidden;height:100dvh}
       body.app:has(#work-suivi-tv.is-on) .main{overflow:hidden}
@@ -3551,10 +3590,80 @@ if (!$pfMsgBureau) {
       </div>
       </div>
       <section id="work-pay" hidden aria-label="Paiement">
-        <h2 class="block-title">Paiement</h2>
-        <div class="panel">
-          <h3>Aucun paiement</h3>
-          <p class="muted">Les paiements de vos dossiers s’afficheront ici.</p>
+        <div class="pay-board">
+          <div class="pay-kpis">
+            <article class="pay-kpi">
+              <span class="pay-ico"><i class="fa-solid fa-cart-shopping"></i></span>
+              <div><small>Ventes totales</small><strong>263k <span class="pay-up"><i class="fa-solid fa-arrow-up"></i> 15,6%</span></strong></div>
+            </article>
+            <article class="pay-kpi">
+              <span class="pay-ico"><i class="fa-solid fa-user-group"></i></span>
+              <div><small>Visiteurs</small><strong>35k <span class="pay-down"><i class="fa-solid fa-arrow-down"></i> 6,2%</span></strong></div>
+            </article>
+            <article class="pay-kpi">
+              <span class="pay-ico"><i class="fa-solid fa-bag-shopping"></i></span>
+              <div><small>Commandes</small><strong>165k <span class="pay-up"><i class="fa-solid fa-arrow-up"></i> 3,5%</span></strong></div>
+            </article>
+          </div>
+          <div class="pay-grid">
+            <div class="pay-col">
+              <article class="pay-card">
+                <div class="pay-card-top"><h3>Sessions de la boutique</h3><button class="pay-pill" type="button">Voir le rapport</button></div>
+                <div class="pay-sessions">
+                  <span class="pay-ico"><i class="fa-solid fa-user-group"></i></span>
+                  <div><small>Visiteurs</small><b>68</b></div>
+                  <span class="pay-up"><i class="fa-solid fa-arrow-up"></i> 15,6%</span>
+                  <span class="pay-side">26 <span class="pay-down"><i class="fa-solid fa-arrow-down"></i> 1,6%</span></span>
+                </div>
+              </article>
+              <article class="pay-card">
+                <div class="pay-card-top"><h3>Sessions dans le temps</h3><button class="pay-pill" type="button"><i class="fa-regular fa-calendar"></i> Février</button></div>
+                <svg class="pay-chart" viewBox="0 0 320 150" role="img" aria-label="Courbe des sessions">
+                  <line x1="28" y1="18" x2="308" y2="18" stroke="#eceaf5" stroke-width="1"/>
+                  <line x1="28" y1="50" x2="308" y2="50" stroke="#eceaf5" stroke-width="1"/>
+                  <line x1="28" y1="82" x2="308" y2="82" stroke="#eceaf5" stroke-width="1"/>
+                  <line x1="28" y1="114" x2="308" y2="114" stroke="#eceaf5" stroke-width="1"/>
+                  <text x="4" y="22" fill="#b0acc2" font-size="11">15</text>
+                  <text x="8" y="54" fill="#b0acc2" font-size="11">10</text>
+                  <text x="12" y="86" fill="#b0acc2" font-size="11">5</text>
+                  <text x="12" y="118" fill="#b0acc2" font-size="11">0</text>
+                  <path d="M32 108 C52 108 58 70 78 68 C98 66 108 88 128 84 C148 80 158 96 178 100 C198 104 208 62 228 58 C248 54 258 86 278 78 C292 72 300 28 308 16" fill="none" stroke="#6d5efc" stroke-width="3" stroke-linecap="round"/>
+                </svg>
+                <div class="pay-days">
+                  <button type="button" aria-label="Jours précédents"><i class="fa-solid fa-chevron-left"></i></button>
+                  <span class="is-on">21</span><span>22</span><span>23</span><span>24</span><span>25</span>
+                  <button type="button" aria-label="Jours suivants"><i class="fa-solid fa-chevron-right"></i></button>
+                </div>
+              </article>
+            </div>
+            <div class="pay-col">
+              <article class="pay-promo">
+                <h3>Besoin de plus de stats ?</h3>
+                <p>Passez en Pro pour plus d’avantages.</p>
+                <button class="pay-go" type="button"><i class="fa-solid fa-arrow-right"></i> Passer en Pro</button>
+                <svg class="pay-art" viewBox="0 0 148 150" aria-hidden="true">
+                  <path d="M118 132 L118 48" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+                  <path d="M118 48 L104 66 M118 48 L132 66" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+                  <path d="M78 132 L92 78" stroke="rgba(255,255,255,.75)" stroke-width="7" stroke-linecap="round"/>
+                  <path d="M92 78 L82 90 M92 78 L104 88" stroke="rgba(255,255,255,.75)" stroke-width="7" stroke-linecap="round"/>
+                  <circle cx="96" cy="58" r="10" fill="#fff"/>
+                  <path d="M86 74 q10 8 22 2 l8 22 -12 4 -6 -16 -8 18 -10 -3z" fill="#fff"/>
+                </svg>
+              </article>
+              <article class="pay-card">
+                <h3>Conversion</h3>
+                <svg class="pay-gauge" viewBox="0 0 220 130" role="img" aria-label="Conversion 58,19 pour cent">
+                  <path d="M24 112 A86 86 0 0 1 196 112" fill="none" stroke="#ece9fb" stroke-width="18" stroke-linecap="round"/>
+                  <path d="M24 112 A86 86 0 0 1 196 112" fill="none" stroke="#6d5efc" stroke-width="18" stroke-linecap="round" stroke-dasharray="157 270"/>
+                </svg>
+                <div class="pay-gauge-label"><b>58,19%</b><span class="pay-up"><i class="fa-solid fa-arrow-up"></i> 3,5%</span></div>
+                <div class="pay-foot">
+                  <span><i class="fa-solid fa-check" style="color:#22a559"></i> Revenus <b>542 317 $</b></span>
+                  <span><i class="fa-solid fa-arrow-trend-up" style="color:#9a96b0"></i> Dépenses <b>497 456 $</b></span>
+                </div>
+              </article>
+            </div>
+          </div>
         </div>
       </section>
       <section id="work-parrains" aria-label="Agents parrainés">
