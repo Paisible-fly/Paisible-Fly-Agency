@@ -770,7 +770,13 @@ if ($valid && $prefix === 'AT') {
     $found = pf_check_load_rdv($codeIn);
 } elseif ($valid) {
     $kind = 'dossier';
-    $found = pf_check_load_store($prefix, $codeIn);
+    $found = null;
+    if ($prefix === 'TV') {
+        $found = pf_check_read_json(__DIR__ . '/generated/tombola/' . $codeIn . '.json');
+    }
+    if ($found === null) {
+        $found = pf_check_load_store($prefix, $codeIn);
+    }
     if ($found === null) {
         $found = pf_check_scan_json($codeIn);
     }
@@ -900,7 +906,20 @@ if ($prefix === 'TV' && isset($_GET['photo']) && (string) $_GET['photo'] === '1'
 $tvReady = false;
 $tvGreeting = '';
 $tvRemain = 0;
-if ($prefix === 'TV' && is_array($found) && !empty($found['presence_ok'])) {
+$tvClock = '';
+$tvPresenceOn = false;
+if ($prefix === 'TV' && is_array($found)) {
+    if (in_array(strtolower(trim((string) ($found['tv_bloc'] ?? ''))), array('refuse', 'supprime', 'refusé', 'supprimé'), true)) {
+        $tvPresenceOn = false;
+    } else {
+        $tvFlag = $found['presence_ok'] ?? false;
+        $tvPresenceOn = $tvFlag === true || $tvFlag === 1 || $tvFlag === '1' || $tvFlag === 'oui' || $tvFlag === 'true';
+        if (!$tvPresenceOn) {
+            $tvPresenceOn = in_array(strtolower(trim((string) ($found['tv_bloc'] ?? ''))), array('approuve', 'approuvé'), true);
+        }
+    }
+}
+if ($tvPresenceOn && is_array($found)) {
     $tvReady = true;
     $tvPlG = is_array($found['payload'] ?? null) ? $found['payload'] : array();
     $tvSex = strtolower(trim((string) ($tvPlG['sexe'] ?? $tvPlG['genre'] ?? '')));
