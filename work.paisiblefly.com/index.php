@@ -3535,7 +3535,7 @@ if (!$pfMsgBureau) {
     #work-pay[hidden]{display:none !important}
     /* Tableau Paiement : blanc / bleu, ombres douces, animations courtes. */
     .pay-board{background:linear-gradient(180deg,#f7faff 0%,#eef4fc 100%);border-radius:22px;padding:16px;color:#1e2a44}
-    .pay-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+    .pay-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
     .pay-kpi,.pay-card,.pay-promo{position:relative;overflow:hidden}
     .pay-kpi,.pay-card{background:#fff;border-radius:22px;box-shadow:0 10px 28px rgba(37,99,235,.07)}
     .pay-kpi{display:flex;align-items:center;gap:14px;padding:16px 18px;min-height:96px}
@@ -3944,10 +3944,6 @@ if (!$pfMsgBureau) {
               <span class="pay-ico"><i class="fa-solid fa-user-group"></i></span>
               <div><small>Parrain</small><strong><span id="pay-parrain" data-pay-count="0" data-pay-dec="2" data-pay-pad="2" data-pay-suffix=" $">00.00 $</span> <span class="pay-down"><i class="fa-solid fa-arrow-down"></i> 5%</span></strong></div>
             </article>
-            <article class="pay-kpi pay-rise" style="--pay-d:140ms">
-              <span class="pay-ico"><i class="fa-solid fa-bag-shopping"></i></span>
-              <div><small>Commandes</small><strong><span data-pay-count="165" data-pay-suffix="k">165k</span> <span class="pay-up"><i class="fa-solid fa-arrow-up"></i> 3,5%</span></strong></div>
-            </article>
           </div>
           <div class="pay-grid">
             <div class="pay-col">
@@ -3964,7 +3960,7 @@ if (!$pfMsgBureau) {
                 <div class="pay-card-top">
                   <h3 class="pay-h"><i class="fa-regular fa-clock"></i> Sessions dans le temps</h3>
                   <div class="pay-month-wrap">
-                    <button class="pay-pill" id="pay-month" type="button" aria-expanded="false" aria-haspopup="dialog"><i class="fa-regular fa-calendar"></i> <span id="pay-month-label">Mois</span> <i class="fa-solid fa-chevron-down"></i></button>
+                    <button class="pay-pill" id="pay-month" type="button" aria-expanded="false" aria-haspopup="dialog"><i class="fa-regular fa-calendar"></i> <span id="pay-month-label"><?php $pfPayMonths = array('Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'); echo pf_h($pfPayMonths[(int) date('n') - 1]); ?></span> <i class="fa-solid fa-chevron-down"></i></button>
                     <div id="pay-cal" class="pay-cal" hidden role="dialog" aria-label="Choisir une date"></div>
                   </div>
                 </div>
@@ -6639,10 +6635,23 @@ if (!$pfMsgBureau) {
     function payDim(year, month) {
       return new Date(year, month, 0).getDate();
     }
+    function payWindow(year, month, day) {
+      var dim = payDim(year, month);
+      if (day < 1) day = 1;
+      if (day > dim) day = dim;
+      var maxStart = Math.max(1, dim - 4);
+      var start = day - 2;
+      if (start < 1) start = 1;
+      if (start > maxStart) start = maxStart;
+      return { start: start, focus: day };
+    }
     function payEnsure() {
       if (payView) return;
       var now = new Date();
-      payView = { year: now.getFullYear(), month: now.getMonth() + 1, start: 1, focus: 1, levels: [], money: [] };
+      var year = now.getFullYear();
+      var month = now.getMonth() + 1;
+      var win = payWindow(year, month, now.getDate());
+      payView = { year: year, month: month, start: win.start, focus: win.focus, levels: [], money: [] };
     }
     function payLevelY(level) {
       if (level >= 100) return 20;
@@ -6751,8 +6760,12 @@ if (!$pfMsgBureau) {
       if (month > 12) { month = 1; year += 1; }
       payView.year = year;
       payView.month = month;
-      payView.start = 1;
-      payView.focus = 1;
+      var today = new Date();
+      var win = (year === today.getFullYear() && month === today.getMonth() + 1)
+        ? payWindow(year, month, today.getDate())
+        : { start: 1, focus: 1 };
+      payView.start = win.start;
+      payView.focus = win.focus;
       var cachedMonth = paySessions[year + '-' + month];
       payView.levels = cachedMonth && cachedMonth.levels ? cachedMonth.levels : [];
       payView.money = cachedMonth && cachedMonth.money ? cachedMonth.money : [];
