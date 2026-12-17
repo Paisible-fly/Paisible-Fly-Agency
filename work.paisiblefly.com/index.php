@@ -795,6 +795,89 @@ function pf_work_parrain_usd(string $agent, float $encaissement): float
     return round(max(0, $encaissement) * 0.05, 2);
 }
 
+/** 10 dossiers ou plus : 100 %. De 6 à 9 : 80 %. De 1 à 5 : 30 %. Aucun : 0 %. */
+function pf_work_session_level(int $count): int
+{
+    if ($count >= 10) {
+        return 100;
+    }
+    if ($count >= 6) {
+        return 80;
+    }
+    if ($count >= 1) {
+        return 30;
+    }
+    return 0;
+}
+
+/** Niveaux du mois, un nombre par jour, pour les dossiers de cet agent. */
+function pf_work_sessions(string $agent, int $year, int $month): array
+{
+    $agent = strtoupper(trim($agent));
+    $dim = 0;
+    if ($year >= 2020 && $year <= 2100 && $month >= 1 && $month <= 12) {
+        $dim = (int) date('t', strtotime(sprintf('%04d-%02d-01', $year, $month)));
+    }
+    $levels = $dim > 0 ? array_fill(0, $dim, 0) : array();
+    if (!preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $agent) || $dim < 1) {
+        return $levels;
+    }
+    pf_work_boot();
+    $root = rtrim(str_replace('\\', '/', (string) ($GLOBALS['pf_work_site'] ?? '')), '/');
+    if ($root === '' || !is_dir($root . '/generated')) {
+        return $levels;
+    }
+    $prefix = '/^(EEC|TV|DV|PB|PP|PS|PC|TC|TA|BH|BB|AV|N|V|B)-\d{3}-\d{3}$/';
+    $seen = array();
+    $counts = array_fill(0, $dim, 0);
+    $want = sprintf('%04d-%02d-', $year, $month);
+    foreach (glob($root . '/generated/*', GLOB_ONLYDIR) ?: array() as $dir) {
+        foreach (glob($dir . '/*.json') ?: array() as $file) {
+            $base = strtoupper((string) pathinfo($file, PATHINFO_FILENAME));
+            if (!preg_match($prefix, $base) || isset($seen[$base])) {
+                continue;
+            }
+            $seen[$base] = true;
+            $raw = @file_get_contents($file);
+            $data = is_string($raw) ? json_decode($raw, true) : null;
+            if (!is_array($data)) {
+                continue;
+            }
+            $payload = is_array($data['payload'] ?? null) ? $data['payload'] : array();
+            $owner = '';
+            foreach (array($data['agent_code'] ?? '', $payload['agent_code'] ?? '', $payload['agent'] ?? '', $data['agent'] ?? '') as $rawCode) {
+                $try = strtoupper(trim((string) $rawCode));
+                if (preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $try)) {
+                    $owner = $try;
+                    break;
+                }
+            }
+            if ($owner !== $agent) {
+                continue;
+            }
+            $day = '';
+            foreach (array($data['created_at'] ?? '', $data['date_soumission'] ?? '', $payload['created_at'] ?? '') as $stamp) {
+                $stamp = trim((string) $stamp);
+                if (preg_match('/^(\d{4}-\d{2}-\d{2})/', $stamp, $found)) {
+                    $day = $found[1];
+                    break;
+                }
+            }
+            if ($day === '' || strpos($day, $want) !== 0) {
+                continue;
+            }
+            $n = (int) substr($day, 8, 2);
+            if ($n >= 1 && $n <= $dim) {
+                $counts[$n - 1]++;
+            }
+        }
+    }
+    foreach ($counts as $i => $n) {
+        $levels[$i] = pf_work_session_level((int) $n);
+    }
+    return $levels;
+}
+
 /** @return list<array{nom:string,code:string,email:string,tel:string,femme:bool,deadline:int,selected:bool,rejected:bool,pays:string,flag:string}> */
 function pf_work_tombola_dossiers(string $agent): array
 {
@@ -2828,6 +2911,19 @@ if ($user && (string) ($_GET['ajax'] ?? '') === 'encaissement') {
     ), JSON_UNESCAPED_UNICODE);
     exit;
 }
+if ($user && (string) ($_GET['ajax'] ?? '') === 'sessions') {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    $year = (int) ($_GET['year'] ?? 0);
+    $month = (int) ($_GET['month'] ?? 0);
+    echo json_encode(array(
+        'success' => true,
+        'year' => $year,
+        'month' => $month,
+        'levels' => pf_work_sessions((string) ($user['code'] ?? ''), $year, $month),
+    ), JSON_UNESCAPED_UNICODE);
+    exit;
+}
 if ($user && (string) ($_GET['ajax'] ?? '') === 'suivi_tombola') {
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(array(
@@ -3427,6 +3523,21 @@ if (!$pfMsgBureau) {
     .pay-days button{background:transparent;color:#8b95ad;width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;transition:background-color .28s ease,color .28s ease,transform .16s ease}
     .pay-days button.is-on{background:#2f6bff;color:#fff}
     .pay-days button.is-press,.pay-pill.is-press{transform:scale(.96)}
+    .pay-days button:disabled{opacity:.35;cursor:default}
+    .pay-day-list{flex:1;display:flex;justify-content:space-between;align-items:center;min-width:0}
+    .pay-day-list button{font-weight:800;font-size:.82rem;color:#5b6b88;animation:pay-day-in .35s cubic-bezier(0.22,1,0.36,1)}
+    .pay-month-wrap{position:relative;flex:none}
+    .pay-card.is-cal-open{overflow:visible;z-index:6}
+    .pay-cal{position:absolute;top:calc(100% + 8px);right:0;width:268px;background:#fff;color:#17233f;border-radius:18px;box-shadow:0 18px 40px rgba(29,78,216,.18);padding:12px 12px 14px;animation:pay-cal-in .32s cubic-bezier(0.22,1,0.36,1)}
+    .pay-cal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:800}
+    .pay-cal-head button{border:0;background:#eef3fb;color:#1d4ed8;width:28px;height:28px;border-radius:50%;cursor:pointer}
+    .pay-cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px;text-align:center}
+    .pay-cal-grid span{font-size:.68rem;color:#8b95ad;font-weight:700;line-height:24px}
+    .pay-cal-grid button{border:0;background:transparent;border-radius:50%;height:32px;font:inherit;font-weight:750;color:#17233f;cursor:pointer;transition:background-color .2s ease,transform .16s ease}
+    .pay-cal-grid button:hover{background:#e7f0ff}
+    .pay-cal-grid button.is-on,.pay-cal-grid button.is-on:hover{background:#2f6bff;color:#fff}
+    @keyframes pay-cal-in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+    @keyframes pay-day-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
     .pay-promo{border-radius:22px;min-height:176px;padding:22px 20px;color:#fff;background:linear-gradient(115deg,#123a9e 0%,#1d4ed8 48%,#3b82f6 100%);box-shadow:0 16px 32px rgba(29,78,216,.28)}
     .pay-promo h3{color:#fff;font-size:1.28rem;margin-bottom:6px}
     .pay-promo p{margin:0;max-width:220px;color:rgba(255,255,255,.88);font-size:.92rem}
@@ -3474,7 +3585,7 @@ if (!$pfMsgBureau) {
     @keyframes pay-grow{to{transform:scaleY(1)}}
     @keyframes pay-glow{0%,100%{box-shadow:0 6px 16px rgba(15,40,90,.12)}50%{box-shadow:0 8px 22px rgba(255,255,255,.28),0 0 0 4px rgba(255,255,255,.14)}}
     @media(prefers-reduced-motion:reduce){
-      .pay-rise,.pay-line,.pay-area,.pay-node,.pay-gauge-arc,.pay-bar,.pay-arrow,.pay-up,.pay-down,.pay-up i,.pay-down i,.pay-ico,.pay-go{animation:none !important;opacity:1 !important;transform:none !important;stroke-dashoffset:0 !important}
+      .pay-rise,.pay-line,.pay-area,.pay-node,.pay-gauge-arc,.pay-bar,.pay-arrow,.pay-up,.pay-down,.pay-up i,.pay-down i,.pay-ico,.pay-go,.pay-cal,.pay-day-list button{animation:none !important;opacity:1 !important;transform:none !important;stroke-dashoffset:0 !important}
       .pay-kpi:hover,.pay-card:hover,.pay-promo:hover{transform:none}
     }
     #work-parrains,#work-suivi-tv{display:none}
@@ -3799,9 +3910,15 @@ if (!$pfMsgBureau) {
                   <span class="pay-side"><i class="fa-regular fa-calendar"></i> <b data-pay-count="26">26</b> <span class="pay-down"><i class="fa-solid fa-arrow-down"></i> 1,6%</span></span>
                 </div>
               </article>
-              <article class="pay-card pay-rise" style="--pay-d:350ms">
-                <div class="pay-card-top"><h3 class="pay-h"><i class="fa-regular fa-clock"></i> Sessions dans le temps</h3><button class="pay-pill" id="pay-month" type="button"><i class="fa-regular fa-calendar"></i> Février <i class="fa-solid fa-chevron-down"></i></button></div>
-                <svg class="pay-chart" viewBox="0 0 340 160" role="img" aria-label="Courbe des sessions">
+              <article class="pay-card pay-rise" id="pay-chart-card" style="--pay-d:350ms">
+                <div class="pay-card-top">
+                  <h3 class="pay-h"><i class="fa-regular fa-clock"></i> Sessions dans le temps</h3>
+                  <div class="pay-month-wrap">
+                    <button class="pay-pill" id="pay-month" type="button" aria-expanded="false" aria-haspopup="dialog"><i class="fa-regular fa-calendar"></i> <span id="pay-month-label">Mois</span> <i class="fa-solid fa-chevron-down"></i></button>
+                    <div id="pay-cal" class="pay-cal" hidden role="dialog" aria-label="Choisir une date"></div>
+                  </div>
+                </div>
+                <svg class="pay-chart" id="pay-chart" viewBox="0 0 340 160" role="img" aria-label="Courbe des dossiers du mois">
                   <defs>
                     <linearGradient id="pay-line-grad" x1="0" y1="0" x2="1" y2="0">
                       <stop offset="0" stop-color="#7eb6ff"/>
@@ -3812,31 +3929,20 @@ if (!$pfMsgBureau) {
                       <stop offset="1" stop-color="#2f6bff" stop-opacity="0"/>
                     </linearGradient>
                   </defs>
-                  <line x1="36" y1="20" x2="324" y2="20" stroke="#e6eef8" stroke-width="1"/>
-                  <line x1="36" y1="56" x2="324" y2="56" stroke="#e6eef8" stroke-width="1"/>
-                  <line x1="36" y1="92" x2="324" y2="92" stroke="#e6eef8" stroke-width="1"/>
-                  <line x1="36" y1="128" x2="324" y2="128" stroke="#e6eef8" stroke-width="1"/>
-                  <text x="8" y="24" fill="#9aa6bd" font-size="11">15</text>
-                  <text x="8" y="60" fill="#9aa6bd" font-size="11">10</text>
-                  <text x="12" y="96" fill="#9aa6bd" font-size="11">5</text>
-                  <text x="12" y="132" fill="#9aa6bd" font-size="11">0</text>
-                  <path class="pay-area" d="M48 106 C70 106 74 62 96 62 C118 62 122 82 148 82 C174 82 178 95 204 95 C230 95 236 53 258 53 C280 53 286 70 304 20 L304 128 L48 128 Z" fill="url(#pay-fill-grad)"/>
-                  <path class="pay-line" pathLength="1" stroke-dasharray="1" d="M48 106 C70 106 74 62 96 62 C118 62 122 82 148 82 C174 82 178 95 204 95 C230 95 236 53 258 53 C280 53 286 70 304 20" fill="none" stroke="url(#pay-line-grad)" stroke-width="3" stroke-linecap="round"/>
-                  <circle class="pay-node" style="--node-d:0ms" cx="48" cy="106" r="4.5" fill="#fff" stroke="#2f6bff" stroke-width="2.5"/>
-                  <circle class="pay-node" style="--node-d:70ms" cx="96" cy="62" r="4.5" fill="#fff" stroke="#2f6bff" stroke-width="2.5"/>
-                  <circle class="pay-node" style="--node-d:140ms" cx="148" cy="82" r="4.5" fill="#fff" stroke="#2f6bff" stroke-width="2.5"/>
-                  <circle class="pay-node" style="--node-d:210ms" cx="204" cy="95" r="4.5" fill="#fff" stroke="#2f6bff" stroke-width="2.5"/>
-                  <circle class="pay-node" style="--node-d:280ms" cx="258" cy="53" r="4.5" fill="#fff" stroke="#2f6bff" stroke-width="2.5"/>
-                  <circle class="pay-node" style="--node-d:360ms" cx="304" cy="20" r="5.5" fill="#1d4ed8" stroke="#fff" stroke-width="2"/>
+                  <line x1="54" y1="20" x2="328" y2="20" stroke="#e6eef8" stroke-width="1"/>
+                  <line x1="54" y1="56" x2="328" y2="56" stroke="#e6eef8" stroke-width="1"/>
+                  <line x1="54" y1="92" x2="328" y2="92" stroke="#e6eef8" stroke-width="1"/>
+                  <line x1="54" y1="128" x2="328" y2="128" stroke="#e6eef8" stroke-width="1"/>
+                  <text x="50" y="24" text-anchor="end" fill="#9aa6bd" font-size="10">100%</text>
+                  <text x="50" y="60" text-anchor="end" fill="#9aa6bd" font-size="10">80%</text>
+                  <text x="50" y="96" text-anchor="end" fill="#9aa6bd" font-size="10">30%</text>
+                  <text x="50" y="132" text-anchor="end" fill="#9aa6bd" font-size="10">0%</text>
+                  <g id="pay-plot"></g>
                 </svg>
                 <div class="pay-days" id="pay-days">
-                  <button type="button" data-pay-dir="-1" aria-label="Jours précédents"><i class="fa-solid fa-chevron-left"></i></button>
-                  <button type="button" class="is-on" data-pay-day="21">21</button>
-                  <button type="button" data-pay-day="22">22</button>
-                  <button type="button" data-pay-day="23">23</button>
-                  <button type="button" data-pay-day="24">24</button>
-                  <button type="button" data-pay-day="25">25</button>
-                  <button type="button" data-pay-dir="1" aria-label="Jours suivants"><i class="fa-solid fa-chevron-right"></i></button>
+                  <button type="button" id="pay-day-prev" aria-label="Jours précédents"><i class="fa-solid fa-chevron-left"></i></button>
+                  <div class="pay-day-list" id="pay-day-list"></div>
+                  <button type="button" id="pay-day-next" aria-label="Jours suivants"><i class="fa-solid fa-chevron-right"></i></button>
                 </div>
               </article>
             </div>
@@ -4979,6 +5085,7 @@ if (!$pfMsgBureau) {
       if (pay) pay.hidden = false;
       if (typeof playPayMotion === 'function') playPayMotion();
       if (typeof loadEncaissement === 'function') loadEncaissement();
+      if (typeof loadPaySessions === 'function') loadPaySessions();
       document.querySelectorAll('#side-main .nav-btn').forEach(function (b) {
         b.classList.toggle('is-on', b.id === 'btn-nav-pay');
       });
@@ -6474,37 +6581,196 @@ if (!$pfMsgBureau) {
       }
       board.querySelectorAll('[data-pay-count]').forEach(payCountOne);
     }
+    var payMonths = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+    var payWeek = ['Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa', 'Di'];
+    var paySessions = {};
+    var payView = null;
+    function payDim(year, month) {
+      return new Date(year, month, 0).getDate();
+    }
+    function payEnsure() {
+      if (payView) return;
+      var now = new Date();
+      payView = { year: now.getFullYear(), month: now.getMonth() + 1, start: 1, focus: 1, levels: [] };
+    }
+    function payLevelY(level) {
+      if (level >= 100) return 20;
+      if (level >= 80) return 56;
+      if (level >= 30) return 92;
+      return 128;
+    }
+    function payVisibleDays() {
+      payEnsure();
+      var dim = payDim(payView.year, payView.month);
+      var maxStart = Math.max(1, dim - 4);
+      if (payView.start < 1) payView.start = 1;
+      if (payView.start > maxStart) payView.start = maxStart;
+      if (payView.focus < 1) payView.focus = 1;
+      if (payView.focus > dim) payView.focus = dim;
+      if (payView.focus < payView.start) payView.focus = payView.start;
+      if (payView.focus > payView.start + 4) payView.focus = Math.min(dim, payView.start + 4);
+      var days = [];
+      for (var d = payView.start; d <= dim && days.length < 5; d++) days.push(d);
+      return days;
+    }
+    function paintPayChart() {
+      payEnsure();
+      var label = document.getElementById('pay-month-label');
+      if (label) label.textContent = payMonths[payView.month - 1] || '';
+      var days = payVisibleDays();
+      var list = document.getElementById('pay-day-list');
+      var prev = document.getElementById('pay-day-prev');
+      var next = document.getElementById('pay-day-next');
+      var dim = payDim(payView.year, payView.month);
+      if (prev) prev.disabled = payView.start <= 1;
+      if (next) next.disabled = payView.start + 4 >= dim;
+      if (list) {
+        list.innerHTML = days.map(function (d) {
+          var on = d === payView.focus ? ' is-on' : '';
+          var text = d < 10 ? '0' + d : String(d);
+          return '<button type="button" class="' + on.trim() + '" data-pay-day="' + d + '">' + text + '</button>';
+        }).join('');
+        list.querySelectorAll('[data-pay-day]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            payView.focus = parseInt(btn.getAttribute('data-pay-day'), 10) || 1;
+            btn.classList.add('is-press');
+            paintPayChart();
+          });
+        });
+      }
+      var plot = document.getElementById('pay-plot');
+      if (!plot) return;
+      var pts = days.map(function (d, i) {
+        var level = Number(payView.levels[d - 1]) || 0;
+        var x = days.length === 1 ? 190 : 72 + (244 * i / (days.length - 1));
+        return { x: Math.round(x), y: payLevelY(level), on: d === payView.focus, i: i };
+      });
+      var line = '';
+      if (pts.length) {
+        line = 'M' + pts[0].x + ' ' + pts[0].y;
+        for (var p = 0; p < pts.length - 1; p++) {
+          var a = pts[p], b = pts[p + 1], c = (b.x - a.x) / 2;
+          line += ' C' + (a.x + c) + ' ' + a.y + ' ' + (b.x - c) + ' ' + b.y + ' ' + b.x + ' ' + b.y;
+        }
+      }
+      var area = pts.length ? line + ' L' + pts[pts.length - 1].x + ' 128 L' + pts[0].x + ' 128 Z' : '';
+      var nodes = pts.map(function (pt) {
+        var fill = pt.on ? '#1d4ed8' : '#fff';
+        var stroke = pt.on ? '#fff' : '#2f6bff';
+        var r = pt.on ? 5.5 : 4.5;
+        return '<circle class="pay-node" style="--node-d:' + (pt.i * 70) + 'ms" cx="' + pt.x + '" cy="' + pt.y + '" r="' + r + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.5"/>';
+      }).join('');
+      plot.innerHTML = (area ? '<path class="pay-area" d="' + area + '" fill="url(#pay-fill-grad)"/>' : '')
+        + (line ? '<path class="pay-line" pathLength="1" stroke-dasharray="1" d="' + line + '" fill="none" stroke="url(#pay-line-grad)" stroke-width="3" stroke-linecap="round"/>' : '')
+        + nodes;
+    }
+    function paintPayCal() {
+      payEnsure();
+      var cal = document.getElementById('pay-cal');
+      if (!cal) return;
+      var dim = payDim(payView.year, payView.month);
+      var pad = (new Date(payView.year, payView.month - 1, 1).getDay() + 6) % 7;
+      var cells = payWeek.map(function (w) { return '<span>' + w + '</span>'; }).join('');
+      for (var i = 0; i < pad; i++) cells += '<span></span>';
+      for (var d = 1; d <= dim; d++) {
+        cells += '<button type="button" data-cal-day="' + d + '"' + (d === payView.focus ? ' class="is-on"' : '') + '>' + d + '</button>';
+      }
+      cal.innerHTML = '<div class="pay-cal-head"><button type="button" data-cal-dir="-1" aria-label="Mois précédent"><i class="fa-solid fa-chevron-left"></i></button><b>'
+        + payMonths[payView.month - 1] + ' ' + payView.year
+        + '</b><button type="button" data-cal-dir="1" aria-label="Mois suivant"><i class="fa-solid fa-chevron-right"></i></button></div><div class="pay-cal-grid">'
+        + cells + '</div>';
+    }
+    function payShiftMonth(dir) {
+      payEnsure();
+      var month = payView.month + dir;
+      var year = payView.year;
+      if (month < 1) { month = 12; year -= 1; }
+      if (month > 12) { month = 1; year += 1; }
+      payView.year = year;
+      payView.month = month;
+      payView.start = 1;
+      payView.focus = 1;
+      payView.levels = paySessions[year + '-' + month] || [];
+      paintPayChart();
+      paintPayCal();
+      loadPaySessions();
+    }
+    function loadPaySessions() {
+      payEnsure();
+      var year = payView.year;
+      var month = payView.month;
+      var key = year + '-' + month;
+      if (paySessions[key]) {
+        payView.levels = paySessions[key];
+        paintPayChart();
+        return;
+      }
+      return fetch('/?ajax=sessions&year=' + year + '&month=' + month, { credentials: 'same-origin', cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          var levels = j && Array.isArray(j.levels) ? j.levels.map(function (n) { return Number(n) || 0; }) : [];
+          paySessions[key] = levels;
+          if (payView.year + '-' + payView.month === key) {
+            payView.levels = levels;
+            paintPayChart();
+          }
+        })
+        .catch(function () {});
+    }
+    function closePayCal() {
+      var cal = document.getElementById('pay-cal');
+      var month = document.getElementById('pay-month');
+      var card = document.getElementById('pay-chart-card');
+      if (cal) cal.hidden = true;
+      if (month) month.setAttribute('aria-expanded', 'false');
+      if (card) card.classList.remove('is-cal-open');
+    }
     function bindPayDays() {
       var box = document.getElementById('pay-days');
       if (!box || box.getAttribute('data-bound') === '1') return;
       box.setAttribute('data-bound', '1');
-      var days = Array.prototype.slice.call(box.querySelectorAll('[data-pay-day]'));
-      function select(btn) {
-        days.forEach(function (d) { d.classList.toggle('is-on', d === btn); });
-        btn.classList.add('is-press');
-        window.setTimeout(function () { btn.classList.remove('is-press'); }, 160);
-      }
-      days.forEach(function (d) {
-        d.addEventListener('click', function () { select(d); });
+      payEnsure();
+      paintPayChart();
+      var prev = document.getElementById('pay-day-prev');
+      var next = document.getElementById('pay-day-next');
+      if (prev) prev.addEventListener('click', function () {
+        payView.start -= 1;
+        paintPayChart();
       });
-      box.querySelectorAll('[data-pay-dir]').forEach(function (b) {
-        b.addEventListener('click', function () {
-          b.classList.add('is-press');
-          window.setTimeout(function () { b.classList.remove('is-press'); }, 160);
-          var i = 0;
-          days.forEach(function (d, idx) { if (d.classList.contains('is-on')) i = idx; });
-          var dir = parseInt(b.getAttribute('data-pay-dir'), 10) || 1;
-          var next = days[(i + dir + days.length) % days.length];
-          if (next) select(next);
-        });
+      if (next) next.addEventListener('click', function () {
+        payView.start += 1;
+        paintPayChart();
       });
-      var month = document.getElementById('pay-month');
-      if (month) {
-        month.addEventListener('click', function () {
-          month.classList.add('is-press');
-          window.setTimeout(function () { month.classList.remove('is-press'); }, 160);
-        });
-      }
+      var monthBtn = document.getElementById('pay-month');
+      var cal = document.getElementById('pay-cal');
+      if (monthBtn) monthBtn.addEventListener('click', function () {
+        var open = cal && cal.hidden;
+        if (!open) { closePayCal(); return; }
+        paintPayCal();
+        cal.hidden = false;
+        monthBtn.setAttribute('aria-expanded', 'true');
+        var card = document.getElementById('pay-chart-card');
+        if (card) card.classList.add('is-cal-open');
+      });
+      if (cal) cal.addEventListener('click', function (ev) {
+        var dirBtn = ev.target.closest('[data-cal-dir]');
+        if (dirBtn) {
+          payShiftMonth(parseInt(dirBtn.getAttribute('data-cal-dir'), 10) || 1);
+          return;
+        }
+        var dayBtn = ev.target.closest('[data-cal-day]');
+        if (!dayBtn) return;
+        var day = parseInt(dayBtn.getAttribute('data-cal-day'), 10) || 1;
+        payView.focus = day;
+        payView.start = day - 2;
+        paintPayChart();
+        closePayCal();
+      });
+      document.addEventListener('click', function (ev) {
+        var wrap = document.querySelector('.pay-month-wrap');
+        if (!wrap || wrap.contains(ev.target)) return;
+        closePayCal();
+      });
     }
     function loadEncaissement() {
       var el = document.getElementById('pay-encaissement');
@@ -6531,6 +6797,7 @@ if (!$pfMsgBureau) {
     }
     loadChannels();
     bindPayDays();
+    loadPaySessions();
     loadEncaissement();
     if (pfMsgBureau) loadRdvCount();
     try {
