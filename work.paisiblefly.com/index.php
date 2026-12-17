@@ -3581,6 +3581,8 @@ if (!$pfMsgBureau) {
     .pay-cal-grid button{border:0;background:transparent;border-radius:50%;height:32px;font:inherit;font-weight:750;color:#17233f;cursor:pointer;transition:background-color .2s ease,transform .16s ease}
     .pay-cal-grid button:hover{background:#e7f0ff}
     .pay-cal-grid button.is-on,.pay-cal-grid button.is-on:hover{background:#2f6bff;color:#fff}
+    .pay-cal-grid button:disabled,.pay-cal-grid button:disabled:hover{background:transparent;color:#c5cedd;cursor:default;opacity:.45}
+    .pay-cal-head button:disabled{opacity:.35;cursor:default}
     @keyframes pay-cal-in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
     @keyframes pay-day-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
     .pay-promo{border-radius:22px;min-height:176px;padding:22px 20px;color:#fff;background:linear-gradient(115deg,#123a9e 0%,#1d4ed8 48%,#3b82f6 100%);box-shadow:0 16px 32px rgba(29,78,216,.28)}
@@ -6635,12 +6637,29 @@ if (!$pfMsgBureau) {
     function payDim(year, month) {
       return new Date(year, month, 0).getDate();
     }
-    function payWindow(year, month, day) {
+    function payToday() {
+      var now = new Date();
+      return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
+    }
+    function payLastDay(year, month) {
       var dim = payDim(year, month);
+      var today = payToday();
+      if (year > today.year || (year === today.year && month > today.month)) return 0;
+      if (year === today.year && month === today.month) return Math.min(dim, today.day);
+      return dim;
+    }
+    function payFuture(year, month) {
+      var today = payToday();
+      return year > today.year || (year === today.year && month > today.month);
+    }
+    function payWindow(year, month, day) {
+      var last = payLastDay(year, month);
+      if (last < 1) last = 1;
       if (day < 1) day = 1;
-      if (day > dim) day = dim;
-      var maxStart = Math.max(1, dim - 4);
+      if (day > last) day = last;
+      var maxStart = Math.max(1, last - 4);
       var start = day - 2;
+      if (day === last) start = maxStart;
       if (start < 1) start = 1;
       if (start > maxStart) start = maxStart;
       return { start: start, focus: day };
@@ -6661,16 +6680,17 @@ if (!$pfMsgBureau) {
     }
     function payVisibleDays() {
       payEnsure();
-      var dim = payDim(payView.year, payView.month);
-      var maxStart = Math.max(1, dim - 4);
+      var last = payLastDay(payView.year, payView.month);
+      if (last < 1) last = 1;
+      var maxStart = Math.max(1, last - 4);
       if (payView.start < 1) payView.start = 1;
       if (payView.start > maxStart) payView.start = maxStart;
       if (payView.focus < 1) payView.focus = 1;
-      if (payView.focus > dim) payView.focus = dim;
+      if (payView.focus > last) payView.focus = last;
       if (payView.focus < payView.start) payView.focus = payView.start;
-      if (payView.focus > payView.start + 4) payView.focus = Math.min(dim, payView.start + 4);
+      if (payView.focus > payView.start + 4) payView.focus = Math.min(last, payView.start + 4);
       var days = [];
-      for (var d = payView.start; d <= dim && days.length < 5; d++) days.push(d);
+      for (var d = payView.start; d <= last && days.length < 5; d++) days.push(d);
       return days;
     }
     function paintPayChart() {
@@ -6681,9 +6701,9 @@ if (!$pfMsgBureau) {
       var list = document.getElementById('pay-day-list');
       var prev = document.getElementById('pay-day-prev');
       var next = document.getElementById('pay-day-next');
-      var dim = payDim(payView.year, payView.month);
+      var last = payLastDay(payView.year, payView.month);
       if (prev) prev.disabled = payView.start <= 1;
-      if (next) next.disabled = payView.start + 4 >= dim;
+      if (next) next.disabled = payView.start + 4 >= last;
       if (list) {
         list.innerHTML = days.map(function (d) {
           var on = d === payView.focus ? ' is-on' : '';
@@ -6717,7 +6737,13 @@ if (!$pfMsgBureau) {
         return d;
       }
       var pts = paySeries(payView.levels || []);
-      var cash = paySeries(payView.money || []);
+      var cash = paySeries(payView.money || []).map(function (pt, i) {
+        var other = pts[i];
+        if (other && Math.abs(other.y - pt.y) < 14) {
+          return { x: pt.x, y: Math.max(8, pt.y - 14), on: pt.on, i: pt.i };
+        }
+        return pt;
+      });
       var line = payCurve(pts);
       var money = payCurve(cash);
       var area = pts.length ? line + ' L' + pts[pts.length - 1].x + ' 128 L' + pts[0].x + ' 128 Z' : '';
@@ -6733,6 +6759,7 @@ if (!$pfMsgBureau) {
       plot.innerHTML = (area ? '<path class="pay-area" d="' + area + '" fill="url(#pay-fill-grad)"/>' : '')
         + (line ? '<path class="pay-line" pathLength="1" stroke-dasharray="1" d="' + line + '" fill="none" stroke="url(#pay-line-grad)" stroke-width="3" stroke-linecap="round"/>' : '')
         + nodes
+        + (money ? '<path class="pay-money" pathLength="1" stroke-dasharray="1" d="' + money + '" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>' : '')
         + (money ? '<path class="pay-money" pathLength="1" stroke-dasharray="1" d="' + money + '" fill="none" stroke="#16a34a" stroke-width="3" stroke-linecap="round"/>' : '')
         + dollars;
     }
@@ -6741,15 +6768,22 @@ if (!$pfMsgBureau) {
       var cal = document.getElementById('pay-cal');
       if (!cal) return;
       var dim = payDim(payView.year, payView.month);
+      var last = payLastDay(payView.year, payView.month);
       var pad = (new Date(payView.year, payView.month - 1, 1).getDay() + 6) % 7;
       var cells = payWeek.map(function (w) { return '<span>' + w + '</span>'; }).join('');
       for (var i = 0; i < pad; i++) cells += '<span></span>';
       for (var d = 1; d <= dim; d++) {
-        cells += '<button type="button" data-cal-day="' + d + '"' + (d === payView.focus ? ' class="is-on"' : '') + '>' + d + '</button>';
+        var off = d > last ? ' disabled' : '';
+        var on = d === payView.focus ? ' class="is-on"' : '';
+        cells += '<button type="button" data-cal-day="' + d + '"' + on + off + '>' + d + '</button>';
       }
+      var nextMonth = payView.month + 1;
+      var nextYear = payView.year;
+      if (nextMonth > 12) { nextMonth = 1; nextYear += 1; }
+      var nextOff = payFuture(nextYear, nextMonth) ? ' disabled' : '';
       cal.innerHTML = '<div class="pay-cal-head"><button type="button" data-cal-dir="-1" aria-label="Mois précédent"><i class="fa-solid fa-chevron-left"></i></button><b>'
         + payMonths[payView.month - 1] + ' ' + payView.year
-        + '</b><button type="button" data-cal-dir="1" aria-label="Mois suivant"><i class="fa-solid fa-chevron-right"></i></button></div><div class="pay-cal-grid">'
+        + '</b><button type="button" data-cal-dir="1" aria-label="Mois suivant"' + nextOff + '><i class="fa-solid fa-chevron-right"></i></button></div><div class="pay-cal-grid">'
         + cells + '</div>';
     }
     function payShiftMonth(dir) {
@@ -6758,6 +6792,7 @@ if (!$pfMsgBureau) {
       var year = payView.year;
       if (month < 1) { month = 12; year -= 1; }
       if (month > 12) { month = 1; year += 1; }
+      if (payFuture(year, month)) return;
       payView.year = year;
       payView.month = month;
       var today = new Date();
@@ -6819,6 +6854,8 @@ if (!$pfMsgBureau) {
         paintPayChart();
       });
       if (next) next.addEventListener('click', function () {
+        var last = payLastDay(payView.year, payView.month);
+        if (payView.start + 4 >= last) return;
         payView.start += 1;
         paintPayChart();
       });
@@ -6840,10 +6877,13 @@ if (!$pfMsgBureau) {
           return;
         }
         var dayBtn = ev.target.closest('[data-cal-day]');
-        if (!dayBtn) return;
+        if (!dayBtn || dayBtn.disabled) return;
         var day = parseInt(dayBtn.getAttribute('data-cal-day'), 10) || 1;
-        payView.focus = day;
-        payView.start = day - 2;
+        var last = payLastDay(payView.year, payView.month);
+        if (day > last) return;
+        var win = payWindow(payView.year, payView.month, day);
+        payView.focus = win.focus;
+        payView.start = win.start;
         paintPayChart();
         closePayCal();
       });
