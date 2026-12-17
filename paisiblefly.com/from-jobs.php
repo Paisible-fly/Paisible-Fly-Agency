@@ -1227,12 +1227,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         if (!in_array($parrain, ['Personne', 'Un Agent'], true)) {
             throw new RuntimeException('Indiquez qui vous a parrainé.');
         }
-        if ($parrain === 'Un Agent') {
+        if ($parrain === 'Un Agent' && $pfJobsAgent === '') {
             $agentStatus = pf_jobs_agent_status($codeAgent);
             if (empty($agentStatus['ok'])) {
                 throw new RuntimeException((string) ($agentStatus['message'] ?? 'Saisissez le code agent, par exemple AT-XXX-XXX ou AB-XXX-XXX.'));
             }
-        } else {
+        } elseif ($parrain !== 'Un Agent') {
             $codeAgent = '';
         }
         foreach ([$q1, $q2, $q3, $q4, $q5] as $qx) {
@@ -2239,7 +2239,13 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
       </div>
       <div class="sheet-foot" aria-hidden="true"></div>
     <?php else: ?>
-    <form method="post" action="/jobs-send/<?php echo $pfJobsEmbedQuery !== '' ? '?' . pf_jobs_h($pfJobsEmbedQuery) : ''; ?>" enctype="multipart/form-data" id="job-form" novalidate>
+    <form method="post" action="/jobs-send/<?php
+      $pfJobsActionQs = $pfJobsEmbedQuery;
+      if ($pfJobsAgent !== '' && strpos($pfJobsActionQs, 'agent=') === false) {
+          $pfJobsActionQs .= ($pfJobsActionQs !== '' ? '&' : '') . 'agent=' . rawurlencode($pfJobsAgent);
+      }
+      echo $pfJobsActionQs !== '' ? '?' . pf_jobs_h($pfJobsActionQs) : '';
+    ?>" enctype="multipart/form-data" id="job-form" novalidate>
       <input type="hidden" name="pf_jobs_form" value="1">
       <?php if ($pfJobsEmbed): ?>
       <input type="hidden" name="embed" value="work">
@@ -2296,6 +2302,9 @@ if (is_file(__DIR__ . '/includes/pf-loader.php')) {
           </label>
           <div class="codes-wrap">
             <span class="code-chip code-offre">Code de l’offre <b><?php echo pf_jobs_h($offreAffiche); ?></b></span>
+            <?php if ($pfJobsAgent !== ''): ?>
+            <span class="code-chip">Parrain <b><?php echo pf_jobs_h($pfJobsAgent); ?></b></span>
+            <?php endif; ?>
             <?php if ($pfJobsSharedCode !== ''): ?>
             <span class="code-chip">Code agent <b><?php echo pf_jobs_h($pfJobsSharedCode); ?></b></span>
             <?php endif; ?>
