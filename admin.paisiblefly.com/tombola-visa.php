@@ -246,10 +246,24 @@ function pf_tv_pack(): array
         }
         $pl = is_array($row['payload'] ?? null) ? $row['payload'] : array();
         $bloc = pf_tv_bloc($row);
+        $nom = trim((string) ($pl['nom_complet'] ?? ''));
+        if ($nom === '') {
+            $nom = trim((string) (($pl['prenom'] ?? '') . ' ' . ($pl['nom'] ?? '')));
+        }
+        if ($nom === '') {
+            $nom = trim((string) ($row['nom'] ?? ''));
+        }
+        $tel = '';
+        foreach (array('telephone', 'whatsapp', 'tel', 'phone', 'mobile') as $telKey) {
+            $tel = trim((string) ($pl[$telKey] ?? ($row[$telKey] ?? '')));
+            if ($tel !== '') {
+                break;
+            }
+        }
         $lists[$bloc][] = array(
             'code' => $code,
-            'nom' => trim((string) ($pl['nom_complet'] ?? ($row['nom'] ?? ''))),
-            'tel' => trim((string) ($pl['telephone'] ?? '')),
+            'nom' => $nom,
+            'tel' => $tel,
             'email' => trim((string) ($pl['email'] ?? '')),
             'date' => trim((string) ($pl['date_candidature'] ?? '')),
             'type' => trim((string) ($pl['type_label'] ?? '')),
@@ -918,6 +932,19 @@ $pageService = 'tombola';
 require __DIR__ . '/layout/header.php';
 ?>
 <style>
+.tv-find{position:relative;z-index:30;max-width:920px;width:100%;margin:0 0 1rem}
+.tv-find-bar{display:flex;align-items:center;gap:.7rem;background:#fff;border:1px solid #e8eef7;border-radius:1rem;padding:.75rem 1rem;box-shadow:0 8px 22px rgba(15,40,80,.08)}
+.tv-find-bar i{color:#0b3d6e;font-size:1rem}
+.tv-find-bar input{flex:1;min-width:0;border:0;outline:none;background:transparent;font:inherit;font-size:.98rem;color:#0f172a}
+.tv-find-bar input::placeholder{color:#94a3b8}
+.tv-find-list{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:40;background:#fff;border:1px solid #e2e8f0;border-radius:1rem;box-shadow:0 16px 40px rgba(15,40,80,.16);max-height:340px;overflow:auto;padding:.35rem}
+.tv-find-list[hidden]{display:none !important}
+.tv-find-row{display:grid;grid-template-columns:auto 1fr;gap:.12rem .75rem;width:100%;text-align:left;border:0;background:transparent;border-radius:.75rem;padding:.6rem .75rem;font:inherit;cursor:pointer;color:inherit}
+.tv-find-row:hover{background:#eff6ff}
+.tv-find-code{font-weight:900;color:#0b3d6e}
+.tv-find-bloc{justify-self:end;font-size:.72rem;font-weight:800;color:#64748b}
+.tv-find-sub{grid-column:1 / -1;font-size:.82rem;color:#334155}
+.tv-find-empty{margin:0;padding:.75rem .85rem;color:#64748b;font-size:.86rem}
 .tv-blocs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;max-width:920px;width:100%}
 .hub-bloc{--bloc-accent:#0b3d6e;position:relative;background:#fff;border-radius:1rem;border:1px solid #e8eef7;padding:1.15rem 1rem 1rem 1.15rem;min-height:108px;overflow:hidden;box-shadow:0 8px 22px rgba(15,40,80,.08);cursor:pointer}
 .hub-bloc::before{content:'';position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--bloc-accent)}
@@ -1082,6 +1109,13 @@ require __DIR__ . '/layout/header.php';
 @media(max-width:900px){.tv-blocs,.pp-dossier-grid,.tv-auth-checks,.tv-auth-grid{grid-template-columns:1fr}}
 @media(max-width:900px){.tv-blocs{grid-template-columns:1fr}}
 </style>
+<div class="tv-find" id="tv-find">
+  <label class="tv-find-bar">
+    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+    <input type="search" id="tv-find-q" placeholder="Code TV, nom ou téléphone" autocomplete="off" spellcheck="false" aria-label="Rechercher un dossier par code TV, nom ou téléphone">
+  </label>
+  <div class="tv-find-list" id="tv-find-list" hidden></div>
+</div>
 <section class="tv-blocs" id="tv-blocs">
   <article class="hub-bloc b-tv-new" role="button" tabindex="0" data-tv="nouveaux">
     <span class="hub-bloc-tag">BLOC 01</span>
@@ -1128,7 +1162,7 @@ require __DIR__ . '/layout/header.php';
       <button type="button" class="hub-list-close" id="tv-close" aria-label="Fermer"><i class="fa-solid fa-xmark"></i></button>
     </div>
     <div class="tv-list-tools">
-      <input type="search" class="tv-search" id="tv-search" placeholder="Rechercher TV-XXX-XXX" autocomplete="off" spellcheck="false">
+      <input type="search" class="tv-search" id="tv-search" placeholder="Code TV, nom ou téléphone" autocomplete="off" spellcheck="false">
     </div>
     <div class="hub-list-body" id="tv-body"></div>
     <div class="tv-list-foot">
@@ -1537,13 +1571,28 @@ require __DIR__ . '/layout/header.php';
   function normCode(s) {
     return String(s || '').toUpperCase().replace(/\s+/g, '');
   }
+  function foldText(s) {
+    return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+  function digitsOnly(s) {
+    return String(s || '').replace(/\D+/g, '');
+  }
+  function matchesQuery(r, raw) {
+    var q = String(raw || '').trim();
+    if (!q) return true;
+    var qCode = normCode(q);
+    if (qCode && normCode(r.code).indexOf(qCode) !== -1) return true;
+    if (q.length < 2) return false;
+    if (foldText(r.nom).indexOf(foldText(q)) !== -1) return true;
+    var qd = digitsOnly(q);
+    if (qd.length >= 4 && digitsOnly(r.tel).indexOf(qd) !== -1) return true;
+    return false;
+  }
   function filteredRows() {
     var rows = lists[currentKey] || [];
-    var q = normCode(searchEl ? searchEl.value : '');
-    if (!q) return rows.slice();
-    return rows.filter(function (r) {
-      return normCode(r.code).indexOf(q) !== -1;
-    });
+    var q = searchEl ? searchEl.value : '';
+    if (!String(q).trim()) return rows.slice();
+    return rows.filter(function (r) { return matchesQuery(r, q); });
   }
   function setMailStatus(msg, kind) {
     if (!mailStatus) return;
@@ -1560,7 +1609,7 @@ require __DIR__ . '/layout/header.php';
       ? (total + ' dossier(s).')
       : (visibleRows.length + ' / ' + total + ' dossier(s) filtrés.');
     if (!visibleRows.length) {
-      body.innerHTML = '<p class="hub-list-empty">' + (total ? 'Aucun code TV ne correspond.' : 'Aucun dossier dans ce bloc.') + '</p>';
+      body.innerHTML = '<p class="hub-list-empty">' + (total ? 'Aucun dossier pour ce code, ce nom ou ce numéro.' : 'Aucun dossier dans ce bloc.') + '</p>';
     } else {
       body.innerHTML = visibleRows.map(function (r, i) {
         var meta = [r.tel, r.email, r.date, r.type].filter(Boolean).join(' · ');
@@ -1656,6 +1705,61 @@ require __DIR__ . '/layout/header.php';
       paintList();
     });
   }
+  var findQ = document.getElementById('tv-find-q');
+  var findList = document.getElementById('tv-find-list');
+  var findHits = [];
+  function paintFind() {
+    if (!findQ || !findList) return;
+    var q = String(findQ.value || '').trim();
+    if (q.length < 2) {
+      findHits = [];
+      findList.hidden = true;
+      findList.innerHTML = '';
+      return;
+    }
+    findHits = [];
+    Object.keys(titles).forEach(function (key) {
+      (lists[key] || []).forEach(function (r) {
+        if (matchesQuery(r, q)) findHits.push({ row: r, bloc: key });
+      });
+    });
+    findHits = findHits.slice(0, 20);
+    findList.hidden = false;
+    if (!findHits.length) {
+      findList.innerHTML = '<p class="tv-find-empty">Aucun dossier pour ce code, ce nom ou ce numéro.</p>';
+      return;
+    }
+    findList.innerHTML = findHits.map(function (item, i) {
+      var r = item.row;
+      var sub = esc(r.nom || '—') + (r.tel ? ' · ' + esc(r.tel) : '');
+      return '<button type="button" class="tv-find-row" data-find-i="' + i + '">'
+        + '<span class="tv-find-code">' + esc(r.code) + '</span>'
+        + '<span class="tv-find-bloc">' + esc(titles[item.bloc] || '') + '</span>'
+        + '<span class="tv-find-sub">' + sub + '</span></button>';
+    }).join('');
+    findList.querySelectorAll('[data-find-i]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var item = findHits[parseInt(btn.getAttribute('data-find-i'), 10)];
+        if (!item) return;
+        findList.hidden = true;
+        openCard(item.row);
+      });
+    });
+  }
+  if (findQ) {
+    findQ.addEventListener('input', paintFind);
+    findQ.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      var first = findList && findList.querySelector('[data-find-i]');
+      if (first) first.click();
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var box = document.getElementById('tv-find');
+    if (!box || !findList || box.contains(e.target)) return;
+    findList.hidden = true;
+  });
   if (mailBtn) mailBtn.addEventListener('click', function () { runMailCampaign(); });
   document.getElementById('tv-blocs').addEventListener('click', function (e) {
     var bloc = e.target.closest('[data-tv]');
