@@ -1,6 +1,6 @@
 <aside id="admin-sidebar" class="sidebar">
   <div class="side-brand">
-    <img src="https://paisiblefly.com/logo.jpg" alt="Paisible Fly" />
+    <img src="https://paisiblefly.com/logo.jpg" alt="Paisible Fly" width="40" height="40" style="width:40px;height:40px;object-fit:cover;border-radius:10px" />
     <div>
       <p class="agency">Paisible Fly</p>
       <p class="role"><?= htmlspecialchars((string) ($_SESSION['pf_admin_role'] ?? 'Directeur')) ?></p>
