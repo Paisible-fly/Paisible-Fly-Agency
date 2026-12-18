@@ -1767,6 +1767,16 @@ require __DIR__ . '/layout/header.php';
   });
   document.getElementById('tv-close').addEventListener('click', closeList);
   document.getElementById('tv-veil').addEventListener('click', closeList);
+  var openCode = '';
+  try {
+    openCode = new URLSearchParams(window.location.search).get('dossier') || '';
+  } catch (e) {
+    openCode = '';
+  }
+  openCode = String(openCode).toUpperCase().replace(/\s+/g, '');
+  if (/^TV-\d{3}-\d{3}$/.test(openCode)) {
+    openCard({ code: openCode });
+  }
 })();
 </script>
 <div id="tv-pay-pop" role="dialog" aria-modal="true" aria-labelledby="tv-pay-msg">

@@ -1306,9 +1306,11 @@ window.PF_RDV_BOOT = <?= $rdvJson ?>;
     var dosBox = $('rdv-fiche-dossier');
     if (dosBox) {
       if (/^(EEC|PP|PS|PB|AB|OE|DV|TV|TC|TA|BH|BB|AV|AT|V|B|N|P)-\d{3}-\d{3}$/.test(dos)) {
-        var href = /^(OE|AT|AB)-/.test(dos)
-          ? ('/offre-emploi.php?dossier=' + encodeURIComponent(dos))
-          : ('https://paisiblefly.com/checking?code=' + encodeURIComponent(dos));
+        var href = /^TV-/.test(dos)
+          ? ('https://admin.paisiblefly.com/tombola-visa.php?dossier=' + encodeURIComponent(dos))
+          : (/^(OE|AT|AB)-/.test(dos)
+            ? ('/offre-emploi.php?dossier=' + encodeURIComponent(dos))
+            : ('https://paisiblefly.com/checking?code=' + encodeURIComponent(dos)));
         dosBox.innerHTML = '<a class="rdv-dossier-link" href="' + href + '">' + esc(dos) + '</a>';
       } else {
         dosBox.textContent = dos || '—';
