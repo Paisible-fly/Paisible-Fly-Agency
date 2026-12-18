@@ -3353,8 +3353,9 @@ if (!$pfMsgBureau) {
     #pf-job-share .pf-share-menu button:hover{background:#f8fafc}
     #pfJobShareToast{position:fixed;z-index:47;left:50%;bottom:max(24px, env(safe-area-inset-bottom));transform:translateX(-50%);background:#0b3d6e;color:#fff;border-radius:999px;padding:10px 16px;font:700 .86rem "Segoe UI",sans-serif}
     @media(max-width:900px){
-      #pf-job-share{top:calc(max(48px, env(safe-area-inset-top)) + 8px);z-index:74}
-      body.app.is-form #pf-job-share{display:none !important}
+      #pf-job-share{top:14px;right:max(12px, env(safe-area-inset-right));z-index:80}
+      body.app.is-app #pf-job-share{top:calc(max(36px, env(safe-area-inset-top)) + 10px)}
+      body.app.is-form #pf-job-share{display:flex !important}
       #pf-job-share .pf-share-btn{height:42px;padding:0 14px;background:#fff;color:#e10600;box-shadow:0 8px 20px rgba(15,23,42,.28)}
       #pf-job-share .pf-share-btn i{color:#e10600}
     }
