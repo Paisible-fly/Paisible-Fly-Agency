@@ -219,6 +219,52 @@ class PfRdvMails
         ];
     }
 
+    /** E-mail client quand l’admin prend le rendez-vous depuis un dossier Tombola Visa. */
+    public static function confirmTombolaAdmin(array $appt): array
+    {
+        self::ensureTemplates();
+        $nom = self::h($appt['nom'] ?? '');
+        $date = self::h(self::fmtDate((string) ($appt['date_rdv'] ?? '')));
+        $heure = self::h($appt['heure_rdv'] ?? '');
+        $code = (string) ($appt['code'] ?? '');
+        $cancel = self::cancelUrlDirect($code);
+        $wa = 'https://wa.me/12063363900';
+        $inner = '';
+        if (class_exists('PfMailTemplates', false)) {
+            $inner .= PfMailTemplates::p('Bonjour <strong>' . $nom . '</strong>,');
+            $inner .= PfMailTemplates::p(
+                'L’agence a pris un rendez-vous pour vous le <strong>' . $date . '</strong> à <strong>' . $heure . '</strong>.'
+            );
+            $inner .= PfMailTemplates::p('Merci d’arriver <strong>10 minutes avant</strong> l’heure du rendez-vous.');
+            $inner .= PfMailTemplates::p('En cas d’empêchement, vous pouvez annuler le rendez-vous via le bouton ci-dessous.');
+            $inner .= PfMailTemplates::ctaBtn('Annuler le rendez-vous', $cancel, 'urgent');
+            $inner .= PfMailTemplates::noteBox(
+                '📍 <strong>Adresse :</strong> 110, Av. Lokolela, Immeuble Voici l’homme, 2ème niveau – Kinshasa.<br>'
+                . '💬 <strong>WhatsApp :</strong> <a href="' . self::h($wa) . '" style="color:#0b3d6e;font-weight:800;">+1 (206) 336-3900</a><br>'
+                . '☎ <strong>Tél. fixe :</strong> +243 84 444 4486',
+                'info'
+            );
+        } else {
+            $inner = '<p>Bonjour ' . $nom . ',</p>'
+                . '<p>L’agence a pris un rendez-vous pour vous le <strong>' . $date . '</strong> à <strong>' . $heure . '</strong>.</p>'
+                . '<p>Merci d’arriver <strong>10 minutes avant</strong> l’heure du rendez-vous.</p>'
+                . '<p>En cas d’empêchement, vous pouvez annuler le rendez-vous via le bouton ci-dessous.</p>'
+                . '<p><a href="' . self::h($cancel) . '">Annuler le rendez-vous</a></p>'
+                . '<p>110, Av. Lokolela, Immeuble Voici l’homme, 2ème niveau – Kinshasa.<br>'
+                . 'WhatsApp : +1 (206) 336-3900<br>Tél. fixe : +243 84 444 4486</p>';
+        }
+        $plainNom = trim((string) ($appt['nom'] ?? ''));
+        $plainDate = self::fmtDate((string) ($appt['date_rdv'] ?? ''));
+        $plainHeure = trim((string) ($appt['heure_rdv'] ?? ''));
+        return [
+            'subject' => 'Prise de Rendez-vous',
+            'html' => self::wrap('Prise de Rendez-vous', $inner, 'navy'),
+            'alt' => 'Bonjour ' . $plainNom . ', l’agence a pris un rendez-vous pour vous le ' . $plainDate
+                . ' à ' . $plainHeure . '. Arrivez 10 minutes avant. Annuler : ' . $cancel
+                . '. Adresse : 110, Av. Lokolela, Immeuble Voici l’homme, 2ème niveau – Kinshasa. WhatsApp +1 (206) 336-3900. Tél. fixe +243 84 444 4486.',
+        ];
+    }
+
     /** Notification agence – nouvelle réservation */
     public static function confirmAgency(array $appt): array
     {

@@ -332,7 +332,8 @@ class PfRdvBook
         }
         $fromWork = strtolower(trim((string) ($input['embed'] ?? ''))) === 'work'
             || strpos($source, 'work') !== false;
-        if ($workAgent !== '' && $pour === '') {
+        $fromTombolaAdmin = $source === 'admin_tombola';
+        if ($workAgent !== '' && $pour === '' && !$fromTombolaAdmin) {
             $pour = 'moi';
         }
         $adresse = trim((string) ($input['adresse'] ?? ''));
@@ -545,7 +546,9 @@ class PfRdvBook
             }
             }
             try {
-                if (($pour === 'client' || $pour === 'parrain') && $workAgent !== '') {
+                if ($source === 'admin_tombola' && class_exists('PfRdvMails', false) && method_exists('PfRdvMails', 'confirmTombolaAdmin')) {
+                    $tplC = PfRdvMails::confirmTombolaAdmin($apptData);
+                } elseif (($pour === 'client' || $pour === 'parrain') && $workAgent !== '') {
                     $tplC = self::workGuestMail($pour, $apptData, $workAgent);
                 } elseif (class_exists('PfRdvMails', false)) {
                     $tplC = PfRdvMails::confirmClient($apptData);
@@ -558,6 +561,12 @@ class PfRdvBook
                 $m = PfMail::createMailer();
                 $m->clearAddresses();
                 $m->clearBCCs();
+                if ($source === 'admin_tombola' && method_exists($m, 'setFrom')) {
+                    $fromAddr = trim((string) ($m->From ?? ''));
+                    if ($fromAddr !== '') {
+                        $m->setFrom($fromAddr, 'Paisible Fly - Agency');
+                    }
+                }
                 $m->addAddress($email, $nom);
                 $m->Subject = (string) ($tplC['subject'] ?? 'Confirmation RDV');
                 $m->isHTML(true);
@@ -604,7 +613,9 @@ class PfRdvBook
                         ? PfRdvMails::fmtDate($dateRdv)
                         : $dateRdv;
                     $adminBody = $nom . ' — ' . $code . ' le ' . $fmt . ' à ' . $heureRdv . '.';
-                    if ($pour === 'moi' && $workAgent !== '') {
+                    if ($source === 'admin_tombola') {
+                        $adminBody = 'Vous venez de prendre rendez-vous pour un client du dossier ' . ($dossier !== '' ? $dossier : $code);
+                    } elseif ($pour === 'moi' && $workAgent !== '') {
                         $adminBody = 'Votre agent ' . $workAgent . ' a pris un rendez-vous lui-même';
                     } elseif ($pour === 'client' && $workAgent !== '') {
                         $adminBody = 'L\'agent ' . $workAgent . ' vient de prendre un rendez-vous pour un client lié avec le dossier ' . ($dossier !== '' ? $dossier : $code);
@@ -638,7 +649,9 @@ class PfRdvBook
                 require_once $root . '/includes/PfWorkNotif.php';
                 if (class_exists('PfWorkNotif', false)) {
                     $who = trim($nom . ($dossier !== '' ? ' / ' . $dossier : ''));
-                    if ($pour === 'client') {
+                    if ($source === 'admin_tombola') {
+                        $workBody = 'L\'administration vient de prendre un rendez-vous pour votre client ' . ($dossier !== '' ? $dossier : $code);
+                    } elseif ($pour === 'client') {
                         $workBody = 'Votre prise de rendez-vous pour le client ' . $who . ' a été enregistrée avec succès';
                     } elseif ($pour === 'parrain') {
                         $workBody = 'Votre prise de rendez-vous pour l\'agent parrainé ' . $who . ' a été enregistrée avec succès';

@@ -539,6 +539,82 @@ if ($pfTvAjax === 'mail_one' && strtoupper((string) ($_SERVER['REQUEST_METHOD'] 
     ), JSON_UNESCAPED_UNICODE);
     exit;
 }
+if ($pfTvAjax === 'rdv_slots' || ($pfTvAjax === 'rdv_book' && strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) === 'POST')) {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    try {
+        pf_sub_require('includes/PfRdvBook.php');
+    } catch (Throwable $eReq) {
+    }
+    if (!class_exists('PfRdvBook', false)) {
+        echo json_encode(array('success' => false, 'message' => 'Module rendez-vous indisponible.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if ($pfTvAjax === 'rdv_slots') {
+        $date = trim((string) ($_GET['date'] ?? $_POST['date'] ?? ''));
+        $slots = array();
+        $holiday = null;
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            try {
+                $slots = PfRdvBook::slotsForDate($date);
+                $dt = DateTime::createFromFormat('Y-m-d', $date, new DateTimeZone('Africa/Kinshasa'));
+                if ($dt instanceof DateTime) {
+                    $holiday = PfRdvBook::holidayLabel($dt);
+                }
+            } catch (Throwable $eSlots) {
+                $slots = array();
+            }
+        }
+        echo json_encode(array(
+            'success' => true,
+            'date' => $date,
+            'slots' => $slots,
+            'holiday' => $holiday,
+            'holidays' => PfRdvBook::rdcLegalHolidays(),
+        ), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $code = strtoupper(trim((string) ($_POST['code'] ?? '')));
+    $date = trim((string) ($_POST['date_rdv'] ?? ''));
+    $heure = trim((string) ($_POST['heure_rdv'] ?? ''));
+    if (!preg_match('/^TV-\d{3}-\d{3}$/', $code)) {
+        echo json_encode(array('success' => false, 'message' => 'Code dossier invalide.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $row = pf_tv_read($code);
+    if (!is_array($row)) {
+        echo json_encode(array('success' => false, 'message' => 'Dossier introuvable.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $pl = is_array($row['payload'] ?? null) ? $row['payload'] : array();
+    $nom = trim((string) ($pl['nom_complet'] ?? ''));
+    if ($nom === '') {
+        $nom = trim((string) (($pl['prenom'] ?? '') . ' ' . ($pl['nom'] ?? '')));
+    }
+    if ($nom === '') {
+        $nom = trim((string) ($row['nom'] ?? ''));
+    }
+    $email = trim((string) ($pl['email'] ?? ($row['email'] ?? '')));
+    $tel = trim((string) ($pl['telephone'] ?? ($pl['whatsapp'] ?? ($row['telephone'] ?? ''))));
+    if ($tel === '') {
+        $tel = pf_tv_phone_in($pl);
+    }
+    $agent = pf_tv_provenance($row);
+    $work = preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $agent) === 1 ? $agent : '';
+    $booked = PfRdvBook::book(array(
+        'nom' => $nom,
+        'email' => $email,
+        'telephone' => $tel,
+        'objet' => 'Tombola Visa',
+        'date_rdv' => $date,
+        'heure_rdv' => $heure,
+        'dossier' => $code,
+        'message' => 'Rendez-vous pris par l’administration pour le dossier ' . $code,
+        'work_agent' => $work,
+    ), 'admin_tombola');
+    echo json_encode($booked, JSON_UNESCAPED_UNICODE);
+    exit;
+}
 if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' || $pfTvAjax === 'bloc' || $pfTvAjax === 'frais' || $pfTvAjax === 'fiche' || $pfTvAjax === 'presence') {
     $code = strtoupper(trim((string) ($_GET['code'] ?? $_POST['code'] ?? '')));
     $row = pf_tv_read($code);
@@ -1075,6 +1151,30 @@ require __DIR__ . '/layout/header.php';
 #tv-pay-ok,#tv-pay-done{background:#16a34a}
 #tv-pay-no{background:#64748b}
 #tv-pay-done{display:block;width:100%;min-height:44px;border:0;border-radius:999px;color:#fff;font-weight:800;cursor:pointer}
+#tv-rdv-pop{position:fixed;inset:0;z-index:95;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(8,16,48,.45)}
+#tv-rdv-pop.is-on{display:flex}
+.tv-rdv-card{width:min(460px,100%);max-height:min(92vh,720px);overflow:auto;background:#fff;border-radius:18px;padding:18px 16px 16px;box-shadow:0 18px 44px rgba(11,61,110,.28)}
+.tv-rdv-card h3{margin:0;color:#0b3d6e}
+.tv-rdv-who{margin:.2rem 0 .75rem;color:#475569;font-size:.82rem;font-weight:700}
+.tv-rdv-nav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.35rem}
+.tv-rdv-nav strong{color:#0b3d6e;text-transform:capitalize;font-size:.95rem}
+.tv-rdv-nav button{border:1px solid #cbd5e1;background:#fff;border-radius:8px;width:32px;height:32px;cursor:pointer;font-weight:800;color:#0b3d6e}
+.tv-rdv-dow,.tv-rdv-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.tv-rdv-dow span{text-align:center;font-size:.65rem;font-weight:800;color:#94a3b8;text-transform:uppercase}
+.tv-rdv-cell{border:1px solid #e2e8f0;background:#f8fafc;border-radius:8px;min-height:36px;font-size:.78rem;font-weight:750;cursor:pointer;color:#0f172a}
+.tv-rdv-cell.is-out,.tv-rdv-cell.is-closed{opacity:.35;cursor:not-allowed;background:#f1f5f9}
+.tv-rdv-cell.is-today{box-shadow:inset 0 0 0 1.5px #0ea5e9}
+.tv-rdv-cell.is-sel{background:linear-gradient(135deg,#0b3d6e,#1565c0);color:#fff;border-color:#0b3d6e}
+.tv-rdv-slots{display:flex;flex-wrap:wrap;gap:.4rem;margin:.7rem 0 .45rem;min-height:42px}
+.tv-rdv-slot{border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:.35rem .7rem;font-weight:800;font-size:.78rem;cursor:pointer;color:#0b3d6e}
+.tv-rdv-slot.is-on{background:#0b3d6e;color:#fff;border-color:#0b3d6e}
+.tv-rdv-note{margin:0 0 .55rem;min-height:1.1em;font-size:.78rem;font-weight:700;color:#be123c}
+.tv-rdv-note.is-ok{color:#15803d}
+.tv-rdv-actions{display:flex;gap:10px}
+.tv-rdv-actions button{flex:1;min-height:44px;border:0;border-radius:999px;color:#fff;font-weight:800;cursor:pointer}
+#tv-rdv-ok{background:#16a34a}
+#tv-rdv-ok:disabled{opacity:.55;cursor:not-allowed}
+#tv-rdv-no{background:#64748b}
 .tv-io-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.9rem;margin-top:.85rem}
 .tv-io{background:#fff;border:1px solid #e2e8f0;border-radius:1.1rem;padding:.95rem 1rem 1.1rem}
 .tv-io h3{margin:0;color:#0b3d6e}
@@ -1320,7 +1420,7 @@ require __DIR__ . '/layout/header.php';
       + stBtn('approuve', 'Dossier Approuvé')
       + '</div>'
       + '<div class="tv-pay-btns">'
-      + '<button type="button" class="tv-pay-btn">Envoyer le contrat</button>'
+      + '<button type="button" class="tv-pay-btn" id="tv-rdv-btn" data-code="' + esc(d.code) + '" data-nom="' + esc(d.nom || '') + '">Rendez-vous</button>'
       + '<button type="button" class="tv-pay-btn' + (d.frais_paid ? ' is-on' : '') + '" id="tv-frais-btn">Frais de participation</button>'
       + '<button type="button" class="tv-pay-btn">Acompte</button>'
       + '<button type="button" class="tv-pay-btn' + (d.presence_ok ? ' is-on' : '') + (presenceLocked ? ' is-locked' : '') + '" id="tv-presence-btn" data-code="' + esc(d.code) + '" data-on="' + (d.presence_ok ? '1' : '0') + '" data-bloc="' + esc(d.bloc || '') + '" data-locked="' + (presenceLocked ? '1' : '0') + '" data-lock-msg="' + esc(presenceLockMsg) + '">' + (d.presence_ok ? 'Présence approuvé' : 'Présence') + '</button>'
@@ -1779,6 +1879,25 @@ require __DIR__ . '/layout/header.php';
   }
 })();
 </script>
+<div id="tv-rdv-pop" role="dialog" aria-modal="true" aria-labelledby="tv-rdv-title" hidden>
+  <div class="tv-rdv-card">
+    <h3 id="tv-rdv-title">Rendez-vous</h3>
+    <p class="tv-rdv-who" id="tv-rdv-who"></p>
+    <div class="tv-rdv-nav">
+      <button type="button" id="tv-rdv-prev" aria-label="Mois précédent">‹</button>
+      <strong id="tv-rdv-label">—</strong>
+      <button type="button" id="tv-rdv-next" aria-label="Mois suivant">›</button>
+    </div>
+    <div class="tv-rdv-dow" aria-hidden="true"><span>Lun</span><span>Mar</span><span>Mer</span><span>Jeu</span><span>Ven</span><span>Sam</span><span>Dim</span></div>
+    <div class="tv-rdv-grid" id="tv-rdv-grid"></div>
+    <div class="tv-rdv-slots" id="tv-rdv-slots"></div>
+    <p class="tv-rdv-note" id="tv-rdv-note"></p>
+    <div class="tv-rdv-actions">
+      <button type="button" id="tv-rdv-ok" disabled>Valider</button>
+      <button type="button" id="tv-rdv-no">Fermer</button>
+    </div>
+  </div>
+</div>
 <div id="tv-pay-pop" role="dialog" aria-modal="true" aria-labelledby="tv-pay-msg">
   <div class="tv-pay-card">
     <p id="tv-pay-msg"></p>
@@ -1799,6 +1918,187 @@ require __DIR__ . '/layout/header.php';
   if (no && pop) no.addEventListener('click', closePay);
   var done = document.getElementById('tv-pay-done');
   if (done) done.addEventListener('click', closePay);
+})();
+</script>
+<script>
+(function () {
+  var pop = document.getElementById('tv-rdv-pop');
+  var grid = document.getElementById('tv-rdv-grid');
+  var slotsBox = document.getElementById('tv-rdv-slots');
+  var note = document.getElementById('tv-rdv-note');
+  var who = document.getElementById('tv-rdv-who');
+  var label = document.getElementById('tv-rdv-label');
+  var ok = document.getElementById('tv-rdv-ok');
+  var no = document.getElementById('tv-rdv-no');
+  if (!pop || !grid || !ok) return;
+  var holidays = {};
+  var cal = new Date();
+  var selDate = '';
+  var selSlot = '';
+  var currentCode = '';
+  var busy = false;
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function ymd(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function monthLabel(d) {
+    try { return d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); }
+    catch (e) { return (d.getMonth() + 1) + '/' + d.getFullYear(); }
+  }
+  function setNote(text, okState) {
+    if (!note) return;
+    note.textContent = text || '';
+    note.classList.toggle('is-ok', !!okState);
+  }
+  function dayStatus(iso) {
+    var p = iso.split('-');
+    var d = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10));
+    if (d.getDay() === 0) return { closed: true };
+    if (holidays[iso]) return { closed: true };
+    var t = new Date(); t.setHours(0, 0, 0, 0);
+    var max = new Date(t.getTime()); max.setDate(max.getDate() + 30);
+    if (d < t || d > max) return { closed: true };
+    return { closed: false };
+  }
+  function paintCal() {
+    if (label) label.textContent = monthLabel(cal);
+    var y = cal.getFullYear(), m = cal.getMonth();
+    var first = new Date(y, m, 1);
+    var pad = (first.getDay() + 6) % 7;
+    var html = '';
+    var today = ymd(new Date());
+    for (var i = 0; i < 42; i++) {
+      var dd = new Date(y, m, 1 - pad + i);
+      var iso = ymd(dd);
+      var st = dayStatus(iso);
+      var cls = 'tv-rdv-cell';
+      if (dd.getMonth() !== m) cls += ' is-out';
+      if (st.closed) cls += ' is-closed';
+      if (iso === today) cls += ' is-today';
+      if (iso === selDate) cls += ' is-sel';
+      html += '<button type="button" class="' + cls + '" data-ymd="' + iso + '"' + (st.closed ? ' disabled' : '') + '>' + dd.getDate() + '</button>';
+    }
+    grid.innerHTML = html;
+  }
+  function loadSlots(iso) {
+    selSlot = '';
+    if (ok) ok.disabled = true;
+    if (slotsBox) slotsBox.innerHTML = '<span style="color:#94a3b8;font-size:.8rem">Chargement…</span>';
+    fetch('/tombola-visa.php?ajax=rdv_slots&date=' + encodeURIComponent(iso), { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j && j.holidays) holidays = j.holidays;
+        paintCal();
+        var slots = (j && j.slots) || [];
+        if (!slotsBox) return;
+        if (!slots.length) {
+          slotsBox.innerHTML = '<span style="color:#be123c;font-size:.8rem">' + (j && j.holiday ? ('Férié : ' + j.holiday) : 'Aucun créneau ce jour.') + '</span>';
+          return;
+        }
+        slotsBox.innerHTML = slots.map(function (hm) {
+          return '<button type="button" class="tv-rdv-slot" data-hm="' + hm + '">' + hm + '</button>';
+        }).join('');
+      })
+      .catch(function () {
+        if (slotsBox) slotsBox.innerHTML = '<span style="color:#be123c;font-size:.8rem">Créneaux indisponibles.</span>';
+      });
+  }
+  function openRdv(btn) {
+    currentCode = btn.getAttribute('data-code') || '';
+    var nom = btn.getAttribute('data-nom') || '';
+    selDate = '';
+    selSlot = '';
+    busy = false;
+    cal = new Date();
+    if (who) who.textContent = (nom ? nom + ' · ' : '') + currentCode;
+    setNote('', false);
+    if (ok) { ok.disabled = true; ok.textContent = 'Valider'; }
+    if (slotsBox) slotsBox.innerHTML = '';
+    pop.hidden = false;
+    pop.classList.add('is-on');
+    paintCal();
+    fetch('/tombola-visa.php?ajax=rdv_slots', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (j && j.holidays) holidays = j.holidays; paintCal(); })
+      .catch(function () {});
+  }
+  function closeRdv() {
+    if (busy) return;
+    pop.classList.remove('is-on');
+    pop.hidden = true;
+  }
+  document.addEventListener('click', function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest('#tv-rdv-btn') : null;
+    if (!btn) return;
+    e.preventDefault();
+    openRdv(btn);
+  });
+  grid.addEventListener('click', function (e) {
+    var cell = e.target && e.target.closest ? e.target.closest('.tv-rdv-cell') : null;
+    if (!cell || cell.disabled || busy) return;
+    selDate = cell.getAttribute('data-ymd') || '';
+    setNote('', false);
+    paintCal();
+    if (selDate) loadSlots(selDate);
+  });
+  if (slotsBox) {
+    slotsBox.addEventListener('click', function (e) {
+      var slot = e.target && e.target.closest ? e.target.closest('.tv-rdv-slot') : null;
+      if (!slot || busy) return;
+      selSlot = slot.getAttribute('data-hm') || '';
+      Array.prototype.forEach.call(slotsBox.querySelectorAll('.tv-rdv-slot'), function (el) {
+        el.classList.toggle('is-on', el === slot);
+      });
+      if (ok) ok.disabled = !(selDate && selSlot);
+    });
+  }
+  var prev = document.getElementById('tv-rdv-prev');
+  var next = document.getElementById('tv-rdv-next');
+  if (prev) prev.addEventListener('click', function () { if (busy) return; cal.setMonth(cal.getMonth() - 1); paintCal(); });
+  if (next) next.addEventListener('click', function () { if (busy) return; cal.setMonth(cal.getMonth() + 1); paintCal(); });
+  if (no) no.addEventListener('click', closeRdv);
+  pop.addEventListener('click', function (e) { if (e.target === pop) closeRdv(); });
+  ok.addEventListener('click', function () {
+    if (busy || !currentCode || !selDate || !selSlot) return;
+    busy = true;
+    ok.disabled = true;
+    setNote('', false);
+    var load = document.getElementById('pf-load');
+    var loadText = load ? load.querySelector('.pf-ld-text') : null;
+    var prevText = loadText ? loadText.textContent : '';
+    var started = Date.now();
+    if (load) {
+      if (loadText) loadText.textContent = 'Prise du rendez-vous…';
+      load.setAttribute('aria-label', 'Prise du rendez-vous…');
+      load.classList.add('is-on');
+    }
+    var fd = new FormData();
+    fd.append('ajax', 'rdv_book');
+    fd.append('code', currentCode);
+    fd.append('date_rdv', selDate);
+    fd.append('heure_rdv', selSlot);
+    var req = fetch('/tombola-visa.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .catch(function () { return null; });
+    var wait = new Promise(function (resolve) { setTimeout(resolve, Math.max(0, 5000 - (Date.now() - started))); });
+    Promise.all([req, wait]).then(function (pack) {
+      if (loadText && prevText) loadText.textContent = prevText;
+      if (load) {
+        if (prevText) load.setAttribute('aria-label', prevText);
+        load.classList.remove('is-on');
+      }
+      busy = false;
+      var res = pack[0];
+      if (res && res.success) {
+        var when = selDate.split('-');
+        var shown = (when.length === 3 ? (when[2] + '/' + when[1] + '/' + when[0]) : selDate) + ' à ' + selSlot;
+        setNote('Rendez-vous ' + (res.code || '') + ' enregistré le ' + shown + '. Le client a reçu l’e-mail et le PDF.', true);
+        ok.textContent = 'Enregistré';
+        if (slotsBox) slotsBox.innerHTML = '';
+        return;
+      }
+      ok.disabled = false;
+      setNote((res && res.message) ? res.message : 'Enregistrement impossible.', false);
+    });
+  });
 })();
 </script>
 <?php
