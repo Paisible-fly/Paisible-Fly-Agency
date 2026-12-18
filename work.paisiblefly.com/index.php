@@ -795,6 +795,14 @@ function pf_work_parrain_usd(string $agent, float $encaissement): float
     return round(max(0, $encaissement) * 0.05, 2);
 }
 
+/** Total net : encaissement moins parrain, puis moins 8 % de ce qui reste. */
+function pf_work_net_usd(float $encaissement, float $parrain): float
+{
+    $reste = round(max(0, $encaissement - $parrain), 2);
+    $part = round($reste * 0.08, 2);
+    return round(max(0, $reste - $part), 2);
+}
+
 /** 10 dossiers ou plus : 100 %. De 6 à 9 : 80 %. De 1 à 5 : 30 %. Aucun : 0 %. */
 function pf_work_session_level(int $count): int
 {
@@ -2944,12 +2952,15 @@ if ($user && (string) ($_GET['ajax'] ?? '') === 'encaissement') {
     $code = (string) ($user['code'] ?? '');
     $amount = pf_work_encaissement($code);
     $parrain = pf_work_parrain_usd($code, $amount);
+    $net = pf_work_net_usd($amount, $parrain);
     echo json_encode(array(
         'success' => true,
         'amount' => $amount,
-        'label' => pf_work_pay_label($amount),
+        'label' => pf_work_pay_label($amount) . ' $',
         'parrain' => $parrain,
         'parrain_label' => pf_work_pay_label($parrain) . ' $',
+        'net' => $net,
+        'net_label' => pf_work_pay_label($net) . ' $',
         'parraine' => pf_work_a_parrain($code),
     ), JSON_UNESCAPED_UNICODE);
     exit;
@@ -3959,7 +3970,7 @@ if (!$pfMsgBureau) {
           <div class="pay-kpis">
             <article class="pay-kpi is-cash pay-rise" style="--pay-d:0ms">
               <span class="pay-ico"><i class="fa-solid fa-dollar-sign"></i></span>
-              <div><small>Encaissement</small><strong><span id="pay-encaissement" data-pay-count="0" data-pay-dec="2" data-pay-pad="2">00.00</span> <span class="pay-up"><i class="fa-solid fa-arrow-up"></i> 32,8%</span></strong></div>
+              <div><small>Encaissement</small><strong><span id="pay-encaissement" data-pay-count="0" data-pay-dec="2" data-pay-pad="2" data-pay-suffix=" $">00.00 $</span> <span class="pay-up"><i class="fa-solid fa-arrow-up"></i> 32,8%</span></strong></div>
               <svg class="pay-spark" viewBox="0 0 124 74" aria-hidden="true"><path d="M6 54 C28 52 36 28 56 30 C74 32 82 16 112 10" fill="none" stroke="#2563eb" stroke-width="3.5" stroke-linecap="round"/><path d="M96 4 L116 10 L100 26" fill="none" stroke="#2563eb" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="56" cy="30" r="4" fill="#3b82f6"/></svg>
             </article>
             <article class="pay-kpi is-parrain pay-rise" style="--pay-d:70ms">
@@ -3971,10 +3982,10 @@ if (!$pfMsgBureau) {
           <div class="pay-grid">
             <div class="pay-col">
               <article class="pay-card pay-rise" style="--pay-d:210ms">
-                <div class="pay-card-top"><h3 class="pay-h"><i class="fa-solid fa-cart-shopping"></i> Sessions de la boutique</h3><button class="pay-pill is-link" type="button">Voir le rapport <i class="fa-solid fa-arrow-right pay-shift"></i></button></div>
+                <div class="pay-card-top"><h3 class="pay-h"><i class="fa-solid fa-money-bill-wave"></i> Total Net</h3><button class="pay-pill is-link" type="button">Voir le rapport <i class="fa-solid fa-arrow-right pay-shift"></i></button></div>
                 <div class="pay-sessions">
                   <span class="pay-ico"><i class="fa-solid fa-user-group"></i></span>
-                  <div><small>Parrain</small><b data-pay-count="68">68</b></div>
+                  <div><small>Agent</small><b id="pay-net" data-pay-count="0" data-pay-dec="2" data-pay-pad="2" data-pay-suffix=" $">00.00 $</b></div>
                   <span class="pay-up"><i class="fa-solid fa-arrow-up"></i> 15,6%</span>
                   <span class="pay-side"><i class="fa-regular fa-calendar"></i> <b data-pay-count="26">26</b> <span class="pay-down"><i class="fa-solid fa-arrow-down"></i> 1,6%</span></span>
                 </div>
@@ -6761,6 +6772,13 @@ if (!$pfMsgBureau) {
       var pts = paySeries(payView.levels || []);
       var cash = paySeries(payView.money || []).map(function (pt, i) {
         var other = pts[i];
+        var moneyLevel = Number((payView.money || [])[days[i] - 1]) || 0;
+        if (moneyLevel <= 0) {
+          if (other && Math.abs(other.y - pt.y) < 8) {
+            return { x: pt.x, y: pt.y - 4, on: pt.on, i: pt.i };
+          }
+          return pt;
+        }
         if (other && Math.abs(other.y - pt.y) < 14) {
           return { x: pt.x, y: Math.max(8, pt.y - 14), on: pt.on, i: pt.i };
         }
@@ -6779,10 +6797,10 @@ if (!$pfMsgBureau) {
         return '<g class="pay-money-node" style="--node-d:' + (pt.i * 70 + 80) + 'ms"><circle cx="' + pt.x + '" cy="' + pt.y + '" r="7" fill="#fff" stroke="#16a34a" stroke-width="2"/><text x="' + pt.x + '" y="' + (pt.y + 3.2) + '" text-anchor="middle" fill="#16a34a" font-size="9" font-weight="800">$</text></g>';
       }).join('');
       plot.innerHTML = (area ? '<path class="pay-area" d="' + area + '" fill="url(#pay-fill-grad)"/>' : '')
+        + (money ? '<path class="pay-money" pathLength="1" stroke-dasharray="1" d="' + money + '" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>' : '')
+        + (money ? '<path class="pay-money" pathLength="1" stroke-dasharray="1" d="' + money + '" fill="none" stroke="#16a34a" stroke-width="3" stroke-linecap="round"/>' : '')
         + (line ? '<path class="pay-line" pathLength="1" stroke-dasharray="1" d="' + line + '" fill="none" stroke="url(#pay-line-grad)" stroke-width="3" stroke-linecap="round"/>' : '')
         + nodes
-        + (money ? '<path class="pay-money" pathLength="1" stroke-dasharray="1" d="' + money + '" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>' : '')
-        + (money ? '<path class="pay-money" pathLength="1" stroke-dasharray="1" d="' + money + '" fill="none" stroke="#16a34a" stroke-width="3" stroke-linecap="round"/>' : '')
         + dollars;
     }
     function paintPayCal() {
@@ -6923,10 +6941,13 @@ if (!$pfMsgBureau) {
         .then(function (j) {
           if (el && j && j.amount != null) el.setAttribute('data-pay-count', String(j.amount));
           if (parrain && j && j.parrain != null) parrain.setAttribute('data-pay-count', String(j.parrain));
+          var netEl = document.getElementById('pay-net');
+          if (netEl && j && j.net != null) netEl.setAttribute('data-pay-count', String(j.net));
           var pay = document.getElementById('work-pay');
           if (pay && !pay.hidden) {
             payCountOne(el);
             payCountOne(parrain);
+            payCountOne(netEl);
           }
         })
         .catch(function () {});
