@@ -3579,7 +3579,16 @@ if (!$pfMsgBureau) {
     .pay-sessions b{display:block;color:#17233f;font-size:2rem;line-height:1}
     .pay-side{margin-left:auto;padding-left:16px;border-left:1px solid #e6edf7;color:#17233f;font-size:1.15rem;font-weight:800;display:flex;align-items:center;gap:8px}
     .pay-side i{color:#8b95ad}
-    .pay-chart{width:100%;height:158px;margin-top:8px;display:block}
+    .pay-chart{width:100%;height:176px;margin-top:8px;display:block}
+    #pay-chart-card .pay-time-title{display:flex;align-items:center;gap:10px;margin:0;color:#17233f;font-size:1.05rem;font-weight:800}
+    #pay-chart-card .pay-time-ico{width:36px;height:36px;border-radius:12px;background:linear-gradient(180deg,#60a5fa,#1d4ed8);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:.95rem;box-shadow:0 8px 16px rgba(37,99,235,.35);flex:none}
+    #pay-chart-card .pay-time-bar{width:1px;height:22px;background:#d5e0ef;flex:none}
+    #pay-chart-card .pay-pill{background:#fff;color:#1e3a8a;border:1px solid #e7eef8;box-shadow:0 8px 18px rgba(37,99,235,.08);border-radius:14px}
+    #pay-chart-card .pay-legend{gap:8px}
+    #pay-chart-card .pay-chip{display:inline-flex;align-items:center;gap:6px;background:#f3f6fb;border-radius:999px;padding:5px 10px;color:#1e2a44;font-weight:750}
+    #pay-chart-card .pay-days > button{background:#fff;border:1px solid #e7eef8;box-shadow:0 4px 10px rgba(37,99,235,.06);color:#64748b}
+    #pay-chart-card .pay-day-list button{width:auto;min-width:28px;height:36px;padding:0 6px;border-radius:12px;background:transparent;border:0;box-shadow:none;color:#1e2a44}
+    #pay-chart-card .pay-day-list button.is-on{background:#2563eb;color:#fff;min-width:44px;padding:0 12px;border-radius:14px;box-shadow:0 8px 16px rgba(37,99,235,.32)}
     .pay-days{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:4px;color:#8b95ad;font-weight:750}
     .pay-days button{background:transparent;color:#8b95ad;width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;transition:background-color .28s ease,color .28s ease,transform .16s ease}
     .pay-days button.is-on{background:#2f6bff;color:#fff}
@@ -3629,12 +3638,12 @@ if (!$pfMsgBureau) {
     #work-pay .pay-board.is-live .pay-crown{animation:pay-float 2.2s ease-in-out infinite}
     #work-pay .pay-board.is-live .pay-up,#work-pay .pay-board.is-live .pay-down{animation:pay-pop .5s cubic-bezier(0.22,1,0.36,1) both;animation-delay:calc(var(--pay-d,0ms) + 180ms)}
     #work-pay .pay-board.is-live .pay-up i,#work-pay .pay-board.is-live .pay-down i{display:inline-block;animation:pay-float 2.6s ease-in-out infinite}
-    .pay-legend{display:flex;gap:14px;margin:8px 2px 0;color:#5b6b88;font-size:.75rem;font-weight:750}
+    .pay-legend{display:flex;gap:14px;margin:10px 2px 0;color:#5b6b88;font-size:.75rem;font-weight:750}
     .pay-legend b{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px}
     .pay-legend .is-blue{background:#2f6bff}
     .pay-legend .is-green{background:#16a34a}
     .pay-line{filter:drop-shadow(0 0 5px rgba(37,99,235,.65))}
-    .pay-money{filter:drop-shadow(0 0 5px rgba(22,163,74,.7))}
+    .pay-money{filter:drop-shadow(0 0 7px rgba(34,197,94,.9))}
     .pay-gauge-arc{filter:drop-shadow(0 0 6px rgba(37,99,235,.55))}
     .pay-line,.pay-money,.pay-gauge-arc{stroke-dashoffset:1}
     .pay-gauge-arc{stroke-dashoffset:58.19}
@@ -3992,14 +4001,14 @@ if (!$pfMsgBureau) {
               </article>
               <article class="pay-card pay-rise" id="pay-chart-card" style="--pay-d:350ms">
                 <div class="pay-card-top">
-                  <h3 class="pay-h"><i class="fa-regular fa-clock"></i> Sessions dans le temps</h3>
+                  <h3 class="pay-time-title"><span class="pay-time-ico"><i class="fa-regular fa-clock"></i></span><span class="pay-time-bar"></span> Sessions dans le temps</h3>
                   <div class="pay-month-wrap">
                     <button class="pay-pill" id="pay-month" type="button" aria-expanded="false" aria-haspopup="dialog"><i class="fa-regular fa-calendar"></i> <span id="pay-month-label"><?php $pfPayMonths = array('Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'); echo pf_h($pfPayMonths[(int) date('n') - 1]); ?></span> <i class="fa-solid fa-chevron-down"></i></button>
                     <div id="pay-cal" class="pay-cal" hidden role="dialog" aria-label="Choisir une date"></div>
                   </div>
                 </div>
-                <div class="pay-legend"><span><b class="is-blue"></b>Dossiers</span><span><b class="is-green"></b>Argent</span></div>
-                <svg class="pay-chart" id="pay-chart" viewBox="0 0 340 160" role="img" aria-label="Courbe des dossiers et de l’argent du mois">
+                <div class="pay-legend"><span class="pay-chip"><b class="is-blue"></b>Dossiers</span><span class="pay-chip"><b class="is-green"></b>Argent</span></div>
+                <svg class="pay-chart" id="pay-chart" viewBox="0 0 340 188" role="img" aria-label="Courbe des dossiers et de l’argent du mois">
                   <defs>
                     <linearGradient id="pay-line-grad" x1="0" y1="0" x2="1" y2="0">
                       <stop offset="0" stop-color="#7eb6ff"/>
@@ -4010,14 +4019,14 @@ if (!$pfMsgBureau) {
                       <stop offset="1" stop-color="#2f6bff" stop-opacity="0"/>
                     </linearGradient>
                   </defs>
-                  <line x1="54" y1="20" x2="328" y2="20" stroke="#e6eef8" stroke-width="1"/>
-                  <line x1="54" y1="56" x2="328" y2="56" stroke="#e6eef8" stroke-width="1"/>
-                  <line x1="54" y1="92" x2="328" y2="92" stroke="#e6eef8" stroke-width="1"/>
-                  <line x1="54" y1="128" x2="328" y2="128" stroke="#e6eef8" stroke-width="1"/>
-                  <text x="50" y="24" text-anchor="end" fill="#9aa6bd" font-size="10">100%</text>
-                  <text x="50" y="60" text-anchor="end" fill="#9aa6bd" font-size="10">80%</text>
-                  <text x="50" y="96" text-anchor="end" fill="#9aa6bd" font-size="10">30%</text>
-                  <text x="50" y="132" text-anchor="end" fill="#9aa6bd" font-size="10">0%</text>
+                  <line x1="54" y1="36" x2="328" y2="36" stroke="#e6eef8" stroke-width="1"/>
+                  <line x1="54" y1="72" x2="328" y2="72" stroke="#e6eef8" stroke-width="1"/>
+                  <line x1="54" y1="112" x2="328" y2="112" stroke="#e6eef8" stroke-width="1"/>
+                  <line x1="54" y1="152" x2="328" y2="152" stroke="#e6eef8" stroke-width="1"/>
+                  <text x="50" y="40" text-anchor="end" fill="#9aa6bd" font-size="10">100%</text>
+                  <text x="50" y="76" text-anchor="end" fill="#9aa6bd" font-size="10">80%</text>
+                  <text x="50" y="116" text-anchor="end" fill="#9aa6bd" font-size="10">30%</text>
+                  <text x="50" y="156" text-anchor="end" fill="#9aa6bd" font-size="10">0%</text>
                   <g id="pay-plot"></g>
                 </svg>
                 <div class="pay-days" id="pay-days">
@@ -6706,10 +6715,10 @@ if (!$pfMsgBureau) {
       payView = { year: year, month: month, start: win.start, focus: win.focus, levels: [], money: [] };
     }
     function payLevelY(level) {
-      if (level >= 100) return 20;
-      if (level >= 80) return 56;
-      if (level >= 30) return 92;
-      return 128;
+      if (level >= 100) return 36;
+      if (level >= 80) return 72;
+      if (level >= 30) return 112;
+      return 152;
     }
     function payVisibleDays() {
       payEnsure();
@@ -6757,7 +6766,7 @@ if (!$pfMsgBureau) {
         return days.map(function (d, i) {
           var level = Number(source[d - 1]) || 0;
           var x = days.length === 1 ? 190 : 72 + (244 * i / (days.length - 1));
-          return { x: Math.round(x), y: payLevelY(level), on: d === payView.focus, i: i };
+          return { x: Math.round(x), y: payLevelY(level), on: d === payView.focus, i: i, level: level };
         });
       }
       function payCurve(pts) {
@@ -6775,26 +6784,40 @@ if (!$pfMsgBureau) {
         var moneyLevel = Number((payView.money || [])[days[i] - 1]) || 0;
         if (moneyLevel <= 0) {
           if (other && Math.abs(other.y - pt.y) < 8) {
-            return { x: pt.x, y: pt.y - 4, on: pt.on, i: pt.i };
+            return { x: pt.x, y: pt.y - 4, on: pt.on, i: pt.i, level: pt.level };
           }
           return pt;
         }
         if (other && Math.abs(other.y - pt.y) < 14) {
-          return { x: pt.x, y: Math.max(8, pt.y - 14), on: pt.on, i: pt.i };
+          return { x: pt.x, y: Math.max(18, pt.y - 14), on: pt.on, i: pt.i, level: pt.level };
         }
         return pt;
       });
       var line = payCurve(pts);
       var money = payCurve(cash);
-      var area = pts.length ? line + ' L' + pts[pts.length - 1].x + ' 128 L' + pts[0].x + ' 128 Z' : '';
-      var nodes = pts.map(function (pt) {
-        var fill = pt.on ? '#1d4ed8' : '#fff';
-        var stroke = pt.on ? '#fff' : '#2f6bff';
-        var r = pt.on ? 5.5 : 4.5;
-        return '<circle class="pay-node" style="--node-d:' + (pt.i * 70) + 'ms" cx="' + pt.x + '" cy="' + pt.y + '" r="' + r + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.5"/>';
+      var base = payLevelY(0);
+      var area = pts.length ? line + ' L' + pts[pts.length - 1].x + ' ' + base + ' L' + pts[0].x + ' ' + base + ' Z' : '';
+      function payBadge(x, y, text, fill) {
+        var w = Math.max(28, text.length * 7 + 12);
+        return '<g><rect x="' + (x - w / 2) + '" y="' + (y - 8) + '" width="' + w + '" height="16" rx="8" fill="' + fill + '"/><text x="' + x + '" y="' + (y + 3.4) + '" text-anchor="middle" fill="#fff" font-size="9" font-weight="800">' + text + '</text></g>';
+      }
+      var nodes = pts.map(function (pt, i) {
+        var cashPt = cash[i];
+        var dot = '<circle cx="' + pt.x + '" cy="' + pt.y + '" r="5" fill="#fff" stroke="#2f6bff" stroke-width="2.5"/>';
+        if (cashPt && pt.level === 0 && cashPt.level === 0) {
+          return '<g class="pay-node" style="--node-d:' + (pt.i * 70) + 'ms">' + dot + '</g>';
+        }
+        var labelY = pt.y + 18;
+        if (!cashPt || cashPt.y > pt.y + 10) labelY = pt.y - 16;
+        if (labelY > base - 2) labelY = pt.y;
+        var labelX = labelY === pt.y ? pt.x - 24 : pt.x;
+        if (labelX < 62) labelX = pt.x + 24;
+        return '<g class="pay-node" style="--node-d:' + (pt.i * 70) + 'ms">' + dot + payBadge(labelX, labelY, pt.level + '%', '#2563eb') + '</g>';
       }).join('');
       var dollars = cash.map(function (pt) {
-        return '<g class="pay-money-node" style="--node-d:' + (pt.i * 70 + 80) + 'ms"><circle cx="' + pt.x + '" cy="' + pt.y + '" r="7" fill="#fff" stroke="#16a34a" stroke-width="2"/><text x="' + pt.x + '" y="' + (pt.y + 3.2) + '" text-anchor="middle" fill="#16a34a" font-size="9" font-weight="800">$</text></g>';
+        var labelY = pt.y - 16;
+        if (labelY < 12) labelY = pt.y + 18;
+        return '<g class="pay-money-node" style="--node-d:' + (pt.i * 70 + 80) + 'ms"><circle cx="' + pt.x + '" cy="' + pt.y + '" r="5.5" fill="#fff" stroke="#16a34a" stroke-width="2.5"/>' + payBadge(pt.x, labelY, pt.level + '%', '#16a34a') + '</g>';
       }).join('');
       plot.innerHTML = (area ? '<path class="pay-area" d="' + area + '" fill="url(#pay-fill-grad)"/>' : '')
         + (money ? '<path class="pay-money" pathLength="1" stroke-dasharray="1" d="' + money + '" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>' : '')
