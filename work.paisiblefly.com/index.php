@@ -6801,25 +6801,30 @@ if (!$pfMsgBureau) {
       var area = pts.length ? line + ' L' + pts[pts.length - 1].x + ' ' + base + ' L' + pts[0].x + ' ' + base + ' Z' : '';
       function payBadge(x, y, text, fill) {
         var w = Math.max(28, text.length * 7 + 12);
+        if (y < 12) y = 12;
+        if (y > base - 4) y = base - 8;
+        if (x < 66) x = 66;
+        if (x > 316) x = 316;
         return '<g><rect x="' + (x - w / 2) + '" y="' + (y - 8) + '" width="' + w + '" height="16" rx="8" fill="' + fill + '"/><text x="' + x + '" y="' + (y + 3.4) + '" text-anchor="middle" fill="#fff" font-size="9" font-weight="800">' + text + '</text></g>';
       }
+      var greenPos = cash.map(function (pt) {
+        return { x: pt.x, y: pt.y - 16 < 12 ? pt.y + 16 : pt.y - 16 };
+      });
       var nodes = pts.map(function (pt, i) {
-        var cashPt = cash[i];
         var dot = '<circle cx="' + pt.x + '" cy="' + pt.y + '" r="5" fill="#fff" stroke="#2f6bff" stroke-width="2.5"/>';
+        var cashPt = cash[i];
         if (cashPt && pt.level === 0 && cashPt.level === 0) {
           return '<g class="pay-node" style="--node-d:' + (pt.i * 70) + 'ms">' + dot + '</g>';
         }
-        var labelY = pt.y + 18;
-        if (!cashPt || cashPt.y > pt.y + 10) labelY = pt.y - 16;
-        if (labelY > base - 2) labelY = pt.y;
-        var labelX = labelY === pt.y ? pt.x - 24 : pt.x;
-        if (labelX < 62) labelX = pt.x + 24;
-        return '<g class="pay-node" style="--node-d:' + (pt.i * 70) + 'ms">' + dot + payBadge(labelX, labelY, pt.level + '%', '#2563eb') + '</g>';
+        var above = { x: pt.x, y: pt.y - 16 };
+        var green = greenPos[i];
+        var close = green && Math.abs(above.y - green.y) < 20 && Math.abs(pt.x - cashPt.x) < 10;
+        var pos = close ? { x: pt.x + 36, y: pt.y } : above;
+        return '<g class="pay-node" style="--node-d:' + (pt.i * 70) + 'ms">' + dot + payBadge(pos.x, pos.y, pt.level + '%', '#2563eb') + '</g>';
       }).join('');
-      var dollars = cash.map(function (pt) {
-        var labelY = pt.y - 16;
-        if (labelY < 12) labelY = pt.y + 18;
-        return '<g class="pay-money-node" style="--node-d:' + (pt.i * 70 + 80) + 'ms"><circle cx="' + pt.x + '" cy="' + pt.y + '" r="5.5" fill="#fff" stroke="#16a34a" stroke-width="2.5"/>' + payBadge(pt.x, labelY, pt.level + '%', '#16a34a') + '</g>';
+      var dollars = cash.map(function (pt, i) {
+        var pos = greenPos[i];
+        return '<g class="pay-money-node" style="--node-d:' + (pt.i * 70 + 80) + 'ms"><circle cx="' + pt.x + '" cy="' + pt.y + '" r="5.5" fill="#fff" stroke="#16a34a" stroke-width="2.5"/>' + payBadge(pos.x, pos.y, pt.level + '%', '#16a34a') + '</g>';
       }).join('');
       plot.innerHTML = (area ? '<path class="pay-area" d="' + area + '" fill="url(#pay-fill-grad)"/>' : '')
         + (money ? '<path class="pay-money" pathLength="1" stroke-dasharray="1" d="' + money + '" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>' : '')
