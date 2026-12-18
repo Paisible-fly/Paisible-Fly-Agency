@@ -3576,6 +3576,8 @@ if (!$pfMsgBureau) {
     .pay-shift{display:inline-block;transition:transform .4s cubic-bezier(0.22,1,0.36,1)}
     .pay-pill:hover .pay-shift,.pay-go:hover .pay-shift{transform:translateX(4px)}
     .pay-sessions{display:flex;align-items:center;gap:14px;margin-top:18px}
+    .pay-tva{display:inline-flex;flex-direction:column;align-items:center;gap:1px;line-height:1.05}
+    .pay-tva small{display:block;color:#8b95ad;font-size:.68rem;font-weight:800;letter-spacing:.04em}
     .pay-sessions b{display:block;color:#17233f;font-size:2rem;line-height:1}
     .pay-side{margin-left:auto;padding-left:16px;border-left:1px solid #e6edf7;color:#17233f;font-size:1.15rem;font-weight:800;display:flex;align-items:center;gap:8px}
     .pay-side i{color:#8b95ad}
@@ -3995,7 +3997,7 @@ if (!$pfMsgBureau) {
                 <div class="pay-sessions">
                   <span class="pay-ico"><i class="fa-solid fa-user-group"></i></span>
                   <div><small>Agent</small><b id="pay-net" data-pay-count="0" data-pay-dec="2" data-pay-pad="2" data-pay-suffix=" $">00.00 $</b></div>
-                  <span class="pay-up"><i class="fa-solid fa-arrow-up"></i> 15,6%</span>
+                  <span class="pay-tva"><span class="pay-down"><i class="fa-solid fa-arrow-down"></i> 8%</span><small>TVA</small></span>
                   <span class="pay-side"><i class="fa-regular fa-calendar"></i> <b data-pay-count="26">26</b> <span class="pay-down"><i class="fa-solid fa-arrow-down"></i> 1,6%</span></span>
                 </div>
               </article>
