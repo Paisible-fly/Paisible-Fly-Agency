@@ -3535,13 +3535,17 @@ if (!$pfMsgBureau) {
     #work-pay{display:block}
     #work-pay[hidden]{display:none !important}
     /* Tableau Paiement : blanc / bleu, ombres douces, animations courtes. */
-    .pay-board{background:linear-gradient(180deg,#f7faff 0%,#eef4fc 100%);border-radius:22px;padding:16px;color:#1e2a44}
+    .pay-board{background:linear-gradient(180deg,#f4f9ff 0%,#e7f1ff 100%);border-radius:22px;padding:16px;color:#1e2a44}
     .pay-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
     .pay-kpi,.pay-card,.pay-promo{position:relative;overflow:hidden}
     .pay-kpi,.pay-card{background:#fff;border-radius:22px;box-shadow:0 10px 28px rgba(37,99,235,.07)}
-    .pay-kpi{display:flex;align-items:center;gap:14px;padding:16px 18px;min-height:96px}
-    .pay-kpi.is-parrain{background:radial-gradient(140px 90px at 100% 110%,rgba(239,68,68,.10),transparent 70%),#fff}
-    .pay-ico{width:54px;height:54px;border-radius:50%;background:linear-gradient(180deg,#5b95ff,#1f5eff);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:1.15rem;flex:none;box-shadow:0 8px 16px rgba(37,99,235,.28)}
+    .pay-kpi{display:flex;align-items:center;gap:14px;padding:16px 128px 16px 18px;min-height:108px}
+    .pay-kpi.is-cash{background:linear-gradient(102deg,#ffffff 0%,#f7fbff 38%,#dbeafe 72%,#93c5fd 100%);box-shadow:0 12px 28px rgba(37,99,235,.16),0 0 0 1px rgba(147,197,253,.55),0 0 26px rgba(59,130,246,.28)}
+    .pay-kpi.is-parrain{background:linear-gradient(102deg,#ffffff 0%,#f4fff9 40%,#dcfce7 74%,#86efac 100%);box-shadow:0 12px 28px rgba(22,163,74,.14),0 0 0 1px rgba(134,239,172,.6),0 0 26px rgba(34,197,94,.26)}
+    .pay-kpi.is-cash::before,.pay-kpi.is-parrain::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(90px 70px at 88% 18%,rgba(255,255,255,.85),transparent 70%)}
+    .pay-spark{position:absolute;right:6px;top:50%;width:124px;height:74px;transform:translateY(-50%);pointer-events:none;z-index:1}
+    .pay-ico{position:relative;z-index:1;width:54px;height:54px;border-radius:50%;background:linear-gradient(180deg,#7dd3fc,#2563eb);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:1.15rem;flex:none;box-shadow:0 8px 16px rgba(37,99,235,.4),0 0 16px rgba(125,211,252,.75)}
+    .pay-kpi.is-parrain .pay-ico{background:linear-gradient(180deg,#86efac,#16a34a);box-shadow:0 8px 16px rgba(22,163,74,.4),0 0 16px rgba(134,239,172,.8)}
     .pay-kpi small,.pay-sessions small{display:block;color:#8b95ad;font-size:.78rem;font-weight:650}
     .pay-kpi strong{display:block;margin-top:2px;color:#17233f;font-size:1.75rem;line-height:1.1;letter-spacing:-.03em}
     .pay-up,.pay-down{display:inline-flex;align-items:center;gap:3px;margin-left:8px;font-size:.78rem;font-weight:800;vertical-align:middle}
@@ -3586,8 +3590,10 @@ if (!$pfMsgBureau) {
     .pay-cal-head button:disabled{opacity:.35;cursor:default}
     @keyframes pay-cal-in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
     @keyframes pay-day-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-    .pay-promo{border-radius:22px;min-height:176px;padding:22px 20px;color:#fff;background:linear-gradient(115deg,#123a9e 0%,#1d4ed8 48%,#3b82f6 100%);box-shadow:0 16px 32px rgba(29,78,216,.28)}
+    .pay-promo{border-radius:22px;min-height:176px;padding:22px 20px;color:#fff;background:radial-gradient(220px 140px at 88% 78%,rgba(125,211,252,.55),transparent 60%),linear-gradient(115deg,#0b2f86 0%,#1d4ed8 42%,#38bdf8 100%);box-shadow:0 16px 34px rgba(29,78,216,.38),0 0 28px rgba(56,189,248,.4)}
+    .pay-crown{position:absolute;right:146px;top:16px;z-index:2;color:#fde68a;font-size:1.25rem;filter:drop-shadow(0 0 8px rgba(250,204,21,.95))}
     .pay-promo h3{color:#fff;font-size:1.28rem;margin-bottom:6px}
+    .pay-promo h3 i{color:#fde68a;margin-right:6px;filter:drop-shadow(0 0 6px rgba(250,204,21,.8))}
     .pay-promo p{margin:0;max-width:220px;color:rgba(255,255,255,.88);font-size:.92rem}
     .pay-go{margin-top:16px;border-radius:999px;background:#fff;color:#1d4ed8;font-weight:800;padding:10px 16px;display:inline-flex;align-items:center;gap:8px;box-shadow:0 6px 16px rgba(15,40,90,.12)}
     .pay-art{position:absolute;right:6px;bottom:8px;width:168px;height:140px;pointer-events:none}
@@ -3605,13 +3611,20 @@ if (!$pfMsgBureau) {
     .pay-rise.is-in.pay-kpi:hover,.pay-rise.is-in.pay-card:hover{transform:translateY(-3px);box-shadow:0 16px 34px rgba(37,99,235,.16)}
     .pay-rise.is-in.pay-promo:hover{transform:translateY(-3px);box-shadow:0 18px 36px rgba(29,78,216,.34)}
     #work-pay .pay-board.is-live .pay-rise:not(.is-in){opacity:0;transform:translateY(14px);animation:pay-rise .64s cubic-bezier(0.22,1,0.36,1) forwards;animation-delay:var(--pay-d,0ms)}
-    #work-pay .pay-board.is-live .pay-kpi .pay-ico{animation:pay-breathe 2.8s ease-in-out infinite}
+    #work-pay .pay-board.is-live .pay-kpi .pay-ico{animation:pay-breathe 2.8s ease-in-out infinite,pay-ico-burn 2.4s ease-in-out infinite}
+    #work-pay .pay-board.is-live .pay-kpi.is-parrain .pay-ico{animation:pay-breathe 2.8s ease-in-out infinite,pay-ico-burn-green 2.4s ease-in-out infinite}
+    #work-pay .pay-board.is-live .pay-spark{animation:pay-spark-float 3.2s ease-in-out infinite}
+    #work-pay .pay-board.is-live .pay-kpi.is-cash::after,#work-pay .pay-board.is-live .pay-kpi.is-parrain::after,#work-pay .pay-board.is-live .pay-promo::after{animation:pay-sheen-loop 3.6s ease-in-out infinite}
+    #work-pay .pay-board.is-live .pay-crown{animation:pay-float 2.2s ease-in-out infinite}
     #work-pay .pay-board.is-live .pay-up,#work-pay .pay-board.is-live .pay-down{animation:pay-pop .5s cubic-bezier(0.22,1,0.36,1) both;animation-delay:calc(var(--pay-d,0ms) + 180ms)}
     #work-pay .pay-board.is-live .pay-up i,#work-pay .pay-board.is-live .pay-down i{display:inline-block;animation:pay-float 2.6s ease-in-out infinite}
     .pay-legend{display:flex;gap:14px;margin:8px 2px 0;color:#5b6b88;font-size:.75rem;font-weight:750}
     .pay-legend b{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px}
     .pay-legend .is-blue{background:#2f6bff}
     .pay-legend .is-green{background:#16a34a}
+    .pay-line{filter:drop-shadow(0 0 5px rgba(37,99,235,.65))}
+    .pay-money{filter:drop-shadow(0 0 5px rgba(22,163,74,.7))}
+    .pay-gauge-arc{filter:drop-shadow(0 0 6px rgba(37,99,235,.55))}
     .pay-line,.pay-money,.pay-gauge-arc{stroke-dashoffset:1}
     .pay-gauge-arc{stroke-dashoffset:58.19}
     .pay-area{opacity:0}
@@ -3636,9 +3649,14 @@ if (!$pfMsgBureau) {
     @keyframes pay-node{to{opacity:1;transform:scale(1)}}
     @keyframes pay-gauge{to{stroke-dashoffset:0}}
     @keyframes pay-grow{to{transform:scaleY(1)}}
-    @keyframes pay-glow{0%,100%{box-shadow:0 6px 16px rgba(15,40,90,.12)}50%{box-shadow:0 8px 22px rgba(255,255,255,.28),0 0 0 4px rgba(255,255,255,.14)}}
+    @keyframes pay-glow{0%,100%{box-shadow:0 6px 16px rgba(15,40,90,.12),0 0 0 0 rgba(255,255,255,0)}50%{box-shadow:0 8px 22px rgba(255,255,255,.45),0 0 18px rgba(255,255,255,.55)}}
+    @keyframes pay-sheen-loop{0%{transform:translateX(-130%)}42%,100%{transform:translateX(130%)}}
+    @keyframes pay-spark-float{0%,100%{transform:translateY(-50%)}50%{transform:translateY(calc(-50% - 4px))}}
+    @keyframes pay-ico-burn{0%,100%{box-shadow:0 8px 16px rgba(37,99,235,.4),0 0 8px rgba(125,211,252,.45)}50%{box-shadow:0 8px 22px rgba(37,99,235,.62),0 0 20px rgba(186,230,253,.95)}}
+    @keyframes pay-ico-burn-green{0%,100%{box-shadow:0 8px 16px rgba(22,163,74,.4),0 0 8px rgba(134,239,172,.5)}50%{box-shadow:0 8px 22px rgba(22,163,74,.62),0 0 20px rgba(187,247,208,.95)}}
+    @media(max-width:640px){.pay-kpi{padding-right:18px}.pay-spark,.pay-crown{display:none}}
     @media(prefers-reduced-motion:reduce){
-      .pay-rise,.pay-line,.pay-money,.pay-area,.pay-node,.pay-money-node,.pay-gauge-arc,.pay-bar,.pay-arrow,.pay-up,.pay-down,.pay-up i,.pay-down i,.pay-ico,.pay-go,.pay-cal,.pay-day-list button{animation:none !important;opacity:1 !important;transform:none !important;stroke-dashoffset:0 !important}
+      .pay-rise,.pay-line,.pay-money,.pay-area,.pay-node,.pay-money-node,.pay-gauge-arc,.pay-bar,.pay-arrow,.pay-up,.pay-down,.pay-up i,.pay-down i,.pay-ico,.pay-go,.pay-cal,.pay-day-list button,.pay-spark,.pay-crown,.pay-kpi.is-cash::after,.pay-kpi.is-parrain::after,.pay-promo::after{animation:none !important;opacity:1 !important;stroke-dashoffset:0 !important}
       .pay-kpi:hover,.pay-card:hover,.pay-promo:hover{transform:none}
     }
     #work-parrains,#work-suivi-tv{display:none}
@@ -3939,19 +3957,21 @@ if (!$pfMsgBureau) {
       <section id="work-pay" hidden aria-label="Paiement">
         <div class="pay-board">
           <div class="pay-kpis">
-            <article class="pay-kpi pay-rise" style="--pay-d:0ms">
+            <article class="pay-kpi is-cash pay-rise" style="--pay-d:0ms">
               <span class="pay-ico"><i class="fa-solid fa-dollar-sign"></i></span>
               <div><small>Encaissement</small><strong><span id="pay-encaissement" data-pay-count="0" data-pay-dec="2" data-pay-pad="2">00.00</span> <span class="pay-up"><i class="fa-solid fa-arrow-up"></i> 32,8%</span></strong></div>
+              <svg class="pay-spark" viewBox="0 0 124 74" aria-hidden="true"><path d="M6 54 C28 52 36 28 56 30 C74 32 82 16 112 10" fill="none" stroke="#2563eb" stroke-width="3.5" stroke-linecap="round"/><path d="M96 4 L116 10 L100 26" fill="none" stroke="#2563eb" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="56" cy="30" r="4" fill="#3b82f6"/></svg>
             </article>
             <article class="pay-kpi is-parrain pay-rise" style="--pay-d:70ms">
               <span class="pay-ico"><i class="fa-solid fa-user-group"></i></span>
               <div><small>Parrain</small><strong><span id="pay-parrain" data-pay-count="0" data-pay-dec="2" data-pay-pad="2" data-pay-suffix=" $">00.00 $</span> <span class="pay-down"><i class="fa-solid fa-arrow-down"></i> 5%</span></strong></div>
+              <svg class="pay-spark" viewBox="0 0 124 74" aria-hidden="true"><path d="M6 50 C28 48 42 30 64 28 C84 26 96 16 116 8" fill="none" stroke="#16a34a" stroke-width="3.5" stroke-linecap="round"/><circle cx="78" cy="24" r="8" fill="#86efac"/><circle cx="98" cy="18" r="10" fill="#4ade80"/><path d="M66 52 a12 10 0 0 1 24 0z" fill="#86efac"/><path d="M84 54 a14 12 0 0 1 28 0z" fill="#4ade80"/></svg>
             </article>
           </div>
           <div class="pay-grid">
             <div class="pay-col">
               <article class="pay-card pay-rise" style="--pay-d:210ms">
-                <div class="pay-card-top"><h3 class="pay-h"><i class="fa-solid fa-store"></i> Sessions de la boutique</h3><button class="pay-pill is-link" type="button">Voir le rapport <i class="fa-solid fa-arrow-right pay-shift"></i></button></div>
+                <div class="pay-card-top"><h3 class="pay-h"><i class="fa-solid fa-cart-shopping"></i> Sessions de la boutique</h3><button class="pay-pill is-link" type="button">Voir le rapport <i class="fa-solid fa-arrow-right pay-shift"></i></button></div>
                 <div class="pay-sessions">
                   <span class="pay-ico"><i class="fa-solid fa-user-group"></i></span>
                   <div><small>Parrain</small><b data-pay-count="68">68</b></div>
@@ -3998,9 +4018,10 @@ if (!$pfMsgBureau) {
             </div>
             <div class="pay-col">
               <article class="pay-promo pay-rise" style="--pay-d:280ms">
-                <h3>Besoin de plus de stats ?</h3>
+                <i class="fa-solid fa-crown pay-crown" aria-hidden="true"></i>
+                <h3><i class="fa-solid fa-trophy"></i> Besoin de plus de stats ?</h3>
                 <p>Passez en Pro pour plus d’avantages.</p>
-                <button class="pay-go" type="button"><i class="fa-solid fa-rocket"></i> Passer en Pro <i class="fa-solid fa-arrow-right pay-shift"></i></button>
+                <button class="pay-go" type="button"><i class="fa-solid fa-crown"></i> Passer en Pro <i class="fa-solid fa-arrow-right pay-shift"></i></button>
                 <svg class="pay-art" viewBox="0 0 180 140" aria-hidden="true">
                   <rect class="pay-bar" style="--bar-d:80ms" x="28" y="78" width="22" height="46" rx="6" fill="rgba(255,255,255,.42)"/>
                   <rect class="pay-bar" style="--bar-d:160ms" x="58" y="58" width="22" height="66" rx="6" fill="rgba(255,255,255,.62)"/>
