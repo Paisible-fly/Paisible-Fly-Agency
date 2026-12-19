@@ -2,10 +2,15 @@
 declare(strict_types=1);
 require_once dirname(__DIR__) . '/bootstrap.php';
 pf_sub_require_login();
-$pageTitle = 'Agent Terrain';
+$pfSuiviAgent = defined('PF_SUIVI_AGENT') && PF_SUIVI_AGENT;
+$pageTitle = $pfSuiviAgent ? 'Suivi Agent' : 'Agent Terrain';
 $pageNav = 'agents';
-$pageAgentKind = 'terrain';
-$pageSub = 'Zones de Kinshasa';
+if ($pfSuiviAgent) {
+    $pageAgent = 'suivi';
+} else {
+    $pageAgentKind = 'terrain';
+}
+$pageSub = $pfSuiviAgent ? 'Blocs et agents de terrain' : 'Zones de Kinshasa';
 
 function pf_work_accounts(): array
 {
