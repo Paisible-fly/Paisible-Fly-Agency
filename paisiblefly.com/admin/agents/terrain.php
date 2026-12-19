@@ -858,6 +858,77 @@ if (is_file($pfLoaderFile)) {
 #pf-load.pf-ld-overlay.is-on{display:flex}
 @media(max-width:640px){.ag-ex-btns{grid-template-columns:1fr}}
 @media(max-width:900px){.ag-blocs{grid-template-columns:1fr}}
+.ag-terrain.is-board{background:#e7e9f8;overflow:visible}
+.ag-terrain.is-board .ag-terrain-video,.ag-terrain.is-board .ag-terrain-shade{display:none}
+.ag-detail.is-sv{background:transparent;box-shadow:none;padding:0;border-radius:0}
+.sv{color:#1e2433;padding:.15rem .15rem 1.2rem}
+.sv-back{border:0;background:transparent;color:#6d7690;font:inherit;font-weight:800;font-size:.82rem;cursor:pointer;padding:0 0 .85rem}
+.sv-hero-wrap{position:relative;margin:0 4.6rem .15rem 0}
+.sv-hero{display:flex;align-items:center;gap:1.4rem;background:linear-gradient(180deg,#2c354a 0%,#1a2133 100%);color:#fff;border-radius:28px;padding:1.15rem 1.35rem 1.15rem 1.2rem;box-shadow:0 22px 40px rgba(28,36,64,.16)}
+.sv-who{display:flex;align-items:center;gap:.9rem;min-width:0;flex:1.15}
+.sv-avatar{width:78px;height:78px;border-radius:50%;padding:4px;flex:none;background:conic-gradient(from 210deg,#8af4ff 0 76%,rgba(255,255,255,.16) 76% 100%);box-shadow:0 0 0 6px rgba(90,220,255,.12),0 0 22px rgba(90,220,255,.55)}
+.sv-avatar img,.sv-avatar span{width:100%;height:100%;border-radius:50%;display:flex;align-items:center;justify-content:center;object-fit:cover;background:#243049;color:#fff;font-weight:800;font-size:1.35rem}
+.sv-name{display:flex;align-items:center;gap:.45rem;font-size:1.22rem;font-weight:800;letter-spacing:-.02em}
+.sv-pin{width:1.15rem;height:1.15rem;border-radius:.35rem;display:inline-flex;align-items:center;justify-content:center;background:#ff4f9a;color:#fff;font-size:.62rem;box-shadow:0 0 10px rgba(255,79,154,.65)}
+.sv-role{margin-top:.12rem;color:#aeb6c9;font-size:.78rem;font-weight:650}
+.sv-meta{margin-top:.28rem;color:#8b93a7;font-size:.72rem;font-weight:650}
+.sv-metric{display:flex;flex-direction:column;align-items:center;gap:.35rem;min-width:4.2rem}
+.sv-metric b{font-size:2.7rem;line-height:.9;font-weight:800;letter-spacing:-.04em}
+.sv-metric > span,.sv-att > span{font-size:.62rem;font-weight:800;letter-spacing:.12em;color:#9aa3b5}
+.sv-bars{display:flex;align-items:flex-end;gap:6px;height:46px}
+.sv-bars i{display:block;width:7px;border-radius:7px;background:linear-gradient(180deg,#d8ff8a,#3dffb0);box-shadow:0 0 10px rgba(80,255,170,.85)}
+.sv-bars i:nth-child(1){height:46%}
+.sv-bars i:nth-child(2){height:100%}
+.sv-bars i:nth-child(3){height:68%}
+.sv-bars i:nth-child(4){height:34%}
+.sv-donut{width:58px;height:58px;border-radius:50%;background:conic-gradient(#ff4fd8 0 74%,#3a3148 74% 100%);box-shadow:0 0 16px rgba(255,79,216,.55);position:relative}
+.sv-donut::after{content:'';position:absolute;inset:9px;border-radius:50%;background:#1a2133}
+.sv-all{position:absolute;right:-58px;top:50%;transform:translateY(-50%);width:78px;min-height:92px;border:0;border-radius:22px;background:linear-gradient(180deg,#ddd2ff,#c4b4f6);color:#6d5cae;box-shadow:0 14px 26px rgba(120,100,190,.22);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35rem;font:inherit;font-size:.58rem;font-weight:800;letter-spacing:.06em;line-height:1.15;cursor:pointer}
+.sv-all i{font-size:1.15rem}
+.sv-grid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.15fr) minmax(0,1.15fr);gap:1rem;align-items:stretch;margin-top:1.35rem}
+.sv-help h2{margin:.35rem 0 .45rem;font-size:1.55rem;letter-spacing:-.03em;color:#1b2437}
+.sv-help p{margin:0;color:#8b93a7;font-size:.92rem;line-height:1.45;max-width:16rem}
+.sv-contact{margin-top:1rem;border:0;background:#4c6fff;color:#fff;font:inherit;font-weight:800;border-radius:14px;padding:.72rem 1rem;cursor:pointer;box-shadow:0 10px 18px rgba(76,111,255,.28)}
+.sv-hours{display:block;margin-top:.55rem;color:#a0a8bb;font-size:.75rem;font-weight:650}
+.sv-card{background:#fff;border-radius:22px;padding:1rem 1rem .85rem;box-shadow:0 16px 34px rgba(40,50,90,.06)}
+.sv-card-h{display:flex;justify-content:space-between;align-items:center;color:#9aa3b5;font-size:.68rem;font-weight:800;letter-spacing:.12em}
+.sv-card-h em{font-style:normal;letter-spacing:0;font-weight:700}
+.sv-tests{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin-top:.85rem}
+.sv-tests b{display:block;font-size:1.05rem;color:#1b2437}
+.sv-tests small{display:block;margin-top:.2rem;color:#9aa3b5;font-size:.75rem;font-weight:650}
+.sv-icons{display:flex;gap:.35rem;margin-top:.7rem}
+.sv-icons i{width:1.35rem;height:1.35rem;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;border:1.5px solid #d5dbe8;color:#9aa6bd;font-size:.62rem}
+.sv-icons i.is-ok{background:#4c6fff;border-color:#4c6fff;color:#fff}
+.sv-card-f{display:flex;justify-content:space-between;align-items:center;margin-top:.9rem;padding-top:.15rem;color:#9aa3b5;font-size:.78rem;font-weight:700}
+.sv-class{display:flex;align-items:center;gap:.65rem;border-radius:16px;padding:.72rem .75rem;margin-top:.55rem}
+.sv-class.c-pink{background:#fff1f4}
+.sv-class.c-mint{background:#eefbf3}
+.sv-class.c-amber{background:#fff6e8}
+.sv-class > i:first-child{width:1.7rem;height:1.7rem;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:.75rem;flex:none}
+.sv-class.c-pink > i:first-child{background:#ff5b7a}
+.sv-class.c-mint > i:first-child{background:#3dcb7a}
+.sv-class.c-amber > i:first-child{background:#f5a524}
+.sv-class b{flex:1;font-size:.92rem;color:#1b2437}
+.sv-class em{font-style:normal;color:#8b93a7;font-size:.78rem;font-weight:700}
+.sv-class .fa-clock{color:#c5cad6}
+.sv-kicker{margin:1.35rem 0 .65rem;color:#8b93a7;font-size:.68rem;font-weight:800;letter-spacing:.14em}
+.sv-days{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.7rem}
+.sv-day{position:relative;background:#fff;border-radius:18px;padding:1.55rem .8rem .9rem;box-shadow:0 12px 26px rgba(40,50,90,.05);min-height:112px}
+.sv-day b{display:block;font-size:1.85rem;line-height:1;color:#1b2437;letter-spacing:-.03em}
+.sv-day span{display:block;margin-top:.2rem;color:#1b2437;font-size:.82rem;font-weight:650}
+.sv-day em{display:block;margin-top:.15rem;color:#b0b6c6;font-style:normal;font-size:.68rem;font-weight:800;letter-spacing:.08em}
+.sv-day-tag{position:absolute;top:.55rem;left:.75rem;font-size:.58rem;font-weight:800;letter-spacing:.08em;color:transparent}
+.sv-day.is-on{background:linear-gradient(180deg,#8af0c8 0%,#3dcea0 100%);box-shadow:0 14px 26px rgba(61,206,160,.28)}
+.sv-day.is-on b,.sv-day.is-on span,.sv-day.is-on em{color:#fff}
+.sv-day.is-on em{opacity:.85}
+.sv-day.is-on .sv-day-tag{color:rgba(255,255,255,.92)}
+@media(max-width:980px){
+  .sv-hero-wrap{margin-right:0}
+  .sv-hero{flex-wrap:wrap;border-radius:22px}
+  .sv-all{position:static;transform:none;width:auto;min-height:0;flex-direction:row;padding:.7rem 1rem;margin-top:.7rem}
+  .sv-grid{grid-template-columns:1fr}
+  .sv-days{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 </style>
 <div class="ag-zoom" id="ag-zoom" aria-hidden="true">
   <img id="ag-zoom-img" alt="">
@@ -968,6 +1039,7 @@ if (function_exists('pf_loader_markup')) {
 (function () {
   var data = <?= $pfTerrainJson ?>;
   var chefs = <?= $pfChefsJson ?>;
+  var suiviBoard = <?= $pfSuiviAgent ? 'true' : 'false' ?>;
   var secteurNoms = { tshangu: 'Tshangu', 'mont-amba': 'Mont-Amba', funa: 'Funa', lukunga: 'Lukunga' };
   var secteurOrdre = ['tshangu', 'mont-amba', 'funa', 'lukunga'];
   var names = { lukunga: 'Lukunga', 'mont-amba': 'Mont Amba', tshangu: 'Tshangu', funa: 'Funa' };
@@ -1202,7 +1274,75 @@ if (function_exists('pf_loader_markup')) {
     modal.classList.add('is-on');
     modal.setAttribute('aria-hidden', 'false');
   }
+  function showSuiviBoard(d) {
+    var oe = d.offre || d.code || '';
+    var code = d.at || d.code || '';
+    var nom = d.nom || 'Agent';
+    var parts = String(nom).trim().split(/\s+/);
+    var prenom = parts[0] || 'l’agent';
+    var initial = (parts[0] || 'A').charAt(0).toUpperCase();
+    var photo = d.has_photo ? '/offre-emploi.php?ajax=file&code=' + encodeURIComponent(oe) + '&kind=photo&inline=1' : '';
+    var role = d.zones || 'Agent de terrain';
+    var meta = [code, d.commune, d.tel].filter(Boolean).join(' · ');
+    var now = new Date();
+    var weekDay = now.getDay();
+    var monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    monday.setDate(monday.getDate() + (weekDay === 0 ? -6 : 1 - weekDay));
+    var mois = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    var jours = ['LUNDI', 'MARDI', 'MERCREDI', 'JEUDI', 'VENDREDI'];
+    var choisi = weekDay >= 1 && weekDay <= 5 ? weekDay - 1 : 4;
+    var joursHtml = '';
+    for (var i = 0; i < 5; i++) {
+      var dt = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+      joursHtml += '<article class="sv-day' + (i === choisi ? ' is-on' : '') + '">'
+        + '<span class="sv-day-tag">' + (i === choisi ? 'TESTS' : '') + '</span>'
+        + '<b>' + dt.getDate() + '</b><span>' + mois[dt.getMonth()] + '</span><em>' + jours[i] + '</em></article>';
+    }
+    detail.innerHTML = '<div class="sv">'
+      + '<button type="button" class="sv-back" id="ag-detail-close">← Blocs</button>'
+      + '<div class="sv-hero-wrap"><div class="sv-hero">'
+      + '<div class="sv-who"><div class="sv-avatar">' + (photo ? '<img src="' + esc(photo) + '" alt="">' : '<span>' + esc(initial) + '</span>') + '</div>'
+      + '<div><div class="sv-name">' + esc(nom) + ' <span class="sv-pin"><i class="fa-solid fa-chart-simple"></i></span></div>'
+      + '<div class="sv-role">' + esc(role) + '</div>'
+      + '<div class="sv-meta">' + esc(meta) + '</div></div></div>'
+      + '<div class="sv-metric"><b>72.5</b><span>SCORE MOYEN</span></div>'
+      + '<div class="sv-metric sv-att"><div class="sv-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div><span>PRÉSENCE</span></div>'
+      + '<div class="sv-metric"><div class="sv-donut" aria-hidden="true"></div><span>NOTES</span></div>'
+      + '</div><button type="button" class="sv-all"><i class="fa-solid fa-chart-pie"></i><span>TOUTES<br>LES STATS</span></button></div>'
+      + '<div class="sv-grid"><section class="sv-help"><h2>Besoin d’aide ?</h2>'
+      + '<p>Appelez le responsable pour un retour sur les derniers dossiers.</p>'
+      + '<button type="button" class="sv-contact">Contacter ' + esc(prenom) + '</button>'
+      + '<span class="sv-hours">Disponible de 11h à 16h.</span></section>'
+      + '<section class="sv-card"><div class="sv-card-h"><span>TESTS</span><em>40 min</em></div>'
+      + '<div class="sv-tests"><div><b>Bibliothèques</b><small>Test théorique 60 min</small>'
+      + '<div class="sv-icons"><i class="fa-solid fa-check is-ok"></i><i class="fa-solid fa-play"></i><i class="fa-solid fa-user"></i></div></div>'
+      + '<div><b>Algorithmes</b><small>Test théorique 40 min</small>'
+      + '<div class="sv-icons"><i class="fa-solid fa-check is-ok"></i><i class="fa-solid fa-play"></i><i class="fa-solid fa-user"></i></div></div></div>'
+      + '<div class="sv-card-f"><span>2 de plus cette semaine</span><i class="fa-solid fa-chevron-right"></i></div></section>'
+      + '<section class="sv-card"><div class="sv-card-h"><span>PROCHAINS COURS</span><em>3 aujourd’hui</em></div>'
+      + '<div class="sv-class c-pink"><i class="fa-solid fa-microchip"></i><b>Multiprocesseurs</b><em>2 heures</em><i class="fa-regular fa-clock"></i></div>'
+      + '<div class="sv-class c-mint"><i class="fa-solid fa-shield-halved"></i><b>Sécurité de l’information</b><em>2 heures</em><i class="fa-regular fa-clock"></i></div>'
+      + '<div class="sv-class c-amber"><i class="fa-solid fa-chart-line"></i><b>Apprentissage statistique</b><em>1 heure</em><i class="fa-regular fa-clock"></i></div>'
+      + '</section></div>'
+      + '<p class="sv-kicker">EMPLOI DU TEMPS</p><div class="sv-days">' + joursHtml + '</div></div>';
+    detail.classList.add('is-on', 'is-sv');
+    var terrain = document.querySelector('.ag-terrain');
+    if (terrain) terrain.classList.add('is-board');
+    var blocs = document.getElementById('ag-blocs');
+    if (blocs) blocs.style.display = 'none';
+    var close = document.getElementById('ag-detail-close');
+    if (close) close.addEventListener('click', function () {
+      detail.classList.remove('is-on', 'is-sv');
+      detail.innerHTML = '';
+      if (terrain) terrain.classList.remove('is-board');
+      if (blocs) blocs.style.display = '';
+    });
+  }
   function showDossier(d) {
+    if (suiviBoard) {
+      showSuiviBoard(d);
+      return;
+    }
     var oe = d.offre || d.code || '';
     var photo = d.has_photo ? '/offre-emploi.php?ajax=file&code=' + encodeURIComponent(oe) + '&kind=photo&inline=1' : '';
     detail.innerHTML = '<div class="ag-detail-head"><strong>' + esc(d.at || oe) + '</strong>'
