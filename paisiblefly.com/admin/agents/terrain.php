@@ -508,9 +508,36 @@ function pf_terrain_contrats(): array
 {
     return array(
         'semaine' => 'Chaque semaine',
+        'deux-semaines' => 'Toutes les deux semaines',
         'mois' => 'Chaque mois',
-        'deux-semaines' => 'Après deux semaines',
     );
+}
+
+function pf_terrain_contrat_phrase(string $key): string
+{
+    $phrases = array(
+        'semaine' => 'par semaine',
+        'deux-semaines' => 'toutes les deux semaines',
+        'mois' => 'chaque mois',
+    );
+    return $phrases[$key] ?? '';
+}
+
+function pf_terrain_contrat_mail(string $nom, string $code, string $phrase): string
+{
+    $nomSafe = htmlspecialchars($nom !== '' ? $nom : 'agent', ENT_QUOTES, 'UTF-8');
+    $codeSafe = htmlspecialchars($code, ENT_QUOTES, 'UTF-8');
+    $phraseSafe = htmlspecialchars($phrase, ENT_QUOTES, 'UTF-8');
+    $inner = '<p style="margin:0 0 16px 0;font-size:15px;line-height:1.75;color:#1e293b;">Bonjour cher agent ' . $nomSafe . ',</p>'
+        . '<p style="margin:0 0 16px 0;font-size:15px;line-height:1.75;color:#1e293b;">Votre contrat a bien été mis à jour dans la base de données de l’agence, ainsi que votre modalité de paiement <strong>' . $phraseSafe . '</strong>.</p>'
+        . '<p style="margin:0 0 16px 0;font-size:15px;line-height:1.75;color:#1e293b;">Le matricule enregistré est <strong>' . $codeSafe . '</strong>.</p>'
+        . '<p style="margin:0 0 16px 0;font-size:15px;line-height:1.75;color:#1e293b;">Nous vous remercions pour votre confiance et restons à votre disposition pour la suite de votre collaboration.</p>'
+        . '<p style="margin:0;font-size:15px;line-height:1.75;color:#0b3d6e;font-weight:800;">Paisible Fly – Agency</p>';
+    if (class_exists('PfMailTemplates', false)) {
+        return PfMailTemplates::wrap('Enregistrement de votre contrat', $inner, 'success');
+    }
+    return '<!DOCTYPE html><html lang="fr"><body style="margin:0;padding:24px;background:#e8eef8;font-family:Segoe UI,Arial,sans-serif;">'
+        . '<div style="max-width:640px;margin:0 auto;background:#fff;border-radius:18px;padding:28px;">' . $inner . '</div></body></html>';
 }
 
 function pf_terrain_contrat_key(string $raw): string
@@ -718,7 +745,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['ajax'] ??
     $code = strtoupper(trim((string) ($_POST['code'] ?? '')));
     $key = pf_terrain_contrat_key((string) ($_POST['type'] ?? ''));
     $labels = pf_terrain_contrats();
-    if (!preg_match('/^AT-\d{3}-\d{3}$/', $code) || $key === '') {
+    if (!preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $code) || $key === '') {
         echo json_encode(array('success' => false, 'message' => 'Choix introuvable.'), JSON_UNESCAPED_UNICODE);
         exit;
     }
@@ -736,7 +763,93 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['ajax'] ??
         echo json_encode(array('success' => false, 'message' => 'Enregistrement impossible.'), JSON_UNESCAPED_UNICODE);
         exit;
     }
-    echo json_encode(array('success' => true, 'contrat' => $key, 'label' => $labels[$key]), JSON_UNESCAPED_UNICODE);
+    $pl = is_array($row['payload'] ?? null) ? $row['payload'] : array();
+    $nom = trim((string) ($pl['nom_complet'] ?? ''));
+    $email = '';
+    foreach (array($row, $pl) as $bag) {
+        foreach (array('email', 'mail', 'e_mail', 'courriel') as $mailKey) {
+            $try = trim((string) ($bag[$mailKey] ?? ''));
+            if ($try !== '' && filter_var($try, FILTER_VALIDATE_EMAIL)) {
+                $email = $try;
+                break 2;
+            }
+        }
+    }
+    $phrase = pf_terrain_contrat_phrase($key);
+    $whoId = (string) ($_SESSION['pf_admin_user_id'] ?? '');
+    $whoName = trim((string) ($_SESSION['pf_admin_name'] ?? ''));
+    if ($whoName === '') {
+        $whoName = 'Admin';
+    }
+    $stamp = date('YmdHis');
+    try {
+        pf_sub_require('includes/PfAdminNotif.php');
+    } catch (Throwable $e) {
+    }
+    if (class_exists('PfAdminNotif', false)) {
+        try {
+            PfAdminNotif::push(array(
+                'id' => 'contrat:' . $code . ':' . $stamp,
+                'type' => 'agent_contrat',
+                'title' => 'Contrat enregistré',
+                'body' => 'Vous venez d’enregistrer le contrat et la modalité de paiement pour l’agent ' . $code . '.',
+                'action' => 'ouvrir_admin',
+                'ref' => '/agents/terrain.php',
+                'actor_id' => $whoId,
+                'actor_name' => $whoName,
+            ));
+        } catch (Throwable $e) {
+        }
+    }
+    try {
+        pf_sub_require('includes/PfWorkNotif.php');
+    } catch (Throwable $e) {
+    }
+    if (class_exists('PfWorkNotif', false)) {
+        try {
+            PfWorkNotif::push(
+                $code,
+                'Contrat enregistré',
+                'L’administration de l’agence Paisible Fly vient d’enregistrer votre contrat dans sa base de données, avec la modalité de paiement indiquée sur le contrat.',
+                'contrat:' . $code . ':' . $stamp
+            );
+        } catch (Throwable $e) {
+        }
+    }
+    $mailOk = false;
+    $mailNote = '';
+    if ($email === '') {
+        $mailNote = ' Aucune adresse e-mail n’est enregistrée pour cet agent.';
+    } else {
+        try {
+            pf_sub_require('includes/PfMail.php');
+        } catch (Throwable $e) {
+        }
+        if (class_exists('PfMail', false)) {
+            try {
+                PfMail::sendHtml(
+                    $email,
+                    $nom !== '' ? $nom : $code,
+                    'Enregistrement du contrat de l’agent ' . $code,
+                    pf_terrain_contrat_mail($nom, $code, $phrase)
+                );
+                $mailOk = true;
+            } catch (Throwable $e) {
+                $mailNote = ' L’e-mail n’a pas pu être envoyé.';
+            }
+        } else {
+            $mailNote = ' L’e-mail n’a pas pu être envoyé.';
+        }
+    }
+    $message = 'Le contrat de l’agent ' . $code . ' est enregistré. La modalité de paiement retenue est : ' . $labels[$key] . '.' . $mailNote;
+    echo json_encode(array(
+        'success' => true,
+        'contrat' => $key,
+        'label' => $labels[$key],
+        'badge' => 'CDI - ' . $labels[$key],
+        'message' => $message,
+        'mail' => $mailOk,
+    ), JSON_UNESCAPED_UNICODE);
     exit;
 }
 
@@ -940,7 +1053,9 @@ if (is_file($pfLoaderFile)) {
 .ag-ex-btn.c3.is-on{background:linear-gradient(135deg,#0f766e,#0b3d6e)}
 .ag-ex-btn.c2{background:linear-gradient(135deg,#e879f9,#7c3aed 48%,#6d28d9);box-shadow:0 0 18px rgba(192,132,252,.95),0 0 34px rgba(124,58,237,.55),0 10px 18px rgba(76,29,149,.35)}
 .ag-parrain-n{display:inline-flex;align-items:center;justify-content:center;min-width:1.45rem;height:1.25rem;padding:0 .38rem;border-radius:999px;background:rgba(255,255,255,.28);font-size:.78rem;line-height:1;box-shadow:0 0 10px rgba(255,255,255,.45)}
+.ag-ex-btn.c4{line-height:1.25;text-align:center}
 .ag-ex-btn.c4.is-on{background:linear-gradient(135deg,#475569,#1e293b)}
+.ag-contrat-go{width:100%;margin-top:.55rem;border:0;border-radius:.8rem;padding:.72rem .6rem;font:inherit;font-weight:800;color:#fff;background:#0b3d6e;cursor:pointer}
 .ag-ex-btn.c5{background:linear-gradient(135deg,#0ea5e9,#0369a1)}
 .ag-parrain{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:1.2rem;background:rgba(8,18,40,.48)}
 .ag-parrain.is-on{display:flex}
@@ -1128,12 +1243,29 @@ if (is_file($pfLoaderFile)) {
     <p class="ag-chef-note" id="ag-chef-note"></p>
   </div>
 </div>
+<div class="ag-chef" id="ag-contrat-ask" aria-hidden="true">
+  <div class="ag-chef-card" role="dialog" aria-modal="true" aria-labelledby="ag-contrat-ask-text">
+    <p class="ag-chef-ask" id="ag-contrat-ask-text">Assurez-vous que cette personne a bien signé son contrat physique.</p>
+    <div class="ag-chef-actions">
+      <button type="button" class="is-no" id="ag-contrat-no">Non</button>
+      <button type="button" class="is-yes" id="ag-contrat-yes">Oui</button>
+    </div>
+  </div>
+</div>
 <div class="ag-chef" id="ag-contrat" aria-hidden="true">
   <div class="ag-chef-card" role="dialog" aria-modal="true" aria-labelledby="ag-contrat-title">
     <button type="button" class="ag-parrain-x" id="ag-contrat-x" aria-label="Fermer">×</button>
     <h3 id="ag-contrat-title">Choisissez le type de paiement de l’agent.</h3>
     <div id="ag-contrat-list" style="margin-top:.85rem"></div>
     <p class="ag-chef-note" id="ag-contrat-note"></p>
+    <button type="button" class="ag-contrat-go" id="ag-contrat-go">Valider</button>
+  </div>
+</div>
+<div class="ag-chef" id="ag-contrat-ok" aria-hidden="true">
+  <div class="ag-chef-card" role="dialog" aria-modal="true" aria-labelledby="ag-contrat-ok-title">
+    <button type="button" class="ag-parrain-x" id="ag-contrat-ok-x" aria-label="Fermer">×</button>
+    <h3 id="ag-contrat-ok-title">Contrat enregistré</h3>
+    <p class="ag-chef-ask" id="ag-contrat-ok-text"></p>
   </div>
 </div>
 <div class="ag-chef" id="ag-chef-off" aria-hidden="true">
@@ -1226,28 +1358,108 @@ if (function_exists('pf_loader_markup')) {
     var box = document.getElementById('ag-chef');
     if (box) { box.classList.remove('is-on'); box.setAttribute('aria-hidden', 'true'); }
   }
-  var contrats = { semaine: 'Chaque semaine', mois: 'Chaque mois', 'deux-semaines': 'Après deux semaines' };
+  var contrats = { semaine: 'Chaque semaine', 'deux-semaines': 'Toutes les deux semaines', mois: 'Chaque mois' };
   var contratAgent = null;
+  var contratPick = '';
+  var contratBusy = false;
+  function contratTexte(d) {
+    return (d && d.contrat && contrats[d.contrat]) ? ('CDI - ' + contrats[d.contrat]) : '-';
+  }
+  function paiementTexte(d) {
+    return (d && d.contrat && contrats[d.contrat]) ? contrats[d.contrat] : '-';
+  }
+  function closeContratAsk() {
+    var box = document.getElementById('ag-contrat-ask');
+    if (box) { box.classList.remove('is-on'); box.setAttribute('aria-hidden', 'true'); }
+  }
   function closeContrat() {
     var box = document.getElementById('ag-contrat');
     if (box) { box.classList.remove('is-on'); box.setAttribute('aria-hidden', 'true'); }
-    contratAgent = null;
   }
-  function paintContrat(d) {
+  function closeContratOk() {
+    var box = document.getElementById('ag-contrat-ok');
+    if (box) { box.classList.remove('is-on'); box.setAttribute('aria-hidden', 'true'); }
+  }
+  function openContratOk(message) {
+    var text = document.getElementById('ag-contrat-ok-text');
+    if (text) text.textContent = message || 'Le contrat est enregistré.';
+    var box = document.getElementById('ag-contrat-ok');
+    if (box) { box.classList.add('is-on'); box.setAttribute('aria-hidden', 'false'); }
+  }
+  function refreshContratUi(d) {
+    var btn = document.getElementById('ag-contrat-btn');
+    var on = !!(d && d.contrat && contrats[d.contrat]);
+    if (btn) {
+      btn.classList.toggle('is-on', on);
+      if (btn.classList.contains('ag-ex-btn')) {
+        btn.innerHTML = '<i class="fa-solid fa-file-contract"></i> ' + esc(contratTexte(d));
+      } else {
+        btn.textContent = contratTexte(d);
+      }
+    }
+    var field = document.getElementById('ag-paiement');
+    if (field) field.textContent = paiementTexte(d);
+  }
+  function paintContrat() {
     var list = document.getElementById('ag-contrat-list');
     var note = document.getElementById('ag-contrat-note');
     if (note) { note.textContent = ''; note.classList.remove('is-ok'); }
     if (!list) return;
     list.innerHTML = Object.keys(contrats).map(function (key) {
-      var on = d && d.contrat === key;
+      var on = contratPick === key;
       return '<button type="button" class="ag-chef-one' + (on ? ' is-mine' : '') + '" data-contrat="' + esc(key) + '"><span>' + esc(contrats[key]) + '</span></button>';
     }).join('');
   }
   function openContrat(d) {
     contratAgent = d;
-    paintContrat(d);
+    contratPick = (d && d.contrat && contrats[d.contrat]) ? d.contrat : '';
+    paintContrat();
     var box = document.getElementById('ag-contrat');
     if (box) { box.classList.add('is-on'); box.setAttribute('aria-hidden', 'false'); }
+  }
+  function askContrat(d) {
+    contratAgent = d;
+    if (d && d.contrat && contrats[d.contrat]) {
+      openContrat(d);
+      return;
+    }
+    var box = document.getElementById('ag-contrat-ask');
+    if (box) { box.classList.add('is-on'); box.setAttribute('aria-hidden', 'false'); }
+  }
+  function saveContrat(key) {
+    if (!contratAgent || contratBusy || !contrats[key]) return;
+    var note = document.getElementById('ag-contrat-note');
+    var code = contratAgent.at || contratAgent.code || '';
+    contratBusy = true;
+    closeContrat();
+    var load = document.getElementById('pf-load');
+    if (load) load.classList.add('is-on');
+    setTimeout(function () {
+      var fd = new FormData();
+      fd.append('ajax', 'contrat');
+      fd.append('code', code);
+      fd.append('type', key);
+      fetch('/agents/terrain.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          contratBusy = false;
+          if (load) load.classList.remove('is-on');
+          if (!j || !j.success) {
+            openContrat(contratAgent);
+            if (note) note.textContent = (j && j.message) || 'Enregistrement impossible.';
+            return;
+          }
+          contratAgent.contrat = key;
+          refreshContratUi(contratAgent);
+          openContratOk(j.message || '');
+        })
+        .catch(function () {
+          contratBusy = false;
+          if (load) load.classList.remove('is-on');
+          openContrat(contratAgent);
+          if (note) note.textContent = 'Erreur réseau.';
+        });
+    }, 5000);
   }
   function paintChef(agent) {
     var list = document.getElementById('ag-chef-list');
@@ -1372,6 +1584,17 @@ if (function_exists('pf_loader_markup')) {
   }
   var parrainClose = document.getElementById('ag-parrain-x');
   if (parrainClose) parrainClose.addEventListener('click', closeParrainages);
+  var contratAsk = document.getElementById('ag-contrat-ask');
+  if (contratAsk) contratAsk.addEventListener('click', function (e) {
+    if (e.target === contratAsk) closeContratAsk();
+  });
+  var contratNo = document.getElementById('ag-contrat-no');
+  if (contratNo) contratNo.addEventListener('click', closeContratAsk);
+  var contratYes = document.getElementById('ag-contrat-yes');
+  if (contratYes) contratYes.addEventListener('click', function () {
+    closeContratAsk();
+    if (contratAgent) openContrat(contratAgent);
+  });
   var contratClose = document.getElementById('ag-contrat-x');
   if (contratClose) contratClose.addEventListener('click', closeContrat);
   var contratBox = document.getElementById('ag-contrat');
@@ -1382,33 +1605,28 @@ if (function_exists('pf_loader_markup')) {
     var contratList = document.getElementById('ag-contrat-list');
     if (contratList) contratList.addEventListener('click', function (e) {
       var btn = e.target.closest('[data-contrat]');
-      if (!btn || !contratAgent) return;
+      if (!btn) return;
       var key = btn.getAttribute('data-contrat') || '';
       if (!contrats[key]) return;
-      var code = contratAgent.at || contratAgent.code || '';
-      var note = document.getElementById('ag-contrat-note');
-      var fd = new FormData();
-      fd.append('ajax', 'contrat');
-      fd.append('code', code);
-      fd.append('type', key);
-      fetch('/agents/terrain.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-        .then(function (r) { return r.json(); })
-        .then(function (j) {
-          if (!j || !j.success) {
-            if (note) note.textContent = (j && j.message) || 'Enregistrement impossible.';
-            return;
-          }
-          contratAgent.contrat = key;
-          paintContrat(contratAgent);
-          var chosen = document.getElementById('ag-contrat-btn');
-          if (chosen) chosen.classList.add('is-on');
-          if (note) { note.textContent = 'Enregistré : ' + contrats[key] + '.'; note.classList.add('is-ok'); }
-        })
-        .catch(function () {
-          if (note) note.textContent = 'Erreur réseau.';
-        });
+      contratPick = key;
+      paintContrat();
     });
   }
+  var contratGo = document.getElementById('ag-contrat-go');
+  if (contratGo) contratGo.addEventListener('click', function () {
+    var note = document.getElementById('ag-contrat-note');
+    if (!contratPick || !contrats[contratPick]) {
+      if (note) note.textContent = 'Choisissez une modalité de paiement.';
+      return;
+    }
+    saveContrat(contratPick);
+  });
+  var contratOk = document.getElementById('ag-contrat-ok');
+  if (contratOk) contratOk.addEventListener('click', function (e) {
+    if (e.target === contratOk) closeContratOk();
+  });
+  var contratOkX = document.getElementById('ag-contrat-ok-x');
+  if (contratOkX) contratOkX.addEventListener('click', closeContratOk);
   var chefClose = document.getElementById('ag-chef-x');
   if (chefClose) chefClose.addEventListener('click', closeChef);
   var chefOffNo = document.getElementById('ag-chef-off-no');
@@ -1525,7 +1743,7 @@ if (function_exists('pf_loader_markup')) {
       + '<div class="sv-grid"><section class="sv-help"><h2>Besoin d’aide ?</h2>'
       + '<p>Appelez le responsable pour un retour sur les derniers dossiers.</p>'
       + '<button type="button" class="sv-contact">Contacter ' + esc(prenom) + '</button>'
-      + '<button type="button" class="sv-contact sv-contrat" id="ag-contrat-btn">Type de contrat</button>'
+      + '<button type="button" class="sv-contact sv-contrat" id="ag-contrat-btn">' + esc(contratTexte(d)) + '</button>'
       + '<span class="sv-hours">Disponible de 11h à 16h.</span></section>'
       + '<section class="sv-card"><div class="sv-card-h"><span>TESTS</span><em>40 min</em></div>'
       + '<div class="sv-tests"><div><b>Bibliothèques</b><small>Test théorique 60 min</small>'
@@ -1545,7 +1763,7 @@ if (function_exists('pf_loader_markup')) {
     var blocs = document.getElementById('ag-blocs');
     if (blocs) blocs.style.display = 'none';
     var contratBtn = document.getElementById('ag-contrat-btn');
-    if (contratBtn) contratBtn.addEventListener('click', function () { openContrat(d); });
+    if (contratBtn) contratBtn.addEventListener('click', function () { askContrat(d); });
     var close = document.getElementById('ag-detail-close');
     if (close) close.addEventListener('click', function () {
       detail.classList.remove('is-on', 'is-sv');
@@ -1575,6 +1793,7 @@ if (function_exists('pf_loader_markup')) {
       + '<dt>Âge</dt><dd>' + esc(d.age || '—') + '</dd>'
       + '<dt>Sexe</dt><dd>' + esc(d.genre || '—') + '</dd>'
       + '<dt>Espace Agent</dt><dd class="' + (d.work_actif ? 'is-actif' : 'is-inactif') + '">' + (d.work_actif ? 'Actif' : 'Inactif') + '</dd>'
+      + '<dt>Type de paiement</dt><dd id="ag-paiement">' + esc(paiementTexte(d)) + '</dd>'
       + '<dt>Dernière connexion</dt><dd>' + connexionLabel(d) + '</dd>'
       + '</dl></div>'
       + '<form class="ag-msg" id="ag-msg">'
@@ -1599,7 +1818,7 @@ if (function_exists('pf_loader_markup')) {
       + '<button type="button" class="ag-ex-btn c1' + (d.valide ? ' is-on' : '') + '"><i class="fa-solid fa-circle-check"></i> Validation</button>'
       + '<button type="button" class="ag-ex-btn c2" id="ag-parrain-btn"><i class="fa-solid fa-user-group"></i> Parrainages <b class="ag-parrain-n">' + parrainLabel(d.parrains) + '</b></button>'
       + '<button type="button" class="ag-ex-btn c3' + (d.chef ? ' is-on' : '') + '" id="ag-chef-btn"><i class="fa-solid fa-location-dot"></i> Chef de secteur' + (d.chef ? ' <b class="ag-parrain-n">' + esc(secteurNoms[d.chef] || '') + '</b>' : '') + '</button>'
-      + '<button type="button" class="ag-ex-btn c4' + (d.contrat ? ' is-on' : '') + '" id="ag-contrat-btn"><i class="fa-solid fa-file-contract"></i> Type de contrat</button>'
+      + '<button type="button" class="ag-ex-btn c4' + (d.contrat ? ' is-on' : '') + '" id="ag-contrat-btn"><i class="fa-solid fa-file-contract"></i> ' + esc(contratTexte(d)) + '</button>'
       + '<button type="button" class="ag-ex-btn c5"><i class="fa-solid fa-file-signature"></i> Exemple 5</button>'
       + '<button type="button" class="ag-ex-btn c6"><i class="fa-solid fa-receipt"></i> Exemple 6</button>'
       + '</div>';
@@ -1639,7 +1858,7 @@ if (function_exists('pf_loader_markup')) {
       else openChef(d);
     });
     var contratBtn = document.getElementById('ag-contrat-btn');
-    if (contratBtn) contratBtn.addEventListener('click', function () { openContrat(d); });
+    if (contratBtn) contratBtn.addEventListener('click', function () { askContrat(d); });
     var photoBtn = document.getElementById('ag-photo');
     var zoomBox = document.getElementById('ag-zoom');
     var zoomPic = document.getElementById('ag-zoom-img');
