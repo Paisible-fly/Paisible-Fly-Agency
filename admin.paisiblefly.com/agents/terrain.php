@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/bootstrap.php';
 pf_sub_require_login();
 $pfSuiviAgent = defined('PF_SUIVI_AGENT') && PF_SUIVI_AGENT;
+$GLOBALS['pfSuiviAgent'] = $pfSuiviAgent;
 $pageTitle = $pfSuiviAgent ? 'Suivi Agent' : 'Agent Terrain';
 $pageNav = 'agents';
 if ($pfSuiviAgent) {
@@ -88,9 +89,86 @@ function pf_terrain_presence(): array
     return $found;
 }
 
+function pf_suivi_fee_part(string $type): float
+{
+    if ($type === 'couple') {
+        return 4.42;
+    }
+    if ($type === 'famille' || $type === 'enfants_uniquement') {
+        return 6.63;
+    }
+    return 2.21;
+}
+
+function pf_suivi_fee_fiche(string $type): float
+{
+    if ($type === 'couple') {
+        return 20.0;
+    }
+    if ($type === 'famille' || $type === 'enfants_uniquement') {
+        return 30.0;
+    }
+    return 10.0;
+}
+
+function pf_suivi_money(float $amount): string
+{
+    $amount = round(max(0, $amount), 2);
+    $text = number_format($amount, 2, '.', '');
+    $bits = explode('.', $text);
+    $whole = $bits[0];
+    if (strlen($whole) < 2) {
+        $whole = str_pad($whole, 2, '0', STR_PAD_LEFT);
+    }
+    return $whole . '.' . ($bits[1] ?? '00') . ' $';
+}
+
+/** 32,8 % des frais validés, seulement si le dossier TV est en présence approuvée. */
+function pf_suivi_recettes(): array
+{
+    $site = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/');
+    $dir = $site . '/generated/tombola';
+    $out = array();
+    foreach (glob($dir . '/TV-*.json') ?: array() as $file) {
+        $data = json_decode((string) @file_get_contents($file), true);
+        if (!is_array($data)) {
+            continue;
+        }
+        $payload = is_array($data['payload'] ?? null) ? $data['payload'] : array();
+        $bloc = strtolower(trim((string) ($data['tv_bloc'] ?? ($payload['tv_bloc'] ?? ''))));
+        $presence = !empty($data['presence_ok']) || !empty($payload['presence_ok'])
+            || in_array($bloc, array('approuve', 'approuvé'), true);
+        if (!$presence) {
+            continue;
+        }
+        $owner = '';
+        foreach (array($data['agent_code'] ?? '', $payload['agent_code'] ?? '', $payload['agent'] ?? '') as $rawCode) {
+            $try = strtoupper(trim((string) $rawCode));
+            if (preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $try)) {
+                $owner = $try;
+                break;
+            }
+        }
+        if ($owner === '') {
+            continue;
+        }
+        $type = strtolower(trim((string) ($payload['type'] ?? 'individuel')));
+        $gain = 0.0;
+        if (!empty($data['frais_participation_paye']) || !empty($payload['frais_participation_paye'])) {
+            $gain += pf_suivi_fee_part($type) * 0.328;
+        }
+        if (!empty($data['frais_fiche_paye']) || !empty($payload['frais_fiche_paye'])) {
+            $gain += pf_suivi_fee_fiche($type) * 0.328;
+        }
+        $out[$owner] = ($out[$owner] ?? 0) + $gain;
+    }
+    return $out;
+}
+
 function pf_terrain_agents(): array
 {
     $out = array('lukunga' => array(), 'mont-amba' => array(), 'tshangu' => array(), 'funa' => array());
+    $recettes = !empty($GLOBALS['pfSuiviAgent']) ? pf_suivi_recettes() : array();
     $parrainN = pf_terrain_parrain_counts();
     $presence = pf_terrain_presence();
     $dir = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/') . '/generated/jobs';
@@ -162,6 +240,7 @@ function pf_terrain_agents(): array
             'has_photo' => $has['photo'],
             'has_cv' => $has['cv'],
             'has_piece' => $has['piece'],
+            'recettes' => pf_suivi_money((float) ($recettes[$code] ?? 0)),
         );
         $blocs = is_array($row['agent_blocs'] ?? null) ? $row['agent_blocs'] : array();
         foreach ($blocs as $bloc) {
@@ -863,7 +942,7 @@ if (is_file($pfLoaderFile)) {
 .ag-detail.is-sv{background:transparent;box-shadow:none;padding:0;border-radius:0}
 .sv{color:#1e2433;padding:.15rem .15rem 1.2rem}
 .sv-back{border:0;background:transparent;color:#6d7690;font:inherit;font-weight:800;font-size:.82rem;cursor:pointer;padding:0 0 .85rem}
-.sv-hero-wrap{position:relative;margin:0 4.6rem .15rem 0}
+.sv-hero-wrap{position:relative;margin:0 0 .15rem}
 .sv-hero{display:flex;align-items:center;gap:1.4rem;background:linear-gradient(180deg,#2c354a 0%,#1a2133 100%);color:#fff;border-radius:28px;padding:1.15rem 1.35rem 1.15rem 1.2rem;box-shadow:0 22px 40px rgba(28,36,64,.16)}
 .sv-who{display:flex;align-items:center;gap:.9rem;min-width:0;flex:1.15}
 .sv-avatar{width:78px;height:78px;border-radius:50%;padding:4px;flex:none;background:conic-gradient(from 210deg,#8af4ff 0 76%,rgba(255,255,255,.16) 76% 100%);box-shadow:0 0 0 6px rgba(90,220,255,.12),0 0 22px rgba(90,220,255,.55)}
@@ -874,6 +953,7 @@ if (is_file($pfLoaderFile)) {
 .sv-meta{margin-top:.28rem;color:#8b93a7;font-size:.72rem;font-weight:650}
 .sv-metric{display:flex;flex-direction:column;align-items:center;gap:.35rem;min-width:4.2rem}
 .sv-metric b{font-size:2.7rem;line-height:.9;font-weight:800;letter-spacing:-.04em}
+.sv-metric b.sv-money{font-size:1.55rem;letter-spacing:-.03em;white-space:nowrap}
 .sv-metric > span,.sv-att > span{font-size:.62rem;font-weight:800;letter-spacing:.12em;color:#9aa3b5}
 .sv-bars{display:flex;align-items:flex-end;gap:6px;height:46px}
 .sv-bars i{display:block;width:7px;border-radius:7px;background:linear-gradient(180deg,#d8ff8a,#3dffb0);box-shadow:0 0 10px rgba(80,255,170,.85)}
@@ -1044,6 +1124,7 @@ if (function_exists('pf_loader_markup')) {
   var secteurOrdre = ['tshangu', 'mont-amba', 'funa', 'lukunga'];
   var names = { lukunga: 'Lukunga', 'mont-amba': 'Mont Amba', tshangu: 'Tshangu', funa: 'Funa' };
   var current = [];
+  var currentBloc = '';
   var body = document.getElementById('hub-list-body');
   var modal = document.getElementById('modal-hub-list');
   var detail = document.getElementById('ag-detail');
@@ -1265,7 +1346,24 @@ if (function_exists('pf_loader_markup')) {
       window.location.href = '/offre-emploi.php?dossier=' + encodeURIComponent(code);
     }, 5000);
   });
+  function roleSuivi(d) {
+    var key = currentBloc && names[currentBloc] ? currentBloc : '';
+    var code = d.at || d.code || '';
+    if (!key) {
+      Object.keys(names).forEach(function (k) {
+        if (key) return;
+        (data[k] || []).forEach(function (r) {
+          if ((r.code || r.at || '') === code) key = k;
+        });
+      });
+    }
+    if (d.chef && names[d.chef]) {
+      return 'Chef de ' + names[d.chef];
+    }
+    return 'Agent de ' + (names[key] || d.zones || 'terrain');
+  }
   function openList(key) {
+    currentBloc = key || '';
     current = data[key] || [];
     document.getElementById('hub-list-title').textContent = names[key] || 'Dossiers';
     document.getElementById('hub-list-desc').textContent = current.length + ' dossier(s) dans ce bloc.';
@@ -1282,7 +1380,8 @@ if (function_exists('pf_loader_markup')) {
     var prenom = parts[0] || 'l’agent';
     var initial = (parts[0] || 'A').charAt(0).toUpperCase();
     var photo = d.has_photo ? '/offre-emploi.php?ajax=file&code=' + encodeURIComponent(oe) + '&kind=photo&inline=1' : '';
-    var role = d.zones || 'Agent de terrain';
+    var role = roleSuivi(d);
+    var recettes = d.recettes || '00.00 $';
     var meta = [code, d.commune, d.tel].filter(Boolean).join(' · ');
     var now = new Date();
     var weekDay = now.getDay();
@@ -1305,10 +1404,10 @@ if (function_exists('pf_loader_markup')) {
       + '<div><div class="sv-name">' + esc(nom) + ' <span class="sv-pin"><i class="fa-solid fa-chart-simple"></i></span></div>'
       + '<div class="sv-role">' + esc(role) + '</div>'
       + '<div class="sv-meta">' + esc(meta) + '</div></div></div>'
-      + '<div class="sv-metric"><b>72.5</b><span>SCORE MOYEN</span></div>'
+      + '<div class="sv-metric"><b class="sv-money">' + esc(recettes) + '</b><span>RECETTES</span></div>'
       + '<div class="sv-metric sv-att"><div class="sv-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div><span>PRÉSENCE</span></div>'
       + '<div class="sv-metric"><div class="sv-donut" aria-hidden="true"></div><span>NOTES</span></div>'
-      + '</div><button type="button" class="sv-all"><i class="fa-solid fa-chart-pie"></i><span>TOUTES<br>LES STATS</span></button></div>'
+      + '</div></div>'
       + '<div class="sv-grid"><section class="sv-help"><h2>Besoin d’aide ?</h2>'
       + '<p>Appelez le responsable pour un retour sur les derniers dossiers.</p>'
       + '<button type="button" class="sv-contact">Contacter ' + esc(prenom) + '</button>'
