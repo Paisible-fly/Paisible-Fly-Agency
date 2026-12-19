@@ -236,6 +236,7 @@ function pf_terrain_agents(): array
             'en_ligne' => $seenAt > 0 && (time() - $seenAt) <= 120,
             'parrains' => (int) ($parrainN[$code] ?? 0),
             'chef' => pf_terrain_secteur_key((string) ($row['chef_secteur'] ?? '')),
+            'contrat' => pf_terrain_contrat_key((string) ($row['contrat_paiement'] ?? '')),
             'valide' => !empty($row['agent_valide']),
             'has_photo' => $has['photo'],
             'has_cv' => $has['cv'],
@@ -503,6 +504,22 @@ function pf_terrain_parraines(string $sponsor): array
 }
 
 /** @return array<string,string> */
+function pf_terrain_contrats(): array
+{
+    return array(
+        'semaine' => 'Chaque semaine',
+        'mois' => 'Chaque mois',
+        'deux-semaines' => 'Après deux semaines',
+    );
+}
+
+function pf_terrain_contrat_key(string $raw): string
+{
+    $value = strtolower(trim($raw));
+    return isset(pf_terrain_contrats()[$value]) ? $value : '';
+}
+
+/** @return array<string,string> */
 function pf_terrain_secteurs(): array
 {
     return array(
@@ -693,6 +710,33 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['ajax'] ??
         'chef' => $key,
         'message' => $names[$key] . ' est réservé à ' . $code . '.',
     ), JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['ajax'] ?? '') === 'contrat') {
+    header('Content-Type: application/json; charset=utf-8');
+    $code = strtoupper(trim((string) ($_POST['code'] ?? '')));
+    $key = pf_terrain_contrat_key((string) ($_POST['type'] ?? ''));
+    $labels = pf_terrain_contrats();
+    if (!preg_match('/^AT-\d{3}-\d{3}$/', $code) || $key === '') {
+        echo json_encode(array('success' => false, 'message' => 'Choix introuvable.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $dir = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/') . '/generated/jobs';
+    $path = $dir . '/' . $code . '.json';
+    $row = is_file($path) ? json_decode((string) @file_get_contents($path), true) : null;
+    if (!is_array($row)) {
+        echo json_encode(array('success' => false, 'message' => 'Dossier introuvable.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $row['contrat_paiement'] = $key;
+    $row['contrat_paiement_at'] = date('c');
+    $saved = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+    if ($saved === false || @file_put_contents($path, $saved, LOCK_EX) === false) {
+        echo json_encode(array('success' => false, 'message' => 'Enregistrement impossible.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    echo json_encode(array('success' => true, 'contrat' => $key, 'label' => $labels[$key]), JSON_UNESCAPED_UNICODE);
     exit;
 }
 
@@ -896,6 +940,7 @@ if (is_file($pfLoaderFile)) {
 .ag-ex-btn.c3.is-on{background:linear-gradient(135deg,#0f766e,#0b3d6e)}
 .ag-ex-btn.c2{background:linear-gradient(135deg,#e879f9,#7c3aed 48%,#6d28d9);box-shadow:0 0 18px rgba(192,132,252,.95),0 0 34px rgba(124,58,237,.55),0 10px 18px rgba(76,29,149,.35)}
 .ag-parrain-n{display:inline-flex;align-items:center;justify-content:center;min-width:1.45rem;height:1.25rem;padding:0 .38rem;border-radius:999px;background:rgba(255,255,255,.28);font-size:.78rem;line-height:1;box-shadow:0 0 10px rgba(255,255,255,.45)}
+.ag-ex-btn.c4.is-on{background:linear-gradient(135deg,#475569,#1e293b)}
 .ag-ex-btn.c5{background:linear-gradient(135deg,#0ea5e9,#0369a1)}
 .ag-parrain{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:1.2rem;background:rgba(8,18,40,.48)}
 .ag-parrain.is-on{display:flex}
@@ -969,6 +1014,7 @@ if (is_file($pfLoaderFile)) {
 .sv-help h2{margin:.35rem 0 .45rem;font-size:1.55rem;letter-spacing:-.03em;color:#1b2437}
 .sv-help p{margin:0;color:#8b93a7;font-size:.92rem;line-height:1.45;max-width:16rem}
 .sv-contact{margin-top:1rem;border:0;background:#4c6fff;color:#fff;font:inherit;font-weight:800;border-radius:14px;padding:.72rem 1rem;cursor:pointer;box-shadow:0 10px 18px rgba(76,111,255,.28)}
+.sv-contact.sv-contrat{display:block;margin-top:.45rem;background:#334155;box-shadow:0 10px 18px rgba(51,65,85,.22)}
 .sv-hours{display:block;margin-top:.55rem;color:#a0a8bb;font-size:.75rem;font-weight:650}
 .sv-card{background:#fff;border-radius:22px;padding:1rem 1rem .85rem;box-shadow:0 16px 34px rgba(40,50,90,.06)}
 .sv-card-h{display:flex;justify-content:space-between;align-items:center;color:#9aa3b5;font-size:.68rem;font-weight:800;letter-spacing:.12em}
@@ -1082,6 +1128,14 @@ if (is_file($pfLoaderFile)) {
     <p class="ag-chef-note" id="ag-chef-note"></p>
   </div>
 </div>
+<div class="ag-chef" id="ag-contrat" aria-hidden="true">
+  <div class="ag-chef-card" role="dialog" aria-modal="true" aria-labelledby="ag-contrat-title">
+    <button type="button" class="ag-parrain-x" id="ag-contrat-x" aria-label="Fermer">×</button>
+    <h3 id="ag-contrat-title">Choisissez le type de paiement de l’agent.</h3>
+    <div id="ag-contrat-list" style="margin-top:.85rem"></div>
+    <p class="ag-chef-note" id="ag-contrat-note"></p>
+  </div>
+</div>
 <div class="ag-chef" id="ag-chef-off" aria-hidden="true">
   <div class="ag-chef-card" role="dialog" aria-modal="true" aria-labelledby="ag-chef-off-text">
     <p class="ag-chef-ask" id="ag-chef-off-text"></p>
@@ -1171,6 +1225,29 @@ if (function_exists('pf_loader_markup')) {
   function closeChef() {
     var box = document.getElementById('ag-chef');
     if (box) { box.classList.remove('is-on'); box.setAttribute('aria-hidden', 'true'); }
+  }
+  var contrats = { semaine: 'Chaque semaine', mois: 'Chaque mois', 'deux-semaines': 'Après deux semaines' };
+  var contratAgent = null;
+  function closeContrat() {
+    var box = document.getElementById('ag-contrat');
+    if (box) { box.classList.remove('is-on'); box.setAttribute('aria-hidden', 'true'); }
+    contratAgent = null;
+  }
+  function paintContrat(d) {
+    var list = document.getElementById('ag-contrat-list');
+    var note = document.getElementById('ag-contrat-note');
+    if (note) { note.textContent = ''; note.classList.remove('is-ok'); }
+    if (!list) return;
+    list.innerHTML = Object.keys(contrats).map(function (key) {
+      var on = d && d.contrat === key;
+      return '<button type="button" class="ag-chef-one' + (on ? ' is-mine' : '') + '" data-contrat="' + esc(key) + '"><span>' + esc(contrats[key]) + '</span></button>';
+    }).join('');
+  }
+  function openContrat(d) {
+    contratAgent = d;
+    paintContrat(d);
+    var box = document.getElementById('ag-contrat');
+    if (box) { box.classList.add('is-on'); box.setAttribute('aria-hidden', 'false'); }
   }
   function paintChef(agent) {
     var list = document.getElementById('ag-chef-list');
@@ -1295,6 +1372,43 @@ if (function_exists('pf_loader_markup')) {
   }
   var parrainClose = document.getElementById('ag-parrain-x');
   if (parrainClose) parrainClose.addEventListener('click', closeParrainages);
+  var contratClose = document.getElementById('ag-contrat-x');
+  if (contratClose) contratClose.addEventListener('click', closeContrat);
+  var contratBox = document.getElementById('ag-contrat');
+  if (contratBox) {
+    contratBox.addEventListener('click', function (e) {
+      if (e.target === contratBox) closeContrat();
+    });
+    var contratList = document.getElementById('ag-contrat-list');
+    if (contratList) contratList.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-contrat]');
+      if (!btn || !contratAgent) return;
+      var key = btn.getAttribute('data-contrat') || '';
+      if (!contrats[key]) return;
+      var code = contratAgent.at || contratAgent.code || '';
+      var note = document.getElementById('ag-contrat-note');
+      var fd = new FormData();
+      fd.append('ajax', 'contrat');
+      fd.append('code', code);
+      fd.append('type', key);
+      fetch('/agents/terrain.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (!j || !j.success) {
+            if (note) note.textContent = (j && j.message) || 'Enregistrement impossible.';
+            return;
+          }
+          contratAgent.contrat = key;
+          paintContrat(contratAgent);
+          var chosen = document.getElementById('ag-contrat-btn');
+          if (chosen) chosen.classList.add('is-on');
+          if (note) { note.textContent = 'Enregistré : ' + contrats[key] + '.'; note.classList.add('is-ok'); }
+        })
+        .catch(function () {
+          if (note) note.textContent = 'Erreur réseau.';
+        });
+    });
+  }
   var chefClose = document.getElementById('ag-chef-x');
   if (chefClose) chefClose.addEventListener('click', closeChef);
   var chefOffNo = document.getElementById('ag-chef-off-no');
@@ -1411,6 +1525,7 @@ if (function_exists('pf_loader_markup')) {
       + '<div class="sv-grid"><section class="sv-help"><h2>Besoin d’aide ?</h2>'
       + '<p>Appelez le responsable pour un retour sur les derniers dossiers.</p>'
       + '<button type="button" class="sv-contact">Contacter ' + esc(prenom) + '</button>'
+      + '<button type="button" class="sv-contact sv-contrat" id="ag-contrat-btn">Type de contrat</button>'
       + '<span class="sv-hours">Disponible de 11h à 16h.</span></section>'
       + '<section class="sv-card"><div class="sv-card-h"><span>TESTS</span><em>40 min</em></div>'
       + '<div class="sv-tests"><div><b>Bibliothèques</b><small>Test théorique 60 min</small>'
@@ -1429,6 +1544,8 @@ if (function_exists('pf_loader_markup')) {
     if (terrain) terrain.classList.add('is-board');
     var blocs = document.getElementById('ag-blocs');
     if (blocs) blocs.style.display = 'none';
+    var contratBtn = document.getElementById('ag-contrat-btn');
+    if (contratBtn) contratBtn.addEventListener('click', function () { openContrat(d); });
     var close = document.getElementById('ag-detail-close');
     if (close) close.addEventListener('click', function () {
       detail.classList.remove('is-on', 'is-sv');
@@ -1482,7 +1599,7 @@ if (function_exists('pf_loader_markup')) {
       + '<button type="button" class="ag-ex-btn c1' + (d.valide ? ' is-on' : '') + '"><i class="fa-solid fa-circle-check"></i> Validation</button>'
       + '<button type="button" class="ag-ex-btn c2" id="ag-parrain-btn"><i class="fa-solid fa-user-group"></i> Parrainages <b class="ag-parrain-n">' + parrainLabel(d.parrains) + '</b></button>'
       + '<button type="button" class="ag-ex-btn c3' + (d.chef ? ' is-on' : '') + '" id="ag-chef-btn"><i class="fa-solid fa-location-dot"></i> Chef de secteur' + (d.chef ? ' <b class="ag-parrain-n">' + esc(secteurNoms[d.chef] || '') + '</b>' : '') + '</button>'
-      + '<button type="button" class="ag-ex-btn c4"><i class="fa-solid fa-circle-check"></i> Exemple 4</button>'
+      + '<button type="button" class="ag-ex-btn c4' + (d.contrat ? ' is-on' : '') + '" id="ag-contrat-btn"><i class="fa-solid fa-file-contract"></i> Type de contrat</button>'
       + '<button type="button" class="ag-ex-btn c5"><i class="fa-solid fa-file-signature"></i> Exemple 5</button>'
       + '<button type="button" class="ag-ex-btn c6"><i class="fa-solid fa-receipt"></i> Exemple 6</button>'
       + '</div>';
@@ -1521,6 +1638,8 @@ if (function_exists('pf_loader_markup')) {
       if (d.chef) openChefOff(d);
       else openChef(d);
     });
+    var contratBtn = document.getElementById('ag-contrat-btn');
+    if (contratBtn) contratBtn.addEventListener('click', function () { openContrat(d); });
     var photoBtn = document.getElementById('ag-photo');
     var zoomBox = document.getElementById('ag-zoom');
     var zoomPic = document.getElementById('ag-zoom-img');
