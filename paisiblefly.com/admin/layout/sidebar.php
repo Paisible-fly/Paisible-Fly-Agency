@@ -91,6 +91,10 @@
       <i class="fa-solid fa-briefcase"></i>
       <span>Offre d’emploi<span class="sub">Candidatures Agent de Terrain</span></span>
     </a>
+    <a href="/suivi-agent.php" class="pf-msg-item<?= (($pageAgent ?? '') === 'suivi') ? ' is-on' : '' ?>">
+      <i class="fa-solid fa-list-check"></i>
+      <span>Suivi Agent<span class="sub">Dossiers des agents</span></span>
+    </a>
     <a href="/agents-stats.php" class="pf-msg-item<?= (($pageAgent ?? '') === 'stats') ? ' is-on' : '' ?>">
       <i class="fa-solid fa-chart-column"></i>
       <span>Statistique<span class="sub">Suivi agents et dépôts</span></span>

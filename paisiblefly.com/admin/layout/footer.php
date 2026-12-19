@@ -57,6 +57,7 @@
       || href.indexOf('api-openai.php') !== -1
       || href.indexOf('/agents') !== -1
       || href.indexOf('offre-emploi.php') !== -1
+      || href.indexOf('suivi-agent.php') !== -1
       || href.indexOf('agents-stats.php') !== -1;
   }
   document.querySelectorAll('#admin-nav a, #admin-services-nav a, #admin-passeport-nav a, #admin-messages-nav a, #admin-marketing-nav a, #admin-agents-nav a, #admin-agent-kind-nav a, #admin-settings-nav a, #admin-integ-nav a, #admin-api-nav a, #admin-auto-nav a').forEach(function (a) {
