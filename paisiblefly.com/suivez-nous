@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nos Réseaux Sociaux – Paisible Fly</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <style>
+    :root {
+      --bg-color: #0b0e14;
+      --text-main: #ffffff;
+      --text-dim: #a0a0a0;
+      --transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    body {
+      margin: 0;
+      font-family: 'Inter', 'Segoe UI', Roboto, sans-serif;
+      background: radial-gradient(circle at center, #1a1f29 0%, var(--bg-color) 100%);
+      color: var(--text-main);
+      text-align: center;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    h1 {
+      font-size: 3rem;
+      margin-top: 40px;
+      letter-spacing: -1px;
+      background: linear-gradient(90deg, #fff, #4a90e2);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: slideDown 1s ease-out;
+    }
+
+    p {
+      font-size: 1.1rem;
+      margin-bottom: 50px;
+      color: var(--text-dim);
+      animation: fadeIn 2s ease-in;
+    }
+
+    .social-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 40px;
+      padding: 20px 40px 60px;
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    .social-item {
+      text-decoration: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transition: var(--transition);
+      position: relative;
+    }
+
+    .icon-circle {
+      width: 80px;
+      height: 80px;
+      border-radius: 24px; /* Style moderne arrondi mais pas cercle parfait */
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2.2rem;
+      color: white;
+      background: #232936;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      transition: var(--transition);
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Effet de lumière diffuse derrière l'icône */
+    .social-item:hover .icon-circle {
+      transform: translateY(-10px) rotate(5deg);
+      border-color: rgba(255, 255, 255, 0.3);
+      box-shadow: 0 15px 35px var(--glow-color);
+      background: var(--brand-color);
+    }
+
+    .social-label {
+      margin-top: 15px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text-dim);
+      transition: var(--transition);
+      letter-spacing: 0.5px;
+    }
+
+    .social-item:hover .social-label {
+      color: #fff;
+      transform: translateY(-5px);
+      text-shadow: 0 0 10px var(--glow-color);
+    }
+
+    /* Animations */
+    @keyframes slideDown {
+      from { transform: translateY(-50px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    /* Couleurs spécifiques pour les effets néon */
+    .fb { --brand-color: #1877F2; --glow-color: rgba(24, 119, 242, 0.5); }
+    .ig { --brand-color: #E4405F; --glow-color: rgba(228, 64, 95, 0.5); }
+    .tk { --brand-color: #00f2ea; --glow-color: rgba(0, 242, 234, 0.5); }
+    .pn { --brand-color: #E60023; --glow-color: rgba(230, 0, 35, 0.5); }
+    .yt { --brand-color: #FF0000; --glow-color: rgba(255, 0, 0, 0.5); }
+    .vm { --brand-color: #1ab7ea; --glow-color: rgba(26, 183, 234, 0.5); }
+    .wa { --brand-color: #25D366; --glow-color: rgba(37, 211, 102, 0.5); }
+    .li { --brand-color: #0077B5; --glow-color: rgba(0, 119, 181, 0.5); }
+
+    @media screen and (max-width: 600px) {
+      h1 { font-size: 2.2rem; }
+      .social-grid { gap: 25px; grid-template-columns: repeat(2, 1fr); }
+      .icon-circle { width: 70px; height: 70px; }
+    }
+  </style>
+</head>
+<body>
+
+  <h1><i class="fas fa-bolt" style="color: #ffd700;"></i> Paisible Fly</h1>
+  <p>Rejoignez l'aventure sur nos plateformes</p>
+
+  <div class="social-grid">
+    <a href="https://www.facebook.com/profile.php?id=61588388710047" target="_blank" class="social-item fb">
+      <div class="icon-circle"><i class="fab fa-facebook-f"></i></div>
+      <span class="social-label">Facebook</span>
+    </a>
+
+    <a href="https://www.instagram.com/paisible.fly" target="_blank" class="social-item ig">
+      <div class="icon-circle"><i class="fab fa-instagram"></i></div>
+      <span class="social-label">Instagram</span>
+    </a>
+
+    <a href="https://tiktok.com/@paisible_fly" target="_blank" class="social-item tk">
+      <div class="icon-circle" style="color: white;"><i class="fab fa-tiktok"></i></div>
+      <span class="social-label">TikTok</span>
+    </a>
+
+    <a href="https://pin.it/1SNNM8XiW" target="_blank" class="social-item pn">
+      <div class="icon-circle"><i class="fab fa-pinterest"></i></div>
+      <span class="social-label">Pinterest</span>
+    </a>
+
+    <a href="https://youtube.com/@paisible_fly_agency" target="_blank" class="social-item yt">
+      <div class="icon-circle"><i class="fab fa-youtube"></i></div>
+      <span class="social-label">YouTube</span>
+    </a>
+
+    <a href="https://vimeo.com/channels/paisiblefly#t=0s" target="_blank" class="social-item vm">
+      <div class="icon-circle"><i class="fab fa-vimeo-v"></i></div>
+      <span class="social-label">Vimeo</span>
+    </a>
+
+    <a href="https://whatsapp.com/channel/0029VbBVBEZ7IUYOHThmce22" target="_blank" class="social-item wa">
+      <div class="icon-circle"><i class="fab fa-whatsapp"></i></div>
+      <span class="social-label">Canal WhatsApp</span>
+    </a>
+
+    <a href="https://www.linkedin.com/in/paisible-fly-agency-476040344" target="_blank" class="social-item li">
+      <div class="icon-circle"><i class="fab fa-linkedin-in"></i></div>
+      <span class="social-label">LinkedIn</span>
+    </a>
+  </div>
+
+</body>
+</html>

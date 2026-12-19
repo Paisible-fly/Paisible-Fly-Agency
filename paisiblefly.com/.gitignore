@@ -1,0 +1,9 @@
+/vendor/
+/uploads/*
+!/uploads/.gitkeep
+!/uploads/.htaccess
+/generated/*
+!/generated/.gitkeep
+!/generated/.htaccess
+.env
+*.log
