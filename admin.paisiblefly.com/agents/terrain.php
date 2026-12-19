@@ -1105,8 +1105,9 @@ if (is_file($pfLoaderFile)) {
 .sv-hero-wrap{position:relative;margin:0 0 .15rem}
 .sv-hero{display:flex;align-items:center;gap:1.4rem;background:linear-gradient(180deg,#2c354a 0%,#1a2133 100%);color:#fff;border-radius:28px;padding:1.15rem 1.35rem 1.15rem 1.2rem;box-shadow:0 22px 40px rgba(28,36,64,.16)}
 .sv-who{display:flex;align-items:center;gap:.9rem;min-width:0;flex:1.15}
-.sv-avatar{width:78px;height:78px;border-radius:50%;padding:4px;flex:none;background:conic-gradient(from 210deg,#8af4ff 0 76%,rgba(255,255,255,.16) 76% 100%);box-shadow:0 0 0 6px rgba(90,220,255,.12),0 0 22px rgba(90,220,255,.55)}
-.sv-avatar img,.sv-avatar span{width:100%;height:100%;border-radius:50%;display:flex;align-items:center;justify-content:center;object-fit:cover;background:#243049;color:#fff;font-weight:800;font-size:1.35rem}
+.sv-avatar{position:relative;width:78px;height:78px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:transparent;animation:sv-aura 2.4s ease-in-out infinite}
+.sv-avatar::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 210deg,#8af4ff 0 26%,#7dffb2 26% 48%,#ff4fd8 48% 72%,rgba(255,255,255,.2) 72% 100%);animation:sv-spin 2.8s linear infinite}
+.sv-avatar img,.sv-avatar > span{position:relative;z-index:1;width:66px;height:66px;border-radius:50%;display:flex;align-items:center;justify-content:center;object-fit:cover;background:#243049;color:#fff;font-weight:800;font-size:1.35rem}
 .sv-name{display:flex;align-items:center;gap:.45rem;font-size:1.22rem;font-weight:800;letter-spacing:-.02em}
 .sv-pin{width:1.15rem;height:1.15rem;border-radius:.35rem;display:inline-flex;align-items:center;justify-content:center;background:#ff4f9a;color:#fff;font-size:.62rem;box-shadow:0 0 10px rgba(255,79,154,.65)}
 .sv-role{margin-top:.12rem;color:#aeb6c9;font-size:.78rem;font-weight:650}
@@ -1115,12 +1116,23 @@ if (is_file($pfLoaderFile)) {
 .sv-metric b{font-size:2.7rem;line-height:.9;font-weight:800;letter-spacing:-.04em}
 .sv-metric b.sv-money{font-size:1.55rem;letter-spacing:-.03em;white-space:nowrap}
 .sv-metric > span,.sv-att > span{font-size:.62rem;font-weight:800;letter-spacing:.12em;color:#9aa3b5}
-.sv-bars{display:flex;align-items:flex-end;gap:6px;height:46px}
-.sv-bars i{display:block;width:7px;border-radius:7px;background:linear-gradient(180deg,#d8ff8a,#3dffb0);box-shadow:0 0 10px rgba(80,255,170,.85)}
-.sv-bars i:nth-child(1){height:46%}
-.sv-bars i:nth-child(2){height:100%}
-.sv-bars i:nth-child(3){height:68%}
-.sv-bars i:nth-child(4){height:34%}
+.sv-bars{display:flex;align-items:flex-end;gap:5px;height:46px}
+.sv-bars i{display:block;width:6px;height:100%;border-radius:7px;background:linear-gradient(180deg,#d8ff8a,#3dffb0);box-shadow:0 0 10px rgba(80,255,170,.85);transform-origin:bottom;animation:sv-freq .9s ease-in-out infinite}
+.sv-bars i:nth-child(1){animation-duration:.52s}
+.sv-bars i:nth-child(2){animation-duration:.74s;animation-delay:-.18s}
+.sv-bars i:nth-child(3){animation-duration:.61s;animation-delay:-.4s}
+.sv-bars i:nth-child(4){animation-duration:.88s;animation-delay:-.12s}
+.sv-bars i:nth-child(5){animation-duration:.47s;animation-delay:-.33s}
+.sv-bars i:nth-child(6){animation-duration:.7s;animation-delay:-.55s}
+.sv-bars i:nth-child(7){animation-duration:.58s;animation-delay:-.26s}
+@keyframes sv-freq{0%,100%{transform:scaleY(.18)}30%{transform:scaleY(1)}62%{transform:scaleY(.42)}80%{transform:scaleY(.78)}}
+@keyframes sv-spin{to{transform:rotate(360deg)}}
+@keyframes sv-aura{0%,100%{box-shadow:0 0 0 6px rgba(90,220,255,.18),0 0 18px rgba(90,220,255,.6)}40%{box-shadow:0 0 0 9px rgba(125,255,178,.22),0 0 28px rgba(80,255,170,.8)}70%{box-shadow:0 0 0 7px rgba(255,79,216,.22),0 0 26px rgba(255,79,216,.65)}}
+@media (prefers-reduced-motion: reduce){
+  .sv-avatar,.sv-avatar::before,.sv-bars i{animation:none}
+  .sv-bars i:nth-child(odd){transform:scaleY(.45)}
+  .sv-bars i:nth-child(even){transform:scaleY(.85)}
+}
 .sv-donut{width:58px;height:58px;border-radius:50%;background:conic-gradient(#ff4fd8 0 74%,#3a3148 74% 100%);box-shadow:0 0 16px rgba(255,79,216,.55);position:relative}
 .sv-donut::after{content:'';position:absolute;inset:9px;border-radius:50%;background:#1a2133}
 .sv-all{position:absolute;right:-58px;top:50%;transform:translateY(-50%);width:78px;min-height:92px;border:0;border-radius:22px;background:linear-gradient(180deg,#ddd2ff,#c4b4f6);color:#6d5cae;box-shadow:0 14px 26px rgba(120,100,190,.22);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35rem;font:inherit;font-size:.58rem;font-weight:800;letter-spacing:.06em;line-height:1.15;cursor:pointer}
@@ -1737,7 +1749,7 @@ if (function_exists('pf_loader_markup')) {
       + '<div class="sv-role">' + esc(role) + '</div>'
       + '<div class="sv-meta">' + esc(meta) + '</div></div></div>'
       + '<div class="sv-metric"><b class="sv-money">' + esc(recettes) + '</b><span>RECETTES</span></div>'
-      + '<div class="sv-metric sv-att"><div class="sv-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div><span>PRÉSENCE</span></div>'
+      + '<div class="sv-metric sv-att"><div class="sv-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span>FRÉQUENCE</span></div>'
       + '<div class="sv-metric"><div class="sv-donut" aria-hidden="true"></div><span>NOTES</span></div>'
       + '</div></div>'
       + '<div class="sv-grid"><section class="sv-help"><h2>Besoin d’aide ?</h2>'
