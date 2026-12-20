@@ -683,7 +683,17 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
     }
     if ($pfTvAjax === 'bloc' && strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) === 'POST') {
         $next = strtolower(trim((string) ($_POST['bloc'] ?? '')));
-        if (in_array($next, array('traitement', 'refuse', 'approuve', 'non_presente'), true)) {
+        if ($next === 'supprime') {
+            $row['tv_bloc'] = 'supprime';
+            $row['status'] = 'supprime';
+            if (trim((string) ($row['supprime_at'] ?? '')) === '') {
+                $row['supprime_at'] = date('Y-m-d H:i:s');
+            }
+            $json = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+            if ($json !== false) {
+                file_put_contents($dir . '/' . $code . '.json', $json, LOCK_EX);
+            }
+        } elseif (in_array($next, array('traitement', 'refuse', 'approuve', 'non_presente'), true)) {
             $row['tv_bloc'] = $next;
             if ($next === 'approuve' && trim((string) ($row['approuve_at'] ?? '')) === '') {
                 $row['approuve_at'] = date('Y-m-d H:i:s');
@@ -1094,6 +1104,7 @@ require __DIR__ . '/layout/header.php';
 .tv-detail-head{display:flex;justify-content:space-between;gap:1rem;align-items:center;margin:0 0 .8rem}
 .tv-detail-head strong{color:#0b3d6e;font-size:1.35rem;font-weight:900;letter-spacing:.04em}
 .tv-detail-head button{background:#0b3d6e;border:0;color:#fff;border-radius:.7rem;padding:.45rem .9rem;font-weight:800;cursor:pointer}
+.tv-detail-head button#tv-detail-delete{background:#b91c1c}
 .pp-dossier-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.9rem}
 .pp-col{position:relative;display:flex;flex-direction:column;border:1px solid rgba(148,163,184,.28);border-radius:1.15rem;background:linear-gradient(165deg,#fff,#f8fbff);padding:.85rem .9rem 1rem;box-shadow:0 12px 28px rgba(11,61,110,.07)}
 .pp-col::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#0b3d6e,#0ea5e9 55%,#14b8a6)}
@@ -1334,6 +1345,30 @@ require __DIR__ . '/layout/header.php';
     if (blocs) blocs.hidden = !on;
     if (detail) detail.hidden = on;
   }
+  function placeInBloc(code, nextBloc) {
+    var moved = null;
+    var fromBloc = '';
+    ['nouveaux', 'non_presente', 'traitement', 'refuse', 'supprime', 'approuve'].forEach(function (key) {
+      if (!lists[key]) return;
+      lists[key] = lists[key].filter(function (row) {
+        if (String(row.code || '') === code) {
+          moved = row;
+          fromBloc = key;
+          return false;
+        }
+        return true;
+      });
+    });
+    if (moved && nextBloc) {
+      lists[nextBloc] = lists[nextBloc] || [];
+      lists[nextBloc].unshift(moved);
+    }
+    ['nouveaux', 'non_presente', 'traitement', 'refuse', 'supprime', 'approuve'].forEach(function (key) {
+      var num = document.querySelector('#tv-blocs [data-tv="' + key + '"] .hub-bloc-num');
+      if (num && lists[key]) num.textContent = String(lists[key].length);
+    });
+    if (currentKey && (currentKey === fromBloc || currentKey === nextBloc) && modal.classList.contains('is-on')) paintList();
+  }
   function renderDetail(d) {
     if (!detail || !d) return;
     closeList();
@@ -1368,6 +1403,7 @@ require __DIR__ . '/layout/header.php';
     }
     detail.innerHTML = mailBanner + '<div class="tv-detail-head"><strong>' + esc(d.code) + '</strong>'
       + '<div style="display:flex;gap:.45rem;flex-wrap:wrap">'
+      + '<button type="button" id="tv-detail-delete">Supprimer</button>'
       + '<button type="button" id="tv-detail-change">Changer dossier</button>'
       + '<button type="button" id="tv-detail-close">Fermer</button></div></div>'
       + '<div class="pp-dossier-grid">'
@@ -1435,6 +1471,43 @@ require __DIR__ . '/layout/header.php';
     if (photoEl && d.has_photo) photoEl.onclick = function () { openZoom(photo); };
     document.getElementById('tv-detail-close').onclick = function () { showBlocs(true); };
     document.getElementById('tv-detail-change').onclick = function () { showBlocs(true); openList(currentKey); };
+    var deleteBtn = document.getElementById('tv-detail-delete');
+    if (deleteBtn) deleteBtn.onclick = function () {
+      var pop = document.getElementById('tv-pay-pop');
+      var msg = document.getElementById('tv-pay-msg');
+      var ok = document.getElementById('tv-pay-ok');
+      if (!pop || !msg || !ok) return;
+      var actions0 = pop.querySelector('.tv-pay-actions');
+      var done0 = document.getElementById('tv-pay-done');
+      if (actions0) actions0.hidden = false;
+      if (done0) done0.hidden = true;
+      var code = d.code || '';
+      msg.textContent = 'Supprimer la candidature ' + code + ' ? Elle sera placée dans le bloc Dossier supprimer.';
+      ok.textContent = 'Supprimer';
+      pop.classList.add('is-on');
+      ok.onclick = function () {
+        pop.classList.remove('is-on');
+        ok.disabled = true;
+        var fd = new FormData();
+        fd.append('ajax', 'bloc');
+        fd.append('code', code);
+        fd.append('bloc', 'supprime');
+        fetch('/tombola-visa.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+          .then(function (r) { return r.json(); })
+          .then(function (res) {
+            ok.disabled = false;
+            ok.textContent = 'Accepter';
+            if (res && res.success && res.dossier) {
+              placeInBloc(code, res.dossier.bloc || 'supprime');
+              renderDetail(res.dossier);
+            }
+          })
+          .catch(function () {
+            ok.disabled = false;
+            ok.textContent = 'Accepter';
+          });
+      };
+    };
     var save = document.getElementById('tv-auth-save');
     if (save) save.onclick = function () {
       var stEl = document.getElementById('tv-auth-status');
