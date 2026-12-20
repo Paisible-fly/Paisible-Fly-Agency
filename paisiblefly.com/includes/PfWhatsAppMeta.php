@@ -2596,6 +2596,97 @@ class PfWhatsAppMeta
     }
 
     /**
+     * Confirmation passeport : un seul bloc, texte et bouton de vérification.
+     *
+     * @return array{ok:bool,error:string,phone_number_id:string}
+     */
+    public static function sendPassportConfirm(string $to, string $body, string $url, string $code): array
+    {
+        $to = preg_replace('/\D+/', '', $to) ?: '';
+        if (strpos($to, '00') === 0) {
+            $to = substr($to, 2);
+        }
+        if (strlen($to) === 10 && isset($to[0]) && $to[0] === '0') {
+            $to = '243' . substr($to, 1);
+        } elseif (strlen($to) === 9) {
+            $to = '243' . $to;
+        }
+        $body = trim($body);
+        $url = trim($url);
+        $code = strtoupper(trim($code));
+        if ($to === '' || $body === '' || $url === '' || !preg_match('/^(PS|PB|PP|PC)-\d{3}-\d{3}$/', $code)) {
+            return array('ok' => false, 'error' => 'missing', 'phone_number_id' => '');
+        }
+        $route = self::outboundRoute($to);
+        if (($route['to'] ?? '') !== '') {
+            $to = (string) $route['to'];
+        }
+        $token = (string) ($route['token'] ?? '');
+        $phoneId = (string) ($route['phone_id'] ?? '');
+        if ($token === '' || $phoneId === '') {
+            return array('ok' => false, 'error' => 'token', 'phone_number_id' => $phoneId);
+        }
+        $label = 'Vérifier le dossier';
+        $shapes = array(
+            array(
+                'mode' => 'cta',
+                'interactive' => array(
+                    'type' => 'cta_url',
+                    'body' => array('text' => $body),
+                    'action' => array(
+                        'name' => 'cta_url',
+                        'parameters' => array(
+                            'display_text' => $label,
+                            'url' => $url,
+                        ),
+                    ),
+                ),
+            ),
+            array(
+                'mode' => 'reply',
+                'interactive' => array(
+                    'type' => 'button',
+                    'body' => array('text' => $body),
+                    'action' => array('buttons' => array(
+                        array('type' => 'reply', 'reply' => array('id' => 'pchk_' . $code, 'title' => $label)),
+                    )),
+                ),
+            ),
+        );
+        $lastErr = 'passport_card';
+        foreach ($shapes as $shape) {
+            try {
+                $res = self::graphPost('/' . $phoneId . '/messages', array(
+                    'messaging_product' => 'whatsapp',
+                    'recipient_type' => 'individual',
+                    'to' => $to,
+                    'type' => 'interactive',
+                    'interactive' => $shape['interactive'],
+                ), $token);
+            } catch (Throwable $e) {
+                $lastErr = $e->getMessage();
+                self::logKeyna('passport_card_fail ' . $shape['mode'] . ' ' . $lastErr);
+                continue;
+            }
+            if (empty($res['messages'][0]['id'])) {
+                continue;
+            }
+            self::storeMessage($to, self::lineLabel($phoneId), $body, 'out', array(), array(
+                'phone_number_id' => $phoneId,
+                'line_display' => self::lineLabel($phoneId),
+                'id' => (string) ($res['messages'][0]['id'] ?? ''),
+                'actor' => 'ai',
+                'buttons' => array(
+                    array('label' => $label, 'url' => $url),
+                ),
+            ));
+            self::logKeyna('passport_card_ok to=' . $to . ' code=' . $code . ' mode=' . $shape['mode']);
+            return array('ok' => true, 'error' => '', 'phone_number_id' => $phoneId);
+        }
+        return array('ok' => false, 'error' => $lastErr, 'phone_number_id' => $phoneId);
+    }
+
+    /**
      * Avis d’offre aux agents : un seul bloc image + texte + bouton réponse.
      * Même route que les autres envois automatiques (conversation connue, sinon la ligne d’agence).
      *
@@ -3355,6 +3446,24 @@ class PfWhatsAppMeta
                 self::markReplied($messageId);
             }
             return !empty($cta['ok']) ? array('ok' => true, 'error' => '') : $cta;
+        }
+        if (preg_match('/\[WA_BTN:pchk_((?:PS|PB|PP|PC)-\d{3}-\d{3})\]/i', $text, $passHit)
+            || preg_match('/^pchk_((?:PS|PB|PP|PC)-\d{3}-\d{3})$/i', trim($text), $passHit)) {
+            if ($dropStale()) {
+                return array('ok' => true, 'error' => '', 'skipped' => 'stale');
+            }
+            $passCode = strtoupper((string) $passHit[1]);
+            $passUrl = 'https://paisiblefly.com/checking?code=' . rawurlencode($passCode);
+            $storePass = self::loadStore();
+            $tokenPass = trim((string) ($storePass['access_token'] ?? ''));
+            $ctaPass = ($tokenPass !== '')
+                ? self::sendCtaUrlSafe($phone, 'Vérifier le dossier', $passUrl, $phoneId, $tokenPass)
+                : array('ok' => false, 'error' => 'passport_cta');
+            self::releaseReplyLock($phone);
+            if ($messageId !== '' && $messageId !== 'catchup' && !empty($ctaPass['ok'])) {
+                self::markReplied($messageId);
+            }
+            return !empty($ctaPass['ok']) ? array('ok' => true, 'error' => '') : $ctaPass;
         }
         if (preg_match('/\[WA_BTN:(rdvrep|rdvann)_(RDV-\d{3}-\d{3})\]/i', $text, $rdvHit)
             || preg_match('/^(rdvrep|rdvann)_(RDV-\d{3}-\d{3})$/i', trim($text), $rdvHit)) {
@@ -6962,7 +7071,7 @@ class PfWhatsAppMeta
                 $title = trim((string) ($msg['button']['text'] ?? ''));
             }
         }
-        if ($id === '' || !preg_match('/^(svc_|cat_|pack_|dest_|interest_|nifchk_|nifsrc_|rdvrep_|rdvann_)/i', $id)) {
+        if ($id === '' || !preg_match('/^(svc_|cat_|pack_|dest_|interest_|nifchk_|nifsrc_|rdvrep_|rdvann_|pchk_)/i', $id)) {
             $fromCtx = self::buttonIdFromContext($msg, $title !== '' ? $title : $id);
             if ($fromCtx !== '') {
                 $id = $fromCtx;
@@ -6979,7 +7088,7 @@ class PfWhatsAppMeta
                 }
             }
         }
-        if ($id !== '' && preg_match('/^(svc_|cat_|pack_|dest_|interest_|nifchk_|nifsrc_|rdvrep_|rdvann_)/i', $id)) {
+        if ($id !== '' && preg_match('/^(svc_|cat_|pack_|dest_|interest_|nifchk_|nifsrc_|rdvrep_|rdvann_|pchk_)/i', $id)) {
             $label = $title !== '' ? $title : $id;
             return '[WA_BTN:' . $id . '] ' . $label;
         }

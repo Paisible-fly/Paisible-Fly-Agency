@@ -296,6 +296,18 @@ function pf_passeport_standard_handle_submit(array $post, ?array $files = null):
         /* non bloquant : le client peut telecharger via le bouton */
     }
 
+    try {
+        $waNom = trim(implode(' ', array_filter([$raw('prenom'), $raw('nom'), $raw('post-nom')])));
+        $waFile = __DIR__ . '/PfPasseportWaNotice.php';
+        if (is_file($waFile)) {
+            require_once $waFile;
+            if (class_exists('PfPasseportWaNotice', false)) {
+                PfPasseportWaNotice::notify($telephonePlain, $waNom, 'Standard', $price, $nifCheck, $dossierCode);
+            }
+        }
+    } catch (Throwable $waEx) {
+    }
+
     return [
         'success' => true,
         'code' => $dossierCode,

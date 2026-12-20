@@ -89,6 +89,28 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     }
     PfPasseportCreditStore::save($code, $data, $pdfPath, $piecePath);
     $mailOk = PfPasseportCreditStore::mailDossier($code, $data, $pdfPath);
+    try {
+        $waNom = trim(implode(' ', array_filter([
+            (string) ($data['prenom'] ?? ''),
+            (string) ($data['nom'] ?? ''),
+            (string) ($data['post-nom'] ?? $data['postnom'] ?? ''),
+        ])));
+        $waFile = __DIR__ . '/includes/PfPasseportWaNotice.php';
+        if (is_file($waFile)) {
+            require_once $waFile;
+            if (class_exists('PfPasseportWaNotice', false)) {
+                PfPasseportWaNotice::notify(
+                    (string) ($data['telephone'] ?? ''),
+                    $waNom,
+                    'Crédit',
+                    $price,
+                    (string) ($data['nif'] ?? ''),
+                    $code
+                );
+            }
+        }
+    } catch (Throwable $waEx) {
+    }
     $pdfUrl = '/passeport-credit.php?download_pdf=' . rawurlencode($code);
     if ($pfInIframe) {
         $pdfUrl .= '&from=iframe';

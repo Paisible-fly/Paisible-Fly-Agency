@@ -1,11 +1,11 @@
 <?php
 /**
- * Stockage demandes Passeport Standard — code PS-XXX-XXX
+ * Stockage demandes Passeport Premium — code PP-XXX-XXX
  */
-class PfPasseportStandardStore
+class PfPasseportPremiumStore
 {
-    /** Prix par défaut (province / Standard) — préférer priceFor() */
-    public const PRICE = '200 USD';
+    /** Prix par défaut (province / Premium) — préférer priceFor() */
+    public const PRICE = '350 USD';
 
     /** Tarifs Kinshasa = blocs passeport.php ; hors Kinshasa = tarifs province */
     public const PRICES_KINSHASA = [
@@ -19,7 +19,7 @@ class PfPasseportStandardStore
         'premium' => 350,
     ];
 
-    public const CONFIRM_URL = 'https://paisiblefly.com/ps-confirmation.php';
+    public const CONFIRM_URL = 'https://paisiblefly.com/pp-confirmation.php';
     public const ACCOUNT_URL = 'https://paisiblefly.com/utilisateurs.php';
     public const RDV_URL = 'https://paisiblefly.com/rendez-vous.php';
     public const PAY_URL = 'https://paisiblefly.com/paiement.php';
@@ -28,18 +28,18 @@ class PfPasseportStandardStore
      * Prix affiché / facturé selon localisation et formule.
      * Kinshasa → tarifs passeport.php ; autre lieu → 250 / 200 / 350.
      */
-    public static function priceFor(string $plan = 'standard', string $localisation = ''): string
+    public static function priceFor(string $plan = 'premium', string $localisation = ''): string
     {
         $plan = strtolower(trim($plan));
         if (!isset(self::PRICES_KINSHASA[$plan])) {
-            $plan = 'standard';
+            $plan = 'premium';
         }
         $isKinshasa = (strcasecmp(trim($localisation), 'Kinshasa') === 0);
         $table = $isKinshasa ? self::PRICES_KINSHASA : self::PRICES_PROVINCE;
         return ((int) $table[$plan]) . ' USD';
     }
 
-    public static function priceAmount(string $plan = 'standard', string $localisation = ''): int
+    public static function priceAmount(string $plan = 'premium', string $localisation = ''): int
     {
         return (int) preg_replace('/\D+/', '', self::priceFor($plan, $localisation));
     }
@@ -49,7 +49,7 @@ class PfPasseportStandardStore
 
     public static function dataDir(): string
     {
-        $dir = dirname(__DIR__) . '/generated/passeport-standard';
+        $dir = dirname(__DIR__) . '/generated/passeport-premium';
         if (!is_dir($dir)) {
             @mkdir($dir, 0755, true);
         }
@@ -67,13 +67,13 @@ class PfPasseportStandardStore
         if (self::$pdo instanceof PDO) {
             return self::$pdo;
         }
-        $path = self::dataDir() . '/passeport-standard.sqlite';
+        $path = self::dataDir() . '/passeport-premium.sqlite';
         $pdo = new PDO('sqlite:' . $path, null, null, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         ]);
         $pdo->exec(
-            'CREATE TABLE IF NOT EXISTS ps_demandes (
+            'CREATE TABLE IF NOT EXISTS pp_demandes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 code TEXT NOT NULL UNIQUE,
                 nom TEXT NOT NULL,
@@ -100,21 +100,21 @@ class PfPasseportStandardStore
 
     private static function ensureColumn(PDO $pdo, string $name, string $ddl): void
     {
-        $cols = $pdo->query('PRAGMA table_info(ps_demandes)')->fetchAll();
+        $cols = $pdo->query('PRAGMA table_info(pp_demandes)')->fetchAll();
         foreach ($cols as $c) {
             if (($c['name'] ?? '') === $name) {
                 return;
             }
         }
-        $pdo->exec('ALTER TABLE ps_demandes ADD COLUMN ' . $name . ' ' . $ddl);
+        $pdo->exec('ALTER TABLE pp_demandes ADD COLUMN ' . $name . ' ' . $ddl);
     }
 
     public static function normalizeCode(string $raw): string
     {
         $s = strtoupper(trim($raw));
         $s = preg_replace('/\s+/', '', $s) ?? $s;
-        if (preg_match('/^PS-?(\d{3})-?(\d{3})$/', $s, $m)) {
-            return 'PS-' . $m[1] . '-' . $m[2];
+        if (preg_match('/^PP-?(\d{3})-?(\d{3})$/', $s, $m)) {
+            return 'PP-' . $m[1] . '-' . $m[2];
         }
         return $s;
     }
@@ -122,7 +122,7 @@ class PfPasseportStandardStore
     public static function codeExists(string $code): bool
     {
         $code = self::normalizeCode($code);
-        $st = self::db()->prepare('SELECT 1 FROM ps_demandes WHERE code = ? LIMIT 1');
+        $st = self::db()->prepare('SELECT 1 FROM pp_demandes WHERE code = ? LIMIT 1');
         $st->execute([$code]);
         return (bool) $st->fetchColumn();
     }
@@ -130,12 +130,12 @@ class PfPasseportStandardStore
     public static function generateCode(): string
     {
         for ($i = 0; $i < 120; $i++) {
-            $code = sprintf('PS-%03d-%03d', random_int(100, 999), random_int(100, 999));
+            $code = sprintf('PP-%03d-%03d', random_int(100, 999), random_int(100, 999));
             if (!self::codeExists($code)) {
                 return $code;
             }
         }
-        throw new RuntimeException('Impossible de générer un code PS unique.');
+        throw new RuntimeException('Impossible de générer un code PP unique.');
     }
 
     public static function followUrl(string $code): string
@@ -152,7 +152,7 @@ class PfPasseportStandardStore
         $now = date('c');
         $declared = (strtolower((string) ($payload['deja-paye'] ?? $payload['deja_paye'] ?? '')) === 'oui') ? 1 : 0;
         $st = self::db()->prepare(
-            'INSERT INTO ps_demandes
+            'INSERT INTO pp_demandes
             (code, nom, postnom, prenom, email, telephone, nif, payload_json, status, declared_paid, pdf_path, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'pending\', ?, ?, ?, ?)'
         );
@@ -182,17 +182,17 @@ class PfPasseportStandardStore
             require_once __DIR__ . '/PfServiceAdminNotif.php';
         }
         if (class_exists('PfServiceAdminNotif', false)) {
-            PfServiceAdminNotif::passportSubmitted('standard', $code, $payload);
+            PfServiceAdminNotif::passportSubmitted('premium', $code, $payload);
         }
     }
 
     public static function findByCode(string $code): ?array
     {
         $code = self::normalizeCode($code);
-        if (!preg_match('/^PS-\d{3}-\d{3}$/', $code)) {
+        if (!preg_match('/^PP-\d{3}-\d{3}$/', $code)) {
             return null;
         }
-        $st = self::db()->prepare('SELECT * FROM ps_demandes WHERE code = ? LIMIT 1');
+        $st = self::db()->prepare('SELECT * FROM pp_demandes WHERE code = ? LIMIT 1');
         $st->execute([$code]);
         $row = $st->fetch();
         return is_array($row) ? $row : null;
@@ -201,7 +201,7 @@ class PfPasseportStandardStore
     public static function setPdfPath(string $code, string $pdfPath): void
     {
         $code = self::normalizeCode($code);
-        $st = self::db()->prepare('UPDATE ps_demandes SET pdf_path = ?, updated_at = ? WHERE code = ?');
+        $st = self::db()->prepare('UPDATE pp_demandes SET pdf_path = ?, updated_at = ? WHERE code = ?');
         $st->execute([$pdfPath, date('c'), $code]);
         $row = self::findByCode($code);
         if ($row) {
@@ -246,14 +246,14 @@ class PfPasseportStandardStore
             throw new RuntimeException('Impossible d’enregistrer la preuve.');
         }
         $st = self::db()->prepare(
-            'UPDATE ps_demandes SET proof_path = ?, declared_paid = 1, status = ?, updated_at = ? WHERE code = ?'
+            'UPDATE pp_demandes SET proof_path = ?, declared_paid = 1, status = ?, updated_at = ? WHERE code = ?'
         );
         $st->execute([$dest, 'proof_uploaded', date('c'), $code]);
         if (!class_exists('PfServiceAdminNotif', false) && is_file(__DIR__ . '/PfServiceAdminNotif.php')) {
             require_once __DIR__ . '/PfServiceAdminNotif.php';
         }
         if (class_exists('PfServiceAdminNotif', false)) {
-            PfServiceAdminNotif::passportProof('standard', $code, is_array($row) ? $row : []);
+            PfServiceAdminNotif::passportProof('premium', $code, is_array($row) ? $row : []);
         }
         return $dest;
     }
