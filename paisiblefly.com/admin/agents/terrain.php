@@ -223,11 +223,128 @@ function pf_suivi_jours(): array
     return $out;
 }
 
+function pf_suivi_owner(array $data): string
+{
+    $payload = is_array($data['payload'] ?? null) ? $data['payload'] : array();
+    foreach (array($data['agent_code'] ?? '', $payload['agent_code'] ?? '', $payload['agent'] ?? '', $data['agent'] ?? '') as $raw) {
+        $try = strtoupper(trim((string) $raw));
+        if (preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $try)) {
+            return $try;
+        }
+    }
+    return '';
+}
+
+function pf_suivi_truthy($value): bool
+{
+    if (is_bool($value)) {
+        return $value;
+    }
+    if (is_int($value) || is_float($value)) {
+        return (int) $value === 1;
+    }
+    $text = strtolower(trim((string) $value));
+    return in_array($text, array('1', 'oui', 'yes', 'true', 'paye', 'payé'), true);
+}
+
+/** Un dossier est payé quand ses frais sont enregistrés. Pour Tombola, les deux frais comptent. */
+function pf_suivi_dossier_paye(array $data): bool
+{
+    $payload = is_array($data['payload'] ?? null) ? $data['payload'] : array();
+    $bags = array($data, $payload);
+    $sawTvFee = false;
+    $fiche = false;
+    $part = false;
+    foreach ($bags as $bag) {
+        if (array_key_exists('frais_fiche_paye', $bag) || array_key_exists('frais_participation_paye', $bag)) {
+            $sawTvFee = true;
+        }
+        if (pf_suivi_truthy($bag['frais_fiche_paye'] ?? null)) {
+            $fiche = true;
+        }
+        if (pf_suivi_truthy($bag['frais_participation_paye'] ?? null)) {
+            $part = true;
+        }
+    }
+    if ($sawTvFee) {
+        return $fiche && $part;
+    }
+    foreach ($bags as $bag) {
+        foreach (array('declared_paid', 'frais_paye', 'is_paye', 'frais_dossier_paye', 'frais_dossier_confirme', 'pay_frais_dossier') as $key) {
+            if (pf_suivi_truthy($bag[$key] ?? null)) {
+                return true;
+            }
+        }
+        foreach (array('deja-paye', 'deja_paye') as $key) {
+            if (pf_suivi_truthy($bag[$key] ?? null)) {
+                return true;
+            }
+        }
+        $mails = is_array($bag['mails'] ?? null) ? $bag['mails'] : array();
+        if (pf_suivi_truthy($mails['frais_admin_verified'] ?? null)) {
+            return true;
+        }
+        if (in_array(strtolower(trim((string) ($bag['pay_frais'] ?? ''))), array('deja_paye'), true)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Dossiers clients liés au compte AT ou AB, et ceux déjà payés. */
+function pf_suivi_dossiers(): array
+{
+    $site = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/');
+    $dirs = array(
+        $site . '/generated/tombola',
+        $site . '/generated/nif',
+        $site . '/generated/voyage-reservations',
+        $site . '/generated/passeport-credit',
+        $site . '/generated/passeport-basic',
+        $site . '/generated/passeport-standard',
+        $site . '/generated/passeport-premium',
+        $site . '/generated/passeports',
+        $site . '/generated',
+    );
+    $codeRe = '/^(EEC|TV|DV|PB|PP|PS|PC|TC|TA|BH|BB|AV|N|V|B|P)-\d{3}-\d{3}$/';
+    $seen = array();
+    $out = array();
+    foreach ($dirs as $dir) {
+        if (!is_dir($dir)) {
+            continue;
+        }
+        foreach (glob($dir . '/*.json') ?: array() as $file) {
+            $base = strtoupper((string) pathinfo($file, PATHINFO_FILENAME));
+            if (!preg_match($codeRe, $base) || isset($seen[$base])) {
+                continue;
+            }
+            $seen[$base] = true;
+            $data = json_decode((string) @file_get_contents($file), true);
+            if (!is_array($data)) {
+                continue;
+            }
+            $owner = pf_suivi_owner($data);
+            if ($owner === '') {
+                continue;
+            }
+            if (!isset($out[$owner])) {
+                $out[$owner] = array('total' => 0, 'payes' => 0);
+            }
+            $out[$owner]['total']++;
+            if (pf_suivi_dossier_paye($data)) {
+                $out[$owner]['payes']++;
+            }
+        }
+    }
+    return $out;
+}
+
 function pf_terrain_agents(): array
 {
     $out = array('lukunga' => array(), 'mont-amba' => array(), 'tshangu' => array(), 'funa' => array());
     $recettes = !empty($GLOBALS['pfSuiviAgent']) ? pf_suivi_recettes() : array();
     $jours = !empty($GLOBALS['pfSuiviAgent']) ? pf_suivi_jours() : array();
+    $dossiers = !empty($GLOBALS['pfSuiviAgent']) ? pf_suivi_dossiers() : array();
     $parrainN = pf_terrain_parrain_counts();
     $presence = pf_terrain_presence();
     $dir = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/') . '/generated/jobs';
@@ -302,6 +419,8 @@ function pf_terrain_agents(): array
             'has_piece' => $has['piece'],
             'recettes' => pf_suivi_money((float) ($recettes[$code] ?? 0)),
             'jours' => $jours[$code] ?? array(),
+            'dossiers' => (int) ($dossiers[$code]['total'] ?? 0),
+            'payes' => (int) ($dossiers[$code]['payes'] ?? 0),
         );
         $blocs = is_array($row['agent_blocs'] ?? null) ? $row['agent_blocs'] : array();
         foreach ($blocs as $bloc) {
@@ -1207,13 +1326,10 @@ if (is_file($pfLoaderFile)) {
 .sv-card{background:#fff;border-radius:22px;padding:1rem 1rem .85rem;box-shadow:0 16px 34px rgba(40,50,90,.06)}
 .sv-card-h{display:flex;justify-content:space-between;align-items:center;color:#9aa3b5;font-size:.68rem;font-weight:800;letter-spacing:.12em}
 .sv-card-h em{font-style:normal;letter-spacing:0;font-weight:700}
-.sv-tests{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin-top:.85rem}
-.sv-tests b{display:block;font-size:1.05rem;color:#1b2437}
-.sv-tests small{display:block;margin-top:.2rem;color:#9aa3b5;font-size:.75rem;font-weight:650}
-.sv-icons{display:flex;gap:.35rem;margin-top:.7rem}
-.sv-icons i{width:1.35rem;height:1.35rem;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;border:1.5px solid #d5dbe8;color:#9aa6bd;font-size:.62rem}
-.sv-icons i.is-ok{background:#4c6fff;border-color:#4c6fff;color:#fff}
-.sv-card-f{display:flex;justify-content:space-between;align-items:center;margin-top:.9rem;padding-top:.15rem;color:#9aa3b5;font-size:.78rem;font-weight:700}
+.sv-tests{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin-top:1rem}
+.sv-tests b{display:block;font-size:1.85rem;line-height:1;letter-spacing:-.03em;color:#1b2437}
+.sv-tests b.is-paye{color:#12a36a}
+.sv-tests small{display:block;margin-top:.35rem;color:#9aa3b5;font-size:.75rem;font-weight:650}
 .sv-class{display:flex;align-items:center;gap:.65rem;border-radius:16px;padding:.72rem .75rem;margin-top:.55rem}
 .sv-class.c-pink{background:#fff1f4}
 .sv-class.c-mint{background:#eefbf3}
@@ -1819,12 +1935,9 @@ if (function_exists('pf_loader_markup')) {
       + '<button type="button" class="sv-contact">Contacter ' + esc(prenom) + '</button>'
       + '<button type="button" class="sv-contact sv-contrat" id="ag-contrat-btn">' + esc(contratTexte(d)) + '</button>'
       + '<span class="sv-hours">Disponible de 11h à 16h.</span></section>'
-      + '<section class="sv-card"><div class="sv-card-h"><span>TESTS</span><em>40 min</em></div>'
-      + '<div class="sv-tests"><div><b>Bibliothèques</b><small>Test théorique 60 min</small>'
-      + '<div class="sv-icons"><i class="fa-solid fa-check is-ok"></i><i class="fa-solid fa-play"></i><i class="fa-solid fa-user"></i></div></div>'
-      + '<div><b>Algorithmes</b><small>Test théorique 40 min</small>'
-      + '<div class="sv-icons"><i class="fa-solid fa-check is-ok"></i><i class="fa-solid fa-play"></i><i class="fa-solid fa-user"></i></div></div></div>'
-      + '<div class="sv-card-f"><span>2 de plus cette semaine</span><i class="fa-solid fa-chevron-right"></i></div></section>'
+      + '<section class="sv-card"><div class="sv-card-h"><span>DOSSIERS</span></div>'
+      + '<div class="sv-tests"><div><b>' + (parseInt(d.dossiers, 10) || 0) + '</b><small>Dossiers clients</small></div>'
+      + '<div><b class="is-paye">' + (parseInt(d.payes, 10) || 0) + '</b><small>Déjà payés</small></div></div></section>'
       + '<section class="sv-card"><div class="sv-card-h"><span>PROCHAINS COURS</span><em>3 aujourd’hui</em></div>'
       + '<div class="sv-class c-pink"><i class="fa-solid fa-microchip"></i><b>Multiprocesseurs</b><em>2 heures</em><i class="fa-regular fa-clock"></i></div>'
       + '<div class="sv-class c-mint"><i class="fa-solid fa-shield-halved"></i><b>Sécurité de l’information</b><em>2 heures</em><i class="fa-regular fa-clock"></i></div>'
