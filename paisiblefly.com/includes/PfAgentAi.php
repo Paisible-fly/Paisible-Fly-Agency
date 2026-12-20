@@ -5425,11 +5425,13 @@ PROMPT;
             }
             if ($direct !== '') {
                 $uiBtns = self::dossierUiButtons($dossierCode);
-                if (stripos($dossierCode, 'OE-') === 0 || stripos($dossierCode, 'V-') === 0 || stripos($dossierCode, 'TV-') === 0) {
+                if (stripos($dossierCode, 'OE-') === 0 || stripos($dossierCode, 'V-') === 0 || stripos($dossierCode, 'TV-') === 0 || stripos($dossierCode, 'N-') === 0) {
                     if (stripos($dossierCode, 'OE-') === 0) {
                         $photoUrl = self::jobsCandidatePhotoUrl($dossierCode);
                     } elseif (stripos($dossierCode, 'TV-') === 0) {
                         $photoUrl = self::tombolaCandidatePhotoUrl($dossierCode);
+                    } elseif (stripos($dossierCode, 'N-') === 0) {
+                        $photoUrl = self::nifCandidatePhotoUrl($dossierCode);
                     } else {
                         $photoUrl = self::visaCandidatePhotoUrl($dossierCode);
                     }
@@ -10744,24 +10746,23 @@ PROMPT;
                             $stLabel = trim((string) ($detail['status_label'] ?? $detail['status'] ?? ''));
                             $nifVal = trim((string) ($detail['nif_value'] ?? ''));
                             $paye = !empty($detail['is_paye']);
-                            $line = 'Demande NIF trouvée (' . $dossier . ').';
+                            $parts = array('Demande NIF trouvée (' . $dossier . ').');
                             if ($nom !== '' && $nom !== '—') {
-                                $line .= ' Demandeur : ' . $nom . '.';
+                                $parts[] = 'Demandeur : ' . $nom;
                             }
                             if ($stLabel !== '') {
-                                $line .= ' Statut : ' . $stLabel . '.';
+                                $parts[] = 'Statut : ' . $stLabel;
                             }
                             if ($nifVal !== '') {
-                                $line .= ' NIF publié : disponible (le client peut le voir sur recherche-nif).';
+                                $parts[] = 'NIF publié : disponible.';
                             } else {
-                                $line .= ' NIF pas encore publié.';
+                                $parts[] = 'NIF pas encore publié.';
                             }
-                            $line .= $paye ? ' Paiement : payé.' : ' Paiement : aucun reçu déclaré.';
-                            $line .= ' Suivi : https://paisiblefly.com/recherche-nif — Nouvelle demande : https://paisiblefly.com/nif';
+                            $parts[] = $paye ? 'Paiement : payé.' : 'Paiement : aucun reçu déclaré.';
                             if ($fileHint !== '') {
-                                $line .= "\n" . $fileHint;
+                                $parts[] = $fileHint;
                             }
-                            return $line;
+                            return implode("\n\n", $parts);
                         }
                     } catch (Throwable $e) {
                         /* ignore */
@@ -11201,6 +11202,15 @@ PROMPT;
         return 'https://paisiblefly.com/api/photo-jobs.php?code=' . rawurlencode($code);
     }
 
+    public static function nifCandidatePhotoUrl(string $code): string
+    {
+        $code = strtoupper(trim($code));
+        if (!preg_match('/^N-\d{3}-\d{3}$/', $code)) {
+            return '';
+        }
+        return 'https://paisiblefly.com/checking?code=' . rawurlencode($code) . '&photo=1';
+    }
+
     public static function tombolaCandidatePhotoUrl(string $code): string
     {
         $code = strtoupper(trim($code));
@@ -11296,6 +11306,17 @@ PROMPT;
             $label = self::dossierTypeLabel($prefix);
             return "Votre code **{$dossier}** correspond bien au service « {$label} ».\n"
                 . trim(preg_replace('/^Code reconnu\s*:\s*[^.]*\.\s*/iu', '', $summary) ?? $summary);
+        }
+        if ($prefix === 'N' && strpos($low, 'demande nif') !== false
+            && strpos($low, 'introuvable') === false && strpos($low, 'non trouvé') === false) {
+            $body = trim((string) preg_replace('#https?://\S+#iu', '', $summary));
+            $body = str_replace(array('**', '__'), '', $body);
+            $body = trim((string) preg_replace("/[ \t]+\n/u", "\n", $body));
+            $body = trim((string) preg_replace("/\n{3,}/", "\n\n", $body));
+            if (stripos($body, 'Voici ce que je trouve') !== 0) {
+                $body = 'Voici ce que je trouve pour ' . $dossier . " :\n\n" . $body;
+            }
+            return $body;
         }
         if (strpos($low, 'introuvable') !== false || strpos($low, 'non trouvé') !== false || strpos($low, 'invalide') !== false) {
             return "Je n’ai pas trouvé d’information pour **{$dossier}**. Vérifiez si le code a été bien écrit. "

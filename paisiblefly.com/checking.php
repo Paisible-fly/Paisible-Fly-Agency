@@ -850,6 +850,34 @@ if ($codeIn !== '' && !$valid) {
 } elseif ($valid && is_array($found)) {
     $tone = 'wait';
 }
+if (preg_match('/^N-\d{3}-\d{3}$/', $codeIn) && isset($_GET['photo']) && (string) $_GET['photo'] === '1') {
+    $nifFile = '';
+    $nifMime = 'image/jpeg';
+    $nifLib = __DIR__ . '/includes/PfNifStore.php';
+    if (is_file($nifLib)) {
+        require_once $nifLib;
+        if (class_exists('PfNifStore', false) && method_exists('PfNifStore', 'resolveFile')) {
+            $got = PfNifStore::resolveFile($codeIn, 'photo');
+            if (is_array($got) && !empty($got['path']) && is_file((string) $got['path'])) {
+                $nifFile = (string) $got['path'];
+                $maybeMime = (string) ($got['mime'] ?? '');
+                if (strpos($maybeMime, 'image/') === 0) {
+                    $nifMime = $maybeMime;
+                }
+            }
+        }
+    }
+    if ($nifFile === '') {
+        http_response_code(404);
+        header('Content-Type: text/plain; charset=utf-8');
+        exit('Photo introuvable.');
+    }
+    header('Content-Type: ' . $nifMime);
+    header('Content-Length: ' . (string) filesize($nifFile));
+    header('Cache-Control: private, max-age=3600');
+    readfile($nifFile);
+    exit;
+}
 if ($prefix === 'TV' && isset($_GET['photo']) && (string) $_GET['photo'] === '1') {
     $tvFile = '';
     $tvLib = __DIR__ . '/includes/PfTombola.php';
