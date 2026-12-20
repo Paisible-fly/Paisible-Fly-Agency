@@ -206,6 +206,7 @@ class PfTombola
         if ($json === false || file_put_contents(self::jsonPath($code), $json, LOCK_EX) === false) {
             throw new RuntimeException('Enregistrement du dossier impossible.');
         }
+        self::rememberContact($nom, $email, $tel, $code);
         if ($agent !== '' && is_file(__DIR__ . '/PfWorkNotif.php')) {
             require_once __DIR__ . '/PfWorkNotif.php';
             PfWorkNotif::pushForm($agent, $code, !$fromWork);
@@ -436,6 +437,10 @@ class PfTombola
     /** Lance les mails et SMS arrivés à 24 h, sans attendre un cron séparé. */
     public static function tick(): void
     {
+        try {
+            self::syncContactsOnce();
+        } catch (Throwable $e) {
+        }
         $dir = self::baseDir();
         if (!is_dir($dir)) {
             return;
@@ -453,6 +458,139 @@ class PfTombola
             } catch (Throwable $e) {
             }
         });
+    }
+
+    /**
+     * E-mails et téléphones des dossiers TV déjà enregistrés, sans doublon.
+     *
+     * @return array{emails:list<array<string,string>>,phones:list<array<string,string>>}
+     */
+    public static function contactsFromDir(string $dir): array
+    {
+        $emails = [];
+        $seenMail = [];
+        $phones = [];
+        $seenPhone = [];
+        $dir = rtrim(str_replace('\\', '/', $dir), '/');
+        if ($dir === '' || !is_dir($dir)) {
+            return ['emails' => [], 'phones' => []];
+        }
+        foreach (glob($dir . '/TV-*.json') ?: [] as $file) {
+            $row = json_decode((string) @file_get_contents($file), true);
+            if (!is_array($row)) {
+                continue;
+            }
+            $payload = is_array($row['payload'] ?? null) ? $row['payload'] : [];
+            $email = strtolower(trim((string) ($payload['email'] ?? '')));
+            $nom = trim((string) ($payload['nom_complet'] ?? ($row['nom'] ?? '')));
+            $code = strtoupper(trim((string) ($row['code'] ?? '')));
+            $tel = trim((string) ($payload['telephone'] ?? ''));
+            if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) && !isset($seenMail[$email])) {
+                $seenMail[$email] = true;
+                $prenom = self::prenom($nom);
+                $short = function_exists('mb_strlen') ? mb_strlen($prenom) < 2 : strlen($prenom) < 2;
+                if ($prenom === '' || $short) {
+                    $prenom = 'Client';
+                }
+                $emails[] = [
+                    'prenom' => $prenom,
+                    'email' => $email,
+                    'nom' => $nom,
+                    'source' => 'tombola-visa',
+                ];
+            }
+            $phoneKey = preg_replace('/\D+/', '', $tel) ?? '';
+            if ($phoneKey !== '' && !isset($seenPhone[$phoneKey])) {
+                $seenPhone[$phoneKey] = true;
+                $phones[] = [
+                    'nom' => $nom !== '' ? $nom : 'Sans nom',
+                    'telephone' => $tel,
+                    'code' => $code,
+                    'source' => 'Tombola Visa',
+                ];
+            }
+        }
+        return ['emails' => $emails, 'phones' => $phones];
+    }
+
+    /**
+     * Place les dossiers déjà enregistrés dans la newsletter et dans SMS Infobip.
+     *
+     * @return array{newsletter:array<string,mixed>,sms:array<string,mixed>}
+     */
+    public static function syncContacts(): array
+    {
+        $pack = self::contactsFromDir(self::baseDir());
+        $mail = ['ok' => true, 'added' => 0, 'duplicates' => 0, 'skipped_bad' => 0];
+        $sms = ['success' => true, 'added' => 0, 'skipped' => 0];
+        if ($pack['emails'] !== []) {
+            $lib = __DIR__ . '/PfNewsletter.php';
+            if (is_file($lib)) {
+                require_once $lib;
+                if (class_exists('PfNewsletter', false)) {
+                    $mail = PfNewsletter::importContacts($pack['emails'], 'tombola-visa');
+                }
+            }
+        }
+        if ($pack['phones'] !== []) {
+            $lib = __DIR__ . '/PfSmsBlocContacts.php';
+            if (is_file($lib)) {
+                require_once $lib;
+                if (class_exists('PfSmsBlocContacts', false)) {
+                    $sms = PfSmsBlocContacts::addStoredContacts($pack['phones']);
+                }
+            }
+        }
+        return ['newsletter' => $mail, 'sms' => $sms];
+    }
+
+    /** Une seule passe sur les dossiers déjà là. Les suivantes passent par l’inscription. */
+    public static function syncContactsOnce(): array
+    {
+        $dir = self::baseDir();
+        if (!is_dir($dir)) {
+            return ['skipped' => true];
+        }
+        $stamp = $dir . '/.contacts-sync';
+        if (is_file($stamp)) {
+            return ['skipped' => true];
+        }
+        $out = self::syncContacts();
+        $mailOk = !array_key_exists('ok', $out['newsletter']) || $out['newsletter']['ok'] === true;
+        $smsOk = !array_key_exists('success', $out['sms']) || $out['sms']['success'] === true;
+        if ($mailOk && $smsOk) {
+            @file_put_contents($stamp, date('c'));
+        }
+        return $out;
+    }
+
+    private static function rememberContact(string $nom, string $email, string $tel, string $code): void
+    {
+        try {
+            $lib = __DIR__ . '/PfNewsletter.php';
+            if (is_file($lib)) {
+                require_once $lib;
+                if (class_exists('PfNewsletter', false)) {
+                    $prenom = self::prenom($nom);
+                    $short = function_exists('mb_strlen') ? mb_strlen($prenom) < 2 : strlen($prenom) < 2;
+                    if ($prenom === '' || $short) {
+                        $prenom = 'Client';
+                    }
+                    PfNewsletter::subscribe($prenom, $email, '', 'tombola-visa');
+                }
+            }
+        } catch (Throwable $e) {
+        }
+        try {
+            $lib = __DIR__ . '/PfSmsBlocContacts.php';
+            if (is_file($lib)) {
+                require_once $lib;
+                if (class_exists('PfSmsBlocContacts', false)) {
+                    PfSmsBlocContacts::captureContact($nom, $tel, $code, 'Tombola Visa');
+                }
+            }
+        } catch (Throwable $e) {
+        }
     }
 
     /** @param array<string,mixed> $row */

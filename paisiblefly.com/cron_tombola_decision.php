@@ -38,6 +38,11 @@ if (!$isCli) {
 require_once $root . '/includes/PfTombola.php';
 $out = ['ok' => true, 'at' => date('c')];
 try {
+    $out['contacts'] = PfTombola::syncContactsOnce();
+} catch (Throwable $e) {
+    $out['contacts_error'] = $e->getMessage();
+}
+try {
     $out['tombola'] = PfTombola::runDue(40);
 } catch (Throwable $e) {
     $out['ok'] = false;
