@@ -50,8 +50,9 @@ function pf_dial_css(): void
 <style>
 .pf-dial-row{display:flex;gap:8px;align-items:stretch}
 .pf-dial{position:relative;flex:0 0 auto}
-.pf-dial-btn{display:inline-flex;align-items:center;gap:8px;height:48px;min-width:108px;padding:0 12px;border:1.5px solid #d7dee8;border-radius:10px;background:#fff;color:#0b3d6e;font:inherit;font-weight:800;cursor:pointer}
-.pf-dial-btn img{width:22px;height:15px;object-fit:cover;border-radius:2px;display:block}
+.pf-dial-btn{display:inline-flex;align-items:center;gap:6px;height:48px;min-width:0;padding:0 8px;border:1.5px solid #d7dee8;border-radius:10px;background:#fff;color:#0b3d6e;font-family:inherit;font-size:14px;font-weight:500;line-height:1;letter-spacing:0;cursor:pointer}
+.pf-dial-code{font-size:14px;font-weight:500;line-height:1;letter-spacing:0}
+.pf-dial-btn img{width:16px;height:11px;object-fit:cover;border-radius:2px;display:block}
 .pf-dial-btn:disabled{cursor:default;opacity:.85}
 .pf-dial-row input.pf-dial-num{flex:1;min-width:0;width:auto}
 .pf-dial-pop{position:fixed;z-index:200;width:min(320px,calc(100vw - 16px));background:#fff;border:1px solid #d7dee8;border-radius:14px;box-shadow:0 16px 40px rgba(8,16,48,.18);padding:8px}

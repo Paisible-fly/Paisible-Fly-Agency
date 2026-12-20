@@ -353,8 +353,9 @@ if (is_file($dialLib)) {
     input.is-bad, select.is-bad, .tv-dial-btn.is-bad { border-color: var(--danger); }
     .tv-tel { display: flex; gap: 8px; align-items: stretch; }
     .tv-dial { position: relative; flex: 0 0 auto; }
-    .tv-dial-btn { height: 48px; min-width: 112px; padding: 0 12px; border-radius: 12px; border: 1.5px solid var(--line); background: #fff; display: flex; align-items: center; gap: 8px; font: inherit; font-weight: 800; color: var(--navy); cursor: pointer; }
-    .tv-dial-btn img { width: 22px; height: 15px; object-fit: cover; border-radius: 2px; display: block; }
+    .tv-dial-btn { height: 48px; min-width: 0; padding: 0 8px; border-radius: 12px; border: 1.5px solid var(--line); background: #fff; display: flex; align-items: center; gap: 6px; font-family: inherit; font-size: 14px; font-weight: 500; line-height: 1; letter-spacing: 0; color: var(--navy); cursor: pointer; }
+    #tv-dial-code { font-size: 14px; font-weight: 500; line-height: 1; letter-spacing: 0; }
+    .tv-dial-btn img { width: 16px; height: 11px; object-fit: cover; border-radius: 2px; display: block; }
     .tv-dial-pop { position: fixed; z-index: 120; width: min(320px, calc(100vw - 24px)); background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 40px rgba(8,16,48,.18); padding: 8px; }
     .tv-dial-pop[hidden] { display: none !important; }
     .tv-dial-pop input { width: 100%; height: 42px; margin: 0 0 8px; border-radius: 10px; }

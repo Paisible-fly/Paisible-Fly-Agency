@@ -338,11 +338,12 @@ if (!is_string($fraisJson)) {
     .dial-wrap { position: relative; flex: 0 0 auto; }
     .dial-btn {
       display: inline-flex; align-items: center; gap: 6px;
-      min-width: 92px; height: 100%;
-      padding: 8px 10px; margin: 0;
+      min-width: 0; height: 100%;
+      padding: 8px 8px; margin: 0;
       background: rgba(255,255,255,0.75); border: 1px solid #d1d5db; border-radius: 2px;
-      color: #1f2937; font-size: 0.875rem; cursor: pointer; white-space: nowrap;
+      color: #1f2937; font-size: 14px; font-weight: 500; line-height: 1; letter-spacing: 0; cursor: pointer; white-space: nowrap;
     }
+    #dial-code { font-size: 14px; font-weight: 500; line-height: 1; letter-spacing: 0; }
     .dial-pop {
       display: none; position: absolute; left: 0; top: calc(100% + 4px); z-index: 50;
       width: min(280px, 85vw); max-height: 260px;

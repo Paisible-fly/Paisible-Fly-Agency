@@ -252,11 +252,12 @@ $pfLead = $pfIntro[$pfBootView]['lead'] ?? $pfIntro['signup']['lead'];
     .dial-wrap { position: relative; flex: 0 0 auto; }
     .dial-btn {
       display: inline-flex; align-items: center; gap: 6px;
-      min-width: 86px; height: 100%;
+      min-width: 0; height: 100%;
       padding: 7px 8px 9px 0; margin: 0;
       background: transparent; border: 0; border-bottom: 1px solid var(--line);
-      color: #fff; font: inherit; font-size: .9rem; cursor: pointer; white-space: nowrap;
+      color: #fff; font-family: inherit; font-size: 14px; font-weight: 500; line-height: 1; letter-spacing: 0; cursor: pointer; white-space: nowrap;
     }
+    #dial-code { font-size: 14px; font-weight: 500; line-height: 1; letter-spacing: 0; }
     .dial-btn:hover { border-bottom-color: #fff; }
     .dial-pop {
       display: none; position: absolute; left: 0; top: calc(100% + 8px); z-index: 30;
