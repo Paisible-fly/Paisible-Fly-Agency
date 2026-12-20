@@ -1163,6 +1163,41 @@ function pf_terrain_agent_phone(array $row): string
     return '';
 }
 
+/** Même ligne que la discussion ouverte dans WhatsApp admin. */
+function pf_terrain_wa_route(string $phone): array
+{
+    $waId = $phone;
+    $line = '991454144062564';
+    $root = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/');
+    $file = $root . '/includes/PfWhatsAppMeta.php';
+    if (!is_file($file)) {
+        return array('wa_id' => $waId, 'phone_number_id' => $line);
+    }
+    require_once $file;
+    if (!class_exists('PfWhatsAppMeta', false) || !method_exists('PfWhatsAppMeta', 'loadInbox')) {
+        return array('wa_id' => $waId, 'phone_number_id' => $line);
+    }
+    $box = PfWhatsAppMeta::loadInbox();
+    $rows = is_array($box['conversations'] ?? null) ? $box['conversations'] : array();
+    $tail = substr($phone, -9);
+    foreach ($rows as $c) {
+        if (!is_array($c)) {
+            continue;
+        }
+        $id = preg_replace('/\D+/', '', (string) ($c['wa_id'] ?? '')) ?: '';
+        if ($id === '' || ($id !== $phone && substr($id, -9) !== $tail)) {
+            continue;
+        }
+        $waId = $id;
+        $found = preg_replace('/\D+/', '', (string) ($c['phone_number_id'] ?? '')) ?: '';
+        if ($found !== '') {
+            $line = $found;
+        }
+        break;
+    }
+    return array('wa_id' => $waId, 'phone_number_id' => $line);
+}
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['ajax'] ?? '') === 'whatsapp') {
     header('Content-Type: application/json; charset=utf-8');
     $code = strtoupper(trim((string) ($_POST['code'] ?? '')));
@@ -1191,32 +1226,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['ajax'] ??
         echo json_encode(array('success' => false, 'message' => 'Aucun numéro n’est enregistré sur le dossier de cet agent.'), JSON_UNESCAPED_UNICODE);
         exit;
     }
-    try {
-        pf_sub_require('includes/PfWhatsAppMeta.php');
-    } catch (Throwable $e) {
-        echo json_encode(array('success' => false, 'message' => 'L’envoi WhatsApp n’est pas disponible.'), JSON_UNESCAPED_UNICODE);
-        exit;
-    }
-    if (!class_exists('PfWhatsAppMeta', false) || !method_exists('PfWhatsAppMeta', 'sendManual')) {
-        echo json_encode(array('success' => false, 'message' => 'L’envoi WhatsApp n’est pas disponible.'), JSON_UNESCAPED_UNICODE);
-        exit;
-    }
-    try {
-        $sent = PfWhatsAppMeta::sendManual($phone, $message, '12063363620');
-    } catch (Throwable $e) {
-        $sent = array('success' => false, 'message' => 'Envoi refusé par WhatsApp.');
-    }
-    if (empty($sent['success'])) {
-        $err = trim((string) ($sent['message'] ?? 'Envoi refusé par WhatsApp.'));
-        if ($err === '' || stripos($err, 'EAA') !== false) {
-            $err = 'Envoi refusé par WhatsApp.';
-        }
-        echo json_encode(array('success' => false, 'message' => $err), JSON_UNESCAPED_UNICODE);
-        exit;
-    }
+    $route = pf_terrain_wa_route($phone);
     echo json_encode(array(
         'success' => true,
-        'message' => 'Le message a été envoyé sur WhatsApp.',
+        'wa_id' => $route['wa_id'],
+        'phone_number_id' => $route['phone_number_id'],
     ), JSON_UNESCAPED_UNICODE);
     exit;
 }
@@ -1838,6 +1852,23 @@ if (function_exists('pf_loader_markup')) {
     var load = document.getElementById('pf-load');
     if (load) load.classList.add('is-on');
     setTimeout(function () {
+      function fail(text) {
+        waBusy = false;
+        if (load) load.classList.remove('is-on');
+        openWa(waAgent);
+        if (area) area.value = message;
+        if (note) note.textContent = text || 'Envoi impossible.';
+      }
+      function readJson(text) {
+        var raw = String(text || '').replace(/^\uFEFF/, '').trim();
+        try { return JSON.parse(raw); } catch (e) {}
+        var a = raw.indexOf('{');
+        var b = raw.lastIndexOf('}');
+        if (a >= 0 && b > a) {
+          try { return JSON.parse(raw.slice(a, b + 1)); } catch (e2) {}
+        }
+        return null;
+      }
       var fd = new FormData();
       fd.append('ajax', 'whatsapp');
       fd.append('code', code);
@@ -1845,23 +1876,35 @@ if (function_exists('pf_loader_markup')) {
       fetch('/agents/terrain.php', { method: 'POST', body: fd, credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (j) {
+          if (!j || !j.success || !j.wa_id) {
+            fail((j && j.message) || 'Envoi impossible.');
+            return null;
+          }
+          var send = new FormData();
+          send.append('ajax', 'whatsapp_meta_send');
+          send.append('wa_id', j.wa_id);
+          send.append('text_b64', btoa(unescape(encodeURIComponent(message))));
+          send.append('phone_number_id', j.phone_number_id || '');
+          return fetch('/whatsapp.php', {
+            method: 'POST',
+            body: send,
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { Accept: 'application/json' }
+          }).then(function (r) { return r.text(); });
+        })
+        .then(function (text) {
+          if (text == null) return;
+          var st = readJson(text);
           waBusy = false;
           if (load) load.classList.remove('is-on');
-          if (!j || !j.success) {
-            openWa(waAgent);
-            if (area) area.value = message;
-            if (note) note.textContent = (j && j.message) || 'Envoi impossible.';
+          if (!st || !st.success) {
+            fail((st && (st.message || st.error)) || 'Envoi impossible.');
             return;
           }
-          openWaOk(j.message || '');
+          openWaOk(st.message || 'Le message a été envoyé sur WhatsApp.');
         })
-        .catch(function () {
-          waBusy = false;
-          if (load) load.classList.remove('is-on');
-          openWa(waAgent);
-          if (area) area.value = message;
-          if (note) note.textContent = 'Erreur réseau.';
-        });
+        .catch(function () { fail('Erreur réseau.'); });
     }, 5000);
   }
   function paintChef(agent) {
