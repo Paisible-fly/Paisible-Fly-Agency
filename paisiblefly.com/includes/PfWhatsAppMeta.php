@@ -3534,9 +3534,6 @@ class PfWhatsAppMeta
                     $tokenG,
                     $nifCode
                 );
-                if (empty($sent['ok'])) {
-                    $sent = self::deliver($phone, $reply, $cfg, $sendFrom, $linkButtons, $plainReply, 'ai', $replyButtons, $carousel, $messageId);
-                }
             } elseif ($oeCheck !== null && $jobApply === null && !$isAdmin && ($nLinkBtns <= 1 || ($forceVisaCard = (bool) preg_match('/V-\d{3}-\d{3}/', $reply . ' ' . (string) ($oeCheck['url'] ?? ''))))) {
                 $tokenG = trim((string) ($store['access_token'] ?? ''));
                 $tvForceCode = '';
@@ -5064,23 +5061,8 @@ class PfWhatsAppMeta
         }
         $imageUrl = trim($imageUrl);
         $img = self::nifHeaderImage($phoneId, $token, $imageUrl);
-        if (self::nifTemplateReady()) {
-            $sent = self::sendNifTemplate($to, $body, $img, $checkingUrl, $searchUrl, $phoneId, $token, $code);
-            if (!empty($sent['ok'])) {
-                return $sent;
-            }
-        }
-        $sent = self::sendNifLinkCarousel($to, $body, $img, $checkingUrl, $searchUrl, $phoneId, $token, $code, $imageUrl);
-        if (!empty($sent['ok'])) {
-            return $sent;
-        }
-        $first = self::sendCtaUrl($to, $body, 'Checking', $checkingUrl, $phoneId, $token, $imageUrl);
-        $second = self::sendCtaUrl($to, 'Recherche NIF', 'Recherche NIF', $searchUrl, $phoneId, $token, '');
-        if (!empty($first['ok']) || !empty($second['ok'])) {
-            self::logKeyna('nif_links_split to=' . $to . ' code=' . $code);
-            return array('ok' => true, 'error' => '', 'image' => !empty($first['image']));
-        }
-        return array('ok' => false, 'error' => (string) ($first['error'] ?? $sent['error'] ?? 'nif_links'));
+        self::nifTemplateReady();
+        return self::sendNifTemplate($to, $body, $img, $checkingUrl, $searchUrl, $phoneId, $token, $code, $imageUrl);
     }
 
     /** @return array{id:string,link:string} */
@@ -5250,7 +5232,8 @@ class PfWhatsAppMeta
         string $searchUrl,
         string $phoneId,
         string $token,
-        string $code
+        string $code,
+        string $imageUrl = ''
     ): array {
         $node = self::nifImageNode($img);
         if ($node === array()) {
@@ -5313,84 +5296,9 @@ class PfWhatsAppMeta
                 array('label' => 'Recherche NIF', 'url' => $searchUrl),
             ),
             'media_kind' => 'image',
-            'media_url' => (string) ($img['link'] !== '' ? $img['link'] : $checkingUrl),
+            'media_url' => $imageUrl !== '' ? $imageUrl : (string) ($img['link'] ?? ''),
         ));
         self::logKeyna('nif_tpl_ok to=' . $to . ' code=' . $code);
-        return array('ok' => true, 'error' => '', 'image' => true);
-    }
-
-    /**
-     * Même message : texte, photo, et deux boutons qui ouvrent les liens.
-     *
-     * @param array{id:string,link:string} $img
-     * @return array{ok:bool,error:string,image?:bool}
-     */
-    private static function sendNifLinkCarousel(
-        string $to,
-        string $body,
-        array $img,
-        string $checkingUrl,
-        string $searchUrl,
-        string $phoneId,
-        string $token,
-        string $code,
-        string $imageUrl
-    ): array {
-        $node = self::nifImageNode($img);
-        if ($node === array()) {
-            return array('ok' => false, 'error' => 'nif_carousel_no_photo');
-        }
-        $card = static function (int $index, string $label, string $url) use ($node): array {
-            return array(
-                'card_index' => $index,
-                'type' => 'cta_url',
-                'header' => array('type' => 'image', 'image' => $node),
-                'body' => array('text' => $label),
-                'action' => array(
-                    'name' => 'cta_url',
-                    'parameters' => array(
-                        'display_text' => $label,
-                        'url' => $url,
-                    ),
-                ),
-            );
-        };
-        $payload = array(
-            'messaging_product' => 'whatsapp',
-            'recipient_type' => 'individual',
-            'to' => $to,
-            'type' => 'interactive',
-            'interactive' => array(
-                'type' => 'carousel',
-                'body' => array('text' => $body),
-                'action' => array('cards' => array(
-                    $card(0, 'Checking', $checkingUrl),
-                    $card(1, 'Recherche NIF', $searchUrl),
-                )),
-            ),
-        );
-        try {
-            $res = self::graphPost('/' . $phoneId . '/messages', $payload, $token);
-        } catch (Throwable $e) {
-            self::logKeyna('nif_carousel_fail ' . $e->getMessage());
-            return array('ok' => false, 'error' => $e->getMessage());
-        }
-        if (empty($res['messages'][0]['id'])) {
-            return array('ok' => false, 'error' => 'nif_carousel_no_id');
-        }
-        self::storeMessage($to, self::lineLabel($phoneId), $body, 'out', array(), array(
-            'phone_number_id' => $phoneId,
-            'line_display' => self::lineLabel($phoneId),
-            'id' => (string) ($res['messages'][0]['id'] ?? ''),
-            'actor' => 'ai',
-            'buttons' => array(
-                array('label' => 'Checking', 'url' => $checkingUrl),
-                array('label' => 'Recherche NIF', 'url' => $searchUrl),
-            ),
-            'media_kind' => 'image',
-            'media_url' => $imageUrl !== '' ? $imageUrl : $checkingUrl,
-        ));
-        self::logKeyna('nif_carousel_ok to=' . $to . ' code=' . $code);
         return array('ok' => true, 'error' => '', 'image' => true);
     }
 
