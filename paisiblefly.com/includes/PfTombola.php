@@ -84,11 +84,9 @@ class PfTombola
         }
         self::assertMail($email);
         $sexe = trim((string) ($_POST['Sexe'] ?? ''));
-        $passeport = trim((string) ($_POST['Numero_Passeport'] ?? ''));
         if ($naissance === '' || $sexe === '') {
             throw new RuntimeException('La date de naissance et le sexe du candidat principal sont obligatoires.');
         }
-        self::assertUniquePrincipal($nom, $naissance, $sexe, $passeport, $tel);
         $photo = self::storeUpload($_FILES['Photo'] ?? null, '');
         if ($photo === '') {
             throw new RuntimeException('La photo du participant est obligatoire.');
@@ -1806,80 +1804,6 @@ class PfTombola
         ));
         $value = preg_replace('/[^a-z0-9]+/', '', $value);
         return is_string($value) ? $value : '';
-    }
-
-    private static function normPass(string $value): string
-    {
-        $value = preg_replace('/[^A-Za-z0-9]/', '', $value);
-        return strtoupper(is_string($value) ? $value : '');
-    }
-
-    private static function normSex(string $value): string
-    {
-        $value = self::fold($value);
-        if ($value !== '' && $value[0] === 'f') {
-            return 'f';
-        }
-        if ($value !== '' && $value[0] === 'm') {
-            return 'm';
-        }
-        return $value;
-    }
-
-    private static function normBirth(string $value): string
-    {
-        $value = trim($value);
-        foreach (array('Y-m-d', 'd/m/Y', 'd-m-Y') as $format) {
-            $date = DateTime::createFromFormat($format, $value);
-            if ($date instanceof DateTime) {
-                return $date->format('Y-m-d');
-            }
-        }
-        return '';
-    }
-
-    private static function normPhone(string $value): string
-    {
-        $digits = preg_replace('/\D+/', '', $value);
-        $digits = is_string($digits) ? $digits : '';
-        if (strpos($digits, '243') === 0 && strlen($digits) > 9) {
-            $digits = substr($digits, 3);
-        }
-        if (strpos($digits, '0') === 0) {
-            $digits = substr($digits, 1);
-        }
-        return $digits;
-    }
-
-    private static function assertUniquePrincipal(string $nom, string $naissance, string $sexe, string $passeport, string $tel): void
-    {
-        $name = self::fold($nom);
-        $birth = self::normBirth($naissance);
-        $sex = self::normSex($sexe);
-        $pass = self::normPass($passeport);
-        $phone = self::normPhone($tel);
-        $files = glob(self::baseDir() . '/TV-*.json') ?: array();
-        foreach ($files as $file) {
-            $raw = @file_get_contents($file);
-            $rec = is_string($raw) ? json_decode($raw, true) : null;
-            if (!is_array($rec)) {
-                continue;
-            }
-            $payload = is_array($rec['payload'] ?? null) ? $rec['payload'] : array();
-            $oldPass = self::normPass((string) ($payload['passeport_numero'] ?? ''));
-            if ($pass !== '' && $oldPass !== '' && $pass === $oldPass) {
-                throw new RuntimeException('Ce candidat a déjà une participation. Un même numéro de passeport ne peut pas postuler deux fois.');
-            }
-            $oldName = self::fold((string) ($payload['nom_complet'] ?? ($rec['nom'] ?? '')));
-            $oldBirth = self::normBirth((string) ($payload['naissance'] ?? ''));
-            $oldSex = self::normSex((string) ($payload['sexe'] ?? ''));
-            $oldPhone = self::normPhone((string) ($payload['telephone'] ?? ''));
-            $sameIdentity = $name !== '' && $name === $oldName && $birth !== '' && $birth === $oldBirth && $sex !== '' && $sex === $oldSex;
-            $samePhone = $phone !== '' && $phone === $oldPhone && $birth !== '' && $birth === $oldBirth && $sex !== '' && $sex === $oldSex;
-            if ($sameIdentity || $samePhone) {
-                throw new RuntimeException('Ce candidat a déjà une participation enregistrée avec ces informations.');
-            }
-        }
     }
 
     private static function allocCode(string $preferred): string
