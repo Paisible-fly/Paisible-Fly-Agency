@@ -1996,7 +1996,6 @@ class PfWhatsAppMeta
         $phoneId = '991454144062564';
         if ($to !== '') {
             $box = self::loadInbox();
-            $tail = strlen($to) >= 9 ? substr($to, -9) : $to;
             foreach ((array) ($box['conversations'] ?? array()) as $c) {
                 if (!is_array($c)) {
                     continue;
@@ -2005,8 +2004,7 @@ class PfWhatsAppMeta
                 if ($wa === '') {
                     continue;
                 }
-                $waTail = strlen($wa) >= 9 ? substr($wa, -9) : $wa;
-                if ($wa !== $to && $waTail !== $tail) {
+                if (!self::sameWhatsAppSubscriber($wa, $to)) {
                     continue;
                 }
                 $pid = trim((string) ($c['phone_number_id'] ?? ''));
@@ -2018,6 +2016,38 @@ class PfWhatsAppMeta
             }
         }
         return array('to' => $to, 'phone_id' => $phoneId, 'token' => $token);
+    }
+
+    /** Même personne : numéro identique, ou forme locale RDC (0 / 9 chiffres / 243). Pas les 9 derniers chiffres d’un autre pays. */
+    private static function sameWhatsAppSubscriber(string $a, string $b): bool
+    {
+        if ($a === '' || $b === '') {
+            return false;
+        }
+        if ($a === $b) {
+            return true;
+        }
+        return self::foldRdcSubscriber($a) === self::foldRdcSubscriber($b);
+    }
+
+    private static function foldRdcSubscriber(string $digits): string
+    {
+        if (strpos($digits, '00') === 0) {
+            $digits = substr($digits, 2);
+        }
+        if (preg_match('/^2430(\d{9})$/', $digits, $m)) {
+            return '243' . $m[1];
+        }
+        if (strlen($digits) === 10 && isset($digits[0]) && $digits[0] === '0') {
+            return '243' . substr($digits, 1);
+        }
+        if (strlen($digits) === 9) {
+            return '243' . $digits;
+        }
+        if (strpos($digits, '243') === 0 && strlen($digits) === 12) {
+            return $digits;
+        }
+        return $digits;
     }
 
     /** Phrase courte sur la ligne qui livre déjà les messages automatiques. */

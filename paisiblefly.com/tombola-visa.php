@@ -1042,7 +1042,7 @@ if (is_file($dialLib)) {
         if (dialDigits && v.indexOf(dialDigits) === 0) {
           var rest = v.slice(dialDigits.length);
           if (current.drop0) rest = rest.replace(/^0+/, "");
-          if (rest.length >= current.min) v = rest;
+          if (rest.length >= current.min && rest.length <= current.max) v = rest;
         }
         if (v.length > current.max) v = v.slice(0, current.max);
         if (tel.value !== v) tel.value = v;
