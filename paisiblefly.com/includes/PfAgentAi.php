@@ -4548,7 +4548,9 @@ PROMPT;
             $data['instruction_entries'] = self::normalizeInstructionEntries(is_array($decodedIns) ? $decodedIns : []);
         }
 
+        $offersBeforeNotice = null;
         if (isset($input['offers_json'])) {
+            $offersBeforeNotice = is_array($data['offers'] ?? null) ? $data['offers'] : [];
             $decoded = json_decode((string) $input['offers_json'], true);
             $offers = self::normalizeOffers(is_array($decoded) ? $decoded : []);
             foreach ($offers as &$o) {
@@ -4695,6 +4697,26 @@ PROMPT;
 
         $st = self::publicStatus($cfg, $agentId);
         $st['message'] = 'Base de connaissance Agent AI enregistrée.';
+        if (is_array($offersBeforeNotice)) {
+            try {
+                if (!class_exists('PfOfferAgentNotice', false) && is_file(__DIR__ . '/PfOfferAgentNotice.php')) {
+                    require_once __DIR__ . '/PfOfferAgentNotice.php';
+                }
+                if (class_exists('PfOfferAgentNotice', false)) {
+                    $notice = PfOfferAgentNotice::afterOffersSaved(
+                        $offersBeforeNotice,
+                        is_array($data['offers'] ?? null) ? $data['offers'] : [],
+                        $cfg
+                    );
+                    if (is_array($notice) && trim((string) ($notice['message'] ?? '')) !== '') {
+                        $st['message'] .= ' ' . trim((string) $notice['message']);
+                        $st['offer_whatsapp'] = $notice;
+                    }
+                }
+            } catch (Throwable $eNotice) {
+                $st['message'] .= ' L’offre est enregistrée. L’avis WhatsApp aux agents n’a pas pu partir.';
+            }
+        }
         return $st;
     }
 
@@ -4778,6 +4800,21 @@ PROMPT;
             if (($clean[$i]['role'] ?? '') === 'user') {
                 $lastUserForPub = (string) ($clean[$i]['content'] ?? '');
                 break;
+            }
+        }
+        if (preg_match('/J[’\']aimerais savoir plus concernant l[’\']offre\s+(CP-\d{3}-\d{3})/u', $lastUserForPub, $knowHit)) {
+            if (!class_exists('PfOfferAgentNotice', false) && is_file(__DIR__ . '/PfOfferAgentNotice.php')) {
+                require_once __DIR__ . '/PfOfferAgentNotice.php';
+            }
+            if (class_exists('PfOfferAgentNotice', false)) {
+                $knowReply = PfOfferAgentNotice::keynaReply((string) $knowHit[1], $cfg, $agentId);
+                if (is_array($knowReply)) {
+                    $knowReply['agent_id'] = $agentId;
+                    $knowReply['success'] = true;
+                    $knowReply['language'] = $lang !== '' ? $lang : 'fr';
+                    $knowReply['channel'] = $channel;
+                    return self::rememberClientTurn($opts, $clean, $knowReply, $cfg);
+                }
             }
         }
         $pubHaystack = $lastUserForPub;

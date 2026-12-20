@@ -2313,6 +2313,36 @@ class PfWhatsAppMeta
     }
 
     /**
+     * Avis d’offre aux agents : un seul bloc image + texte + bouton réponse.
+     * Même route que les autres envois automatiques (conversation connue, sinon la ligne d’agence).
+     *
+     * @return array{ok:bool,error:string,phone_number_id:string}
+     */
+    public static function sendAgentOfferCard(string $to, string $body, string $imageUrl, string $payload, string $button = 'Savoir de l\'offre'): array
+    {
+        $to = preg_replace('/\D+/', '', $to) ?: '';
+        $body = trim($body);
+        $payload = trim($payload);
+        if ($to === '' || $body === '' || $payload === '') {
+            return array('ok' => false, 'error' => 'missing', 'phone_number_id' => '');
+        }
+        $route = self::outboundRoute($to);
+        $to = $route['to'];
+        $token = $route['token'];
+        $phoneId = $route['phone_id'];
+        if ($token === '' || $phoneId === '') {
+            return array('ok' => false, 'error' => 'token', 'phone_number_id' => '');
+        }
+        $button = trim($button) !== '' ? trim($button) : 'Savoir de l\'offre';
+        $res = self::sendOfferCardWithButton($to, $phoneId, $token, $body, '', trim($imageUrl), $payload, $button);
+        return array(
+            'ok' => !empty($res['ok']),
+            'error' => (string) ($res['error'] ?? ''),
+            'phone_number_id' => $phoneId,
+        );
+    }
+
+    /**
      * Envoi manuel photo / vocal / document / localisation / contact.
      *
      * @param array<string,mixed> $upload
@@ -2803,6 +2833,39 @@ class PfWhatsAppMeta
                 . 'Dis-lui poliment de renvoyer la photo, la vidéo ou le document.';
         }
         $name = (string) ($names[$from] ?? $from);
+        if (!class_exists('PfOfferAgentNotice', false) && is_file(__DIR__ . '/PfOfferAgentNotice.php')) {
+            require_once __DIR__ . '/PfOfferAgentNotice.php';
+        }
+        if (class_exists('PfOfferAgentNotice', false)) {
+            $offerGate = PfOfferAgentNotice::clickGate($from, $text, $mid);
+            $offerAction = (string) ($offerGate['action'] ?? 'none');
+            $offerCode = (string) ($offerGate['code'] ?? '');
+            if ($offerAction === 'brief' || $offerAction === 'silent') {
+                if ($offerAction === 'brief') {
+                    self::sendText($from, PfOfferAgentNotice::alreadyText($offerCode), $cfg, $fromPhoneId);
+                }
+                if ($mid !== '') {
+                    self::markReplied($mid);
+                }
+                return array('ok' => true, 'skipped' => 'offer_click_done');
+            }
+            if ($offerAction === 'fresh' && $offerCode !== '') {
+                $know = PfOfferAgentNotice::keynaReply($offerCode, $cfg, 'pub');
+                $knowText = trim((string) (is_array($know) ? ($know['reply'] ?? '') : ''));
+                $sentKnow = $knowText !== ''
+                    ? self::sendText($from, $knowText, $cfg, $fromPhoneId)
+                    : array('ok' => false, 'error' => 'empty');
+                if (empty($sentKnow['ok'])) {
+                    PfOfferAgentNotice::releaseClick($from, $offerCode);
+                    self::logKeyna('offer_know_fail ' . $offerCode . ' ' . (string) ($sentKnow['error'] ?? ''));
+                    return array('ok' => false, 'error' => (string) ($sentKnow['error'] ?? 'offer_know'));
+                }
+                if ($mid !== '') {
+                    self::markReplied($mid);
+                }
+                return array('ok' => true, 'replied' => true);
+            }
+        }
         $one = self::answerClient($from, $name, $aiText, $cfg, $fromPhoneId, $mid, $msg, $mediaPath, $mediaMime);
         if (!empty($one['ok']) && $mid !== '') {
             self::markReplied($mid);
