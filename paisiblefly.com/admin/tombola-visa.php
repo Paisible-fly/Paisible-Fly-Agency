@@ -224,6 +224,50 @@ function pf_tv_send_approval(array &$row, string $code): bool
     return $agentDone && $clientDone;
 }
 
+/** Informe le client par WhatsApp que l’administration a supprimé son dossier. */
+function pf_tv_send_deletion(array &$row, string $code): bool
+{
+    if (!empty($row['tv_wa_delete_ok'])) {
+        return true;
+    }
+    try {
+        pf_sub_require('includes/PfWhatsAppMeta.php');
+    } catch (Throwable $e) {
+        $row['tv_wa_delete_error'] = 'module';
+        return false;
+    }
+    if (!class_exists('PfWhatsAppMeta', false) || !method_exists('PfWhatsAppMeta', 'sendAutomationMessage')) {
+        $row['tv_wa_delete_error'] = 'module';
+        return false;
+    }
+    $pl = is_array($row['payload'] ?? null) ? $row['payload'] : array();
+    $phone = pf_tv_phone_in($pl);
+    if ($phone === '') {
+        $phone = pf_tv_phone_in($row);
+    }
+    if ($phone === '') {
+        $row['tv_wa_delete_error'] = 'numero_absent';
+        return false;
+    }
+    $sex = strtolower(trim((string) ($pl['sexe'] ?? '')));
+    $fold = strtr($sex, array('é' => 'e', 'è' => 'e', 'ê' => 'e'));
+    $title = (strpos($fold, 'f') === 0) ? 'Madame' : ((strpos($fold, 'm') === 0 || strpos($fold, 'h') === 0) ? 'Monsieur' : '');
+    $hello = $title !== '' ? 'Bonjour ' . $title : 'Bonjour';
+    $text = $hello . "\n\nL’administration Paisible Fly vous informe que votre dossier " . $code . " a été supprimé.";
+    try {
+        $sent = PfWhatsAppMeta::sendAutomationMessage($phone, $text, array(), null, '12063363620');
+    } catch (Throwable $e) {
+        $sent = array('ok' => false);
+    }
+    if (!empty($sent['ok'])) {
+        $row['tv_wa_delete_ok'] = true;
+        unset($row['tv_wa_delete_error']);
+        return true;
+    }
+    $row['tv_wa_delete_error'] = 'envoi';
+    return false;
+}
+
 function pf_tv_pack(): array
 {
     $dir = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/') . '/generated/tombola';
@@ -689,6 +733,7 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
             if (trim((string) ($row['supprime_at'] ?? '')) === '') {
                 $row['supprime_at'] = date('Y-m-d H:i:s');
             }
+            pf_tv_send_deletion($row, $code);
             $json = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
             if ($json !== false) {
                 file_put_contents($dir . '/' . $code . '.json', $json, LOCK_EX);
@@ -961,6 +1006,7 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
     header('Cache-Control: no-store');
     echo json_encode(array(
         'success' => true,
+        'delete_wa' => !empty($row['tv_wa_delete_ok']),
         'presence_blocked' => $pfTvPresenceBlocked,
         'presence_block' => $pfTvPresenceBlock,
         'dossier' => array(
@@ -1488,24 +1534,61 @@ require __DIR__ . '/layout/header.php';
       ok.onclick = function () {
         pop.classList.remove('is-on');
         ok.disabled = true;
+        var load = document.getElementById('pf-load');
+        var loadText = load ? load.querySelector('.pf-ld-text') : null;
+        var prevText = loadText ? loadText.textContent : '';
+        var started = Date.now();
+        if (load) {
+          if (loadText) loadText.textContent = 'Suppression de la candidature…';
+          load.setAttribute('aria-label', 'Suppression de la candidature…');
+          load.classList.add('is-on');
+        }
         var fd = new FormData();
         fd.append('ajax', 'bloc');
         fd.append('code', code);
         fd.append('bloc', 'supprime');
-        fetch('/tombola-visa.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-          .then(function (r) { return r.json(); })
-          .then(function (res) {
-            ok.disabled = false;
-            ok.textContent = 'Accepter';
-            if (res && res.success && res.dossier) {
-              placeInBloc(code, res.dossier.bloc || 'supprime');
-              renderDetail(res.dossier);
+        var req = fetch('/tombola-visa.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+          .then(function (r) { return r.json(); });
+        var wait = new Promise(function (resolve) {
+          setTimeout(resolve, Math.max(0, 5000 - (Date.now() - started)));
+        });
+        Promise.all([req, wait]).then(function (pack) {
+          if (loadText && prevText) loadText.textContent = prevText;
+          if (load) {
+            if (prevText) load.setAttribute('aria-label', prevText);
+            load.classList.remove('is-on');
+          }
+          ok.disabled = false;
+          ok.textContent = 'Accepter';
+          var res = pack[0];
+          if (res && res.success && res.dossier) {
+            placeInBloc(code, res.dossier.bloc || 'supprime');
+            renderDetail(res.dossier);
+            var donePop = document.getElementById('tv-pay-pop');
+            var doneMsg = document.getElementById('tv-pay-msg');
+            var doneActions = donePop ? donePop.querySelector('.tv-pay-actions') : null;
+            var doneBtn = document.getElementById('tv-pay-done');
+            if (donePop && doneMsg) {
+              doneMsg.textContent = res.delete_wa
+                ? ('La candidature ' + code + ' a été supprimée. Le client a reçu le message WhatsApp.')
+                : ('La candidature ' + code + ' a été supprimée. Le message WhatsApp n’a pas pu être envoyé.');
+              if (doneActions) doneActions.hidden = true;
+              if (doneBtn) {
+                doneBtn.hidden = false;
+                doneBtn.textContent = 'Fermer';
+              }
+              donePop.classList.add('is-on');
             }
-          })
-          .catch(function () {
-            ok.disabled = false;
-            ok.textContent = 'Accepter';
-          });
+          }
+        }).catch(function () {
+          if (loadText && prevText) loadText.textContent = prevText;
+          if (load) {
+            if (prevText) load.setAttribute('aria-label', prevText);
+            load.classList.remove('is-on');
+          }
+          ok.disabled = false;
+          ok.textContent = 'Accepter';
+        });
       };
     };
     var save = document.getElementById('tv-auth-save');
