@@ -52,4 +52,65 @@ class PfDialCodes
             array('iso' => 'SA', 'dial' => '+966', 'name' => 'Arabie saoudite'),
         );
     }
+
+    /**
+     * Longueur du numéro national, sans le 0 de début et sans l’indicatif.
+     *
+     * @return array{min:int,max:int,drop0:bool,trunk:string}
+     */
+    public static function national(string $iso): array
+    {
+        $iso = strtoupper(trim($iso));
+        $map = array(
+            'CD' => array(9, 9, true),
+            'CG' => array(9, 9, true),
+            'AO' => array(9, 9, true),
+            'RW' => array(9, 9, true),
+            'BI' => array(8, 8, true),
+            'UG' => array(9, 9, true),
+            'KE' => array(9, 9, true),
+            'TZ' => array(9, 9, true),
+            'ZM' => array(9, 9, true),
+            'ZW' => array(9, 9, true),
+            'ZA' => array(9, 9, true),
+            'CM' => array(9, 9, true),
+            'GA' => array(8, 8, true),
+            'CI' => array(9, 9, true, '0'),
+            'SN' => array(9, 9, true),
+            'ML' => array(8, 8, true),
+            'BF' => array(8, 8, true),
+            'NE' => array(8, 8, true),
+            'NG' => array(10, 10, true),
+            'GH' => array(9, 9, true),
+            'TG' => array(8, 8, true),
+            'BJ' => array(8, 8, true),
+            'GN' => array(9, 9, true),
+            'MA' => array(9, 9, true),
+            'DZ' => array(9, 9, true),
+            'TN' => array(8, 8, true),
+            'EG' => array(10, 10, true),
+            'FR' => array(9, 9, true),
+            'BE' => array(9, 9, true),
+            'CH' => array(9, 9, true),
+            'CA' => array(10, 10, true),
+            'US' => array(10, 10, true),
+            'GB' => array(10, 10, true),
+            'DE' => array(10, 11, true),
+            'IT' => array(9, 10, true),
+            'ES' => array(9, 9, true),
+            'PT' => array(9, 9, true),
+            'CN' => array(11, 11, true),
+            'IN' => array(10, 10, true),
+            'TR' => array(10, 10, true),
+            'AE' => array(9, 9, true),
+            'SA' => array(9, 9, true),
+        );
+        $row = $map[$iso] ?? array(8, 12, true, '');
+        return array(
+            'min' => (int) $row[0],
+            'max' => (int) $row[1],
+            'drop0' => (bool) $row[2],
+            'trunk' => (string) ($row[3] ?? ''),
+        );
+    }
 }

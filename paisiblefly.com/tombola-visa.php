@@ -28,6 +28,23 @@ if (is_file(__DIR__ . '/includes/PfTombola.php')) {
         PfTombola::tick();
     }
 }
+$pfDials = array();
+$dialLib = __DIR__ . '/includes/PfDialCodes.php';
+if (is_file($dialLib)) {
+    require_once $dialLib;
+    if (class_exists('PfDialCodes', false)) {
+        foreach (PfDialCodes::all() as $c) {
+            if (!is_array($c)) {
+                continue;
+            }
+            $n = PfDialCodes::national((string) ($c['iso'] ?? ''));
+            $c['min'] = $n['min'];
+            $c['max'] = $n['max'];
+            $c['drop0'] = $n['drop0'];
+            $pfDials[] = $c;
+        }
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -333,6 +350,23 @@ if (is_file(__DIR__ . '/includes/PfTombola.php')) {
     input[type="file"].file-pick { height: auto; padding: 8px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
     input[type="file"].file-pick.is-bad { outline: 2px solid var(--danger); border-radius: 8px; }
     .hint { min-height: 0; margin: -6px 0 10px; color: var(--danger); font-size: .78rem; font-weight: 700; }
+    input.is-bad, select.is-bad, .tv-dial-btn.is-bad { border-color: var(--danger); }
+    .tv-tel { display: flex; gap: 8px; align-items: stretch; }
+    .tv-dial { position: relative; flex: 0 0 auto; }
+    .tv-dial-btn { height: 48px; min-width: 112px; padding: 0 12px; border-radius: 12px; border: 1.5px solid var(--line); background: #fff; display: flex; align-items: center; gap: 8px; font: inherit; font-weight: 800; color: var(--navy); cursor: pointer; }
+    .tv-dial-btn img { width: 22px; height: 15px; object-fit: cover; border-radius: 2px; display: block; }
+    .tv-dial-pop { position: fixed; z-index: 120; width: min(320px, calc(100vw - 24px)); background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 40px rgba(8,16,48,.18); padding: 8px; }
+    .tv-dial-pop[hidden] { display: none !important; }
+    .tv-dial-pop input { width: 100%; height: 42px; margin: 0 0 8px; border-radius: 10px; }
+    .tv-dial-list { max-height: 240px; overflow: auto; }
+    .tv-dial-item { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 0; background: transparent; font: inherit; font-weight: 700; color: var(--navy); cursor: pointer; border-radius: 10px; text-align: left; }
+    .tv-dial-item:hover, .tv-dial-item.is-on { background: #f1f5ff; }
+    .tv-dial-item img { width: 22px; height: 15px; object-fit: cover; border-radius: 2px; }
+    .tv-dial-item b { font-weight: 750; }
+    .tv-dial-item span { margin-left: auto; color: var(--muted); font-weight: 800; }
+    .tv-tel input#tel { flex: 1; min-width: 0; width: auto; }
+    .tel-note { margin: 6px 0 0; color: var(--muted); font-size: .78rem; font-weight: 650; line-height: 1.4; }
+    .tel-note.is-bad { color: var(--danger); }
     .panel {
       display: none;
       margin-bottom: 14px;
@@ -574,6 +608,7 @@ if (is_file(__DIR__ . '/includes/PfTombola.php')) {
       .modal-card { padding: 24px 16px 18px; }
       .mode-edit { font-size: .9rem; }
       .age-note { font-size: .8rem; }
+      .tv-dial-pop { width: min(320px, calc(100vw - 16px)); }
     }
     @media print {
       body { background: #fff; }
@@ -709,10 +744,25 @@ if (is_file(__DIR__ . '/includes/PfTombola.php')) {
               <label for="email">E-mail</label>
               <input id="email" type="email" name="Email" placeholder="vous@email.com" required>
             </div>
-            <div class="field">
-              <label for="tel">Téléphone</label>
-              <input id="tel" type="tel" name="Tel" placeholder="+243 84 444 4486" required>
+          <div class="field">
+            <label for="tel">Téléphone</label>
+            <div class="tv-tel">
+              <div class="tv-dial">
+                <button type="button" class="tv-dial-btn" id="tv-dial-btn" aria-haspopup="listbox" aria-expanded="false">
+                  <img id="tv-dial-flag" src="https://flagcdn.com/w40/cd.png" width="22" height="15" alt="RD Congo">
+                  <span id="tv-dial-code">+243</span>
+                </button>
+                <div class="tv-dial-pop" id="tv-dial-pop" hidden>
+                  <input type="search" id="tv-dial-search" placeholder="Pays ou indicatif" autocomplete="off" aria-label="Rechercher un pays">
+                  <div class="tv-dial-list" id="tv-dial-list" role="listbox"></div>
+                </div>
+              </div>
+              <input id="tel" type="tel" name="Tel" inputmode="numeric" autocomplete="tel-national" placeholder="996372328" maxlength="18" required>
             </div>
+            <input type="hidden" name="dial" id="tv-dial" value="+243">
+            <input type="hidden" name="dial_iso" id="tv-dial-iso" value="CD">
+            <p class="tel-note" id="telHint">RD Congo : 9 chiffres, sans le 0 et sans +243. Exemple : 996372328.</p>
+          </div>
             <div class="field">
               <label for="naissance">Date de naissance</label>
               <input id="naissance" type="date" name="Date_Naissance" required>
@@ -960,6 +1010,136 @@ if (is_file(__DIR__ . '/includes/PfTombola.php')) {
     .pf-fee-err{min-height:1.2em;color:#b91c1c;font-weight:700;font-size:.86rem}
   </style>
   <script>
+    var TV_DIALS = <?= json_encode($pfDials, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?: '[]' ?>;
+    (function () {
+      var dials = Array.isArray(TV_DIALS) && TV_DIALS.length ? TV_DIALS : [{ iso: "CD", dial: "+243", name: "RD Congo", min: 9, max: 9, drop0: true }];
+      var btn = document.getElementById("tv-dial-btn");
+      var pop = document.getElementById("tv-dial-pop");
+      var search = document.getElementById("tv-dial-search");
+      var list = document.getElementById("tv-dial-list");
+      var flag = document.getElementById("tv-dial-flag");
+      var code = document.getElementById("tv-dial-code");
+      var hid = document.getElementById("tv-dial");
+      var isoEl = document.getElementById("tv-dial-iso");
+      var tel = document.getElementById("tel");
+      var note = document.getElementById("telHint");
+      if (!btn || !pop || !tel) return;
+      var current = dials[0];
+      dials.forEach(function (c) { if (c.iso === "CD") current = c; });
+      function noteFor(c, bad) {
+        var n = c.min === c.max ? (c.min + " chiffres") : (c.min + " à " + c.max + " chiffres");
+        var zero = c.drop0 ? ("sans le 0 et sans " + c.dial) : ("sans " + c.dial);
+        var sample = c.iso === "CD" ? " Exemple : 996372328." : "";
+        if (note) {
+          note.textContent = c.name + " : " + n + ", " + zero + "." + sample;
+          note.classList.toggle("is-bad", !!bad);
+        }
+      }
+      function cleanTel() {
+        var v = String(tel.value || "").replace(/\D/g, "");
+        var dialDigits = String(current.dial || "").replace(/\D/g, "");
+        if (current.drop0) v = v.replace(/^0+/, "");
+        if (dialDigits && v.indexOf(dialDigits) === 0) {
+          var rest = v.slice(dialDigits.length);
+          if (current.drop0) rest = rest.replace(/^0+/, "");
+          if (rest.length >= current.min) v = rest;
+        }
+        if (v.length > current.max) v = v.slice(0, current.max);
+        if (tel.value !== v) tel.value = v;
+      }
+      function apply(c) {
+        current = c;
+        if (flag) {
+          flag.src = "https://flagcdn.com/w40/" + String(c.iso).toLowerCase() + ".png";
+          flag.alt = c.name;
+        }
+        if (code) code.textContent = c.dial;
+        if (hid) hid.value = c.dial;
+        if (isoEl) isoEl.value = c.iso;
+        tel.maxLength = 18;
+        tel.placeholder = c.iso === "CD" ? "996372328" : "";
+        cleanTel();
+        noteFor(c, false);
+        tel.classList.remove("is-bad");
+      }
+      window.tvTelOk = function (strict) {
+        cleanTel();
+        var len = String(tel.value || "").length;
+        var ok = len >= current.min && len <= current.max;
+        var show = !ok && (strict || len > 0);
+        tel.classList.toggle("is-bad", show);
+        noteFor(current, show);
+        return ok;
+      };
+      function render(q) {
+        q = String(q || "").trim().toLowerCase();
+        list.innerHTML = "";
+        dials.forEach(function (c) {
+          var blob = (c.name + " " + c.dial + " " + c.iso).toLowerCase();
+          if (q && blob.indexOf(q) === -1) return;
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "tv-dial-item" + (c.iso === current.iso ? " is-on" : "");
+          b.setAttribute("role", "option");
+          var img = document.createElement("img");
+          img.alt = "";
+          img.src = "https://flagcdn.com/w40/" + String(c.iso).toLowerCase() + ".png";
+          var name = document.createElement("b");
+          name.textContent = c.name;
+          var dial = document.createElement("span");
+          dial.textContent = c.dial;
+          b.appendChild(img);
+          b.appendChild(name);
+          b.appendChild(dial);
+          b.addEventListener("click", function () { apply(c); close(); });
+          list.appendChild(b);
+        });
+      }
+      function place() {
+        var r = btn.getBoundingClientRect();
+        var width = Math.min(320, window.innerWidth - 16);
+        pop.style.width = width + "px";
+        pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8)) + "px";
+        var top = r.bottom + 6;
+        if (top + 280 > window.innerHeight) top = Math.max(8, r.top - 286);
+        pop.style.top = top + "px";
+      }
+      function open() {
+        if (pop.parentElement !== document.body) document.body.appendChild(pop);
+        pop.hidden = false;
+        btn.setAttribute("aria-expanded", "true");
+        render(search ? search.value : "");
+        place();
+        if (search) search.focus();
+      }
+      function close() {
+        pop.hidden = true;
+        btn.setAttribute("aria-expanded", "false");
+      }
+      btn.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (pop.hidden) open(); else close();
+      });
+      if (search) {
+        search.addEventListener("input", function () { render(search.value); });
+        search.addEventListener("keydown", function (e) { if (e.key === "Enter") e.preventDefault(); });
+      }
+      tel.addEventListener("input", function () {
+        cleanTel();
+        if (!tel.value) {
+          tel.classList.remove("is-bad");
+          noteFor(current, false);
+          return;
+        }
+        window.tvTelOk(false);
+      });
+      document.addEventListener("click", function (e) {
+        if (!pop.hidden && !pop.contains(e.target) && !btn.contains(e.target)) close();
+      });
+      window.addEventListener("resize", function () { if (!pop.hidden) place(); });
+      apply(current);
+    })();
     function genID() {
       var n = function () { return String(Math.floor(Math.random() * 900 + 100)); };
       var id = "TV-" + n() + "-" + n();
@@ -1018,8 +1198,17 @@ if (is_file(__DIR__ . '/includes/PfTombola.php')) {
       var bad = false;
       var mailBad = false;
       card.querySelectorAll("input, select").forEach(function (el) {
-        if (el.disabled || el.hidden || el.closest(".panel:not(.is-on)")) {
+        if (el.disabled || el.hidden || el.type === "hidden" || el.type === "search" || el.closest(".tv-dial-pop") || el.closest(".panel:not(.is-on)")) {
           mark(el, false);
+          return;
+        }
+        if (el.id === "tel") {
+          if (typeof window.tvTelOk === "function" && !window.tvTelOk(true)) {
+            mark(el, true);
+            bad = true;
+          } else {
+            mark(el, false);
+          }
           return;
         }
         if (el.required && el.type !== "file" && String(el.value || "").trim() === "") {
