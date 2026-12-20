@@ -619,6 +619,18 @@ if ($ajaxAct !== '') {
     }
 
     if ($ajaxAct === 'valider') {
+        $tzNow = new DateTimeZone('Africa/Kinshasa');
+        $todayNow = (new DateTime('now', $tzNow))->format('Y-m-d');
+        $dateNow = trim((string) ($data['date_rdv'] ?? ''));
+        if (preg_match('/^(\d{2})\/(\d{2})\/(\d{4})$/', $dateNow, $dmNow)) {
+            $dateNow = $dmNow[3] . '-' . $dmNow[2] . '-' . $dmNow[1];
+        }
+        if ($dateNow === '' || $dateNow !== $todayNow) {
+            pf_rv_json(array(
+                'success' => false,
+                'message' => 'La validation n’est possible que le jour du rendez-vous.',
+            ));
+        }
         $data['status'] = 'validated';
         $data['validated_at'] = date('Y-m-d H:i:s');
         $data['validated_by'] = $by;
@@ -662,6 +674,17 @@ $c = is_array($boot['counts'] ?? null) ? $boot['counts'] : array();
 $rdvJson = json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS);
 if ($rdvJson === false) {
     $rdvJson = '{}';
+}
+
+$rdvNotice = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/') . '/includes/PfRdvDayNotice.php';
+if (is_file($rdvNotice)) {
+    require_once $rdvNotice;
+    if (class_exists('PfRdvDayNotice', false)) {
+        try {
+            PfRdvDayNotice::run(false);
+        } catch (Throwable $eNotice) {
+        }
+    }
 }
 
 $pageTitle = 'Rendez-vous';
@@ -1260,7 +1283,13 @@ window.PF_RDV_BOOT = <?= $rdvJson ?>;
     var validated = ['validated','valide','confirmed','done','completed'].indexOf(st)!==-1;
     $('rdv-btn-reporter').disabled = cancelled;
     $('rdv-btn-annuler').disabled = cancelled;
-    $('rdv-btn-valider').disabled = cancelled || validated;
+    var ymd = String(row.date_rdv||'').trim();
+    var ymdM = ymd.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (ymdM) ymd = ymdM[3] + '-' + ymdM[2] + '-' + ymdM[1];
+    var sameDay = ymd !== '' && ymd === String(boot.today_key||'');
+    var validBtn = $('rdv-btn-valider');
+    validBtn.disabled = cancelled || validated || !sameDay;
+    validBtn.title = (!cancelled && !validated && !sameDay) ? 'La validation s’ouvre le jour du rendez-vous.' : '';
   }
   function postAct(body){
     var fd=new FormData();
@@ -1291,6 +1320,7 @@ window.PF_RDV_BOOT = <?= $rdvJson ?>;
   $('rdv-btn-valider').addEventListener('click', function(){
     if(!currentFiche) return;
     var b=$('rdv-btn-valider');
+    if(b.disabled) return;
     b.disabled=true; b.classList.add('is-busy');
     postAct({ajax:'valider', code: currentFiche.code||''}).then(function(j){
       toast((j&&j.message)||'Terminé.');

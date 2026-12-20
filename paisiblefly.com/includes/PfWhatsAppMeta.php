@@ -2490,6 +2490,112 @@ class PfWhatsAppMeta
     }
 
     /**
+     * Rappel du jour : un seul bloc, titre dans le texte, puis Reporter et Annuler.
+     *
+     * @return array{ok:bool,error:string,phone_number_id:string}
+     */
+    public static function sendRdvDayCard(string $to, string $body, string $reportUrl, string $cancelUrl, string $code): array
+    {
+        $to = preg_replace('/\D+/', '', $to) ?: '';
+        if (strpos($to, '00') === 0) {
+            $to = substr($to, 2);
+        }
+        if (strlen($to) === 10 && isset($to[0]) && $to[0] === '0') {
+            $to = '243' . substr($to, 1);
+        } elseif (strlen($to) === 9) {
+            $to = '243' . $to;
+        }
+        $body = trim($body);
+        $reportUrl = trim($reportUrl);
+        $cancelUrl = trim($cancelUrl);
+        $code = strtoupper(trim($code));
+        if ($to === '' || $body === '' || $reportUrl === '' || $cancelUrl === '' || !preg_match('/^RDV-\d{3}-\d{3}$/', $code)) {
+            return array('ok' => false, 'error' => 'missing', 'phone_number_id' => '');
+        }
+        $route = self::outboundRoute($to);
+        if (($route['to'] ?? '') !== '') {
+            $to = (string) $route['to'];
+        }
+        $token = (string) ($route['token'] ?? '');
+        $phoneId = (string) ($route['phone_id'] ?? '');
+        if ($token === '' || $phoneId === '') {
+            return array('ok' => false, 'error' => 'token', 'phone_number_id' => $phoneId);
+        }
+        $reportLabel = 'Reporter rendez-vous';
+        $cancelLabel = 'Annuler rendez-vous';
+        $shapes = array(
+            array(
+                'mode' => 'url',
+                'interactive' => array(
+                    'type' => 'button',
+                    'body' => array('text' => $body),
+                    'action' => array('buttons' => array(
+                        array('type' => 'url', 'url' => array('title' => $reportLabel, 'id' => $reportUrl)),
+                        array('type' => 'url', 'url' => array('title' => $cancelLabel, 'id' => $cancelUrl)),
+                    )),
+                ),
+            ),
+            array(
+                'mode' => 'links',
+                'interactive' => array(
+                    'type' => 'cta_url',
+                    'body' => array('text' => $body),
+                    'action' => array(
+                        'name' => 'cta_url',
+                        'parameters' => array(
+                            array('display_text' => $reportLabel, 'url' => $reportUrl),
+                            array('display_text' => $cancelLabel, 'url' => $cancelUrl),
+                        ),
+                    ),
+                ),
+            ),
+            array(
+                'mode' => 'reply',
+                'interactive' => array(
+                    'type' => 'button',
+                    'body' => array('text' => $body),
+                    'action' => array('buttons' => array(
+                        array('type' => 'reply', 'reply' => array('id' => 'rdvrep_' . $code, 'title' => $reportLabel)),
+                        array('type' => 'reply', 'reply' => array('id' => 'rdvann_' . $code, 'title' => $cancelLabel)),
+                    )),
+                ),
+            ),
+        );
+        $lastErr = 'rdv_card';
+        foreach ($shapes as $shape) {
+            try {
+                $res = self::graphPost('/' . $phoneId . '/messages', array(
+                    'messaging_product' => 'whatsapp',
+                    'recipient_type' => 'individual',
+                    'to' => $to,
+                    'type' => 'interactive',
+                    'interactive' => $shape['interactive'],
+                ), $token);
+            } catch (Throwable $e) {
+                $lastErr = $e->getMessage();
+                self::logKeyna('rdv_card_fail ' . $shape['mode'] . ' ' . $lastErr);
+                continue;
+            }
+            if (empty($res['messages'][0]['id'])) {
+                continue;
+            }
+            self::storeMessage($to, self::lineLabel($phoneId), $body, 'out', array(), array(
+                'phone_number_id' => $phoneId,
+                'line_display' => self::lineLabel($phoneId),
+                'id' => (string) ($res['messages'][0]['id'] ?? ''),
+                'actor' => 'ai',
+                'buttons' => array(
+                    array('label' => $reportLabel, 'url' => $reportUrl),
+                    array('label' => $cancelLabel, 'url' => $cancelUrl),
+                ),
+            ));
+            self::logKeyna('rdv_card_ok to=' . $to . ' code=' . $code . ' mode=' . $shape['mode']);
+            return array('ok' => true, 'error' => '', 'phone_number_id' => $phoneId);
+        }
+        return array('ok' => false, 'error' => $lastErr, 'phone_number_id' => $phoneId);
+    }
+
+    /**
      * Avis d’offre aux agents : un seul bloc image + texte + bouton réponse.
      * Même route que les autres envois automatiques (conversation connue, sinon la ligne d’agence).
      *
@@ -3249,6 +3355,27 @@ class PfWhatsAppMeta
                 self::markReplied($messageId);
             }
             return !empty($cta['ok']) ? array('ok' => true, 'error' => '') : $cta;
+        }
+        if (preg_match('/\[WA_BTN:(rdvrep|rdvann)_(RDV-\d{3}-\d{3})\]/i', $text, $rdvHit)
+            || preg_match('/^(rdvrep|rdvann)_(RDV-\d{3}-\d{3})$/i', trim($text), $rdvHit)) {
+            if ($dropStale()) {
+                return array('ok' => true, 'error' => '', 'skipped' => 'stale');
+            }
+            $rdvKind = strtolower((string) $rdvHit[1]);
+            $rdvCode = strtoupper((string) $rdvHit[2]);
+            $rdvPair = $rdvKind === 'rdvann'
+                ? array('Annuler rendez-vous', 'https://paisiblefly.com/annulation-rendez-vous?code=' . rawurlencode($rdvCode))
+                : array('Reporter rendez-vous', 'https://paisiblefly.com/reporter-rendez-vous?code=' . rawurlencode($rdvCode));
+            $storeRdv = self::loadStore();
+            $tokenRdv = trim((string) ($storeRdv['access_token'] ?? ''));
+            $ctaRdv = ($tokenRdv !== '')
+                ? self::sendCtaUrlSafe($phone, (string) $rdvPair[0], (string) $rdvPair[1], $phoneId, $tokenRdv)
+                : array('ok' => false, 'error' => 'rdv_cta');
+            self::releaseReplyLock($phone);
+            if ($messageId !== '' && $messageId !== 'catchup' && !empty($ctaRdv['ok'])) {
+                self::markReplied($messageId);
+            }
+            return !empty($ctaRdv['ok']) ? array('ok' => true, 'error' => '') : $ctaRdv;
         }
         if (preg_match('/\[WA_BTN:(nifchk|nifsrc)_(N-\d{3}-\d{3})\]/i', $text, $nifHit)
             || preg_match('/^(nifchk|nifsrc)_(N-\d{3}-\d{3})$/i', trim($text), $nifHit)) {
@@ -6835,7 +6962,7 @@ class PfWhatsAppMeta
                 $title = trim((string) ($msg['button']['text'] ?? ''));
             }
         }
-        if ($id === '' || !preg_match('/^(svc_|cat_|pack_|dest_|interest_|nifchk_|nifsrc_)/i', $id)) {
+        if ($id === '' || !preg_match('/^(svc_|cat_|pack_|dest_|interest_|nifchk_|nifsrc_|rdvrep_|rdvann_)/i', $id)) {
             $fromCtx = self::buttonIdFromContext($msg, $title !== '' ? $title : $id);
             if ($fromCtx !== '') {
                 $id = $fromCtx;
@@ -6852,7 +6979,7 @@ class PfWhatsAppMeta
                 }
             }
         }
-        if ($id !== '' && preg_match('/^(svc_|cat_|pack_|dest_|interest_|nifchk_|nifsrc_)/i', $id)) {
+        if ($id !== '' && preg_match('/^(svc_|cat_|pack_|dest_|interest_|nifchk_|nifsrc_|rdvrep_|rdvann_)/i', $id)) {
             $label = $title !== '' ? $title : $id;
             return '[WA_BTN:' . $id . '] ' . $label;
         }

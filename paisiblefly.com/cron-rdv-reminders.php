@@ -1,13 +1,12 @@
 <?php
 /**
- * Cron Hostinger – rappels rendez-vous + sync newsletter
+ * Cron Hostinger – rappel WhatsApp le jour du rendez-vous.
  *
- * URL recommandée (toutes les 10–15 min) :
+ * URL (toutes les 10–15 min) :
  *   https://paisiblefly.com/cron-rdv-reminders.php?key=PF2026
  *
  * Ou CLI :
  *   php cron-rdv-reminders.php
- *   php rendez-vous.php --reminder
  */
 declare(strict_types=1);
 
@@ -20,13 +19,12 @@ if (!$cli && $key !== 'PF2026') {
     exit;
 }
 
-$_GET['action'] = 'reminder';
-$_GET['key'] = 'PF2026';
-if ($cli) {
-    $argv = $argv ?? [];
-    if (!in_array('--reminder', $argv, true)) {
-        $argv[] = '--reminder';
-    }
+require_once __DIR__ . '/includes/PfRdvDayNotice.php';
+header('Content-Type: application/json; charset=utf-8');
+try {
+    $report = PfRdvDayNotice::run(true);
+    echo json_encode(array('success' => true, 'rdv' => $report), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+} catch (Throwable $e) {
+    http_response_code(500);
+    echo json_encode(array('success' => false, 'message' => $e->getMessage()), JSON_UNESCAPED_UNICODE);
 }
-
-require __DIR__ . '/rendez-vous.php';
