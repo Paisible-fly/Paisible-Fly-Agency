@@ -2415,11 +2415,18 @@ class PfWhatsAppMeta
         if (is_file($dialLib)) {
             require_once $dialLib;
         }
-        if (class_exists('PfDialCodes', false) && trim($dial) !== '') {
+        $plain = preg_replace('/\D+/', '', $to) ?: '';
+        if (strpos($plain, '00') === 0) {
+            $plain = substr($plain, 2);
+        }
+        $already = strlen($plain) >= 11 && strlen($plain) <= 15 && !(strpos($plain, '243') === 0 && strlen($plain) !== 12);
+        if (!$already && class_exists('PfDialCodes', false) && trim($dial) !== '') {
             $joined = PfDialCodes::e164($to, $dial, $iso);
             if ($joined !== '') {
                 $to = $joined;
             }
+        } elseif ($already) {
+            $to = $plain;
         }
         $to = preg_replace('/\D+/', '', $to) ?: '';
         $body = trim($body);

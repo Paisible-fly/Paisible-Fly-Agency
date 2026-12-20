@@ -768,6 +768,10 @@ class PfTombola
         if (strpos($d, '00') === 0) {
             $d = substr($d, 2);
         }
+        /* Déjà complet dans le dossier admin, ex. +17026021720. Ne pas recoller l’indicatif. */
+        if (self::completeIntl($d)) {
+            return $d;
+        }
         $dialDigits = preg_replace('/\D+/', '', $dial) ?? '';
         if ($dialDigits !== '') {
             if (!class_exists('PfDialCodes', false) && is_file(__DIR__ . '/PfDialCodes.php')) {
@@ -806,6 +810,19 @@ class PfTombola
             return $d;
         }
         return '';
+    }
+
+    /** 11 à 15 chiffres : numéro déjà international (USA 1702…, RDC 243…, France 33…). */
+    private static function completeIntl(string $digits): bool
+    {
+        $n = strlen($digits);
+        if ($n < 11 || $n > 15) {
+            return false;
+        }
+        if (strpos($digits, '243') === 0) {
+            return $n === 12;
+        }
+        return true;
     }
 
     /**
