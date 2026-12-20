@@ -1942,17 +1942,114 @@ class PfWhatsAppMeta
         return strtolower($lang);
     }
 
+    /** 647209 → 647-209. La vérification continue d’accepter les 6 chiffres. */
+    public static function otpShown(string $code): string
+    {
+        $code = preg_replace('/\D+/', '', $code) ?: '';
+        if (strlen($code) === 6) {
+            return substr($code, 0, 3) . '-' . substr($code, 3, 3);
+        }
+        return $code;
+    }
+
     /** Texte du code de connexion. Le code et le délai restent fixes, la phrase change. */
     public static function otpLoginText(string $code): string
     {
-        $code = preg_replace('/\D+/', '', $code) ?: '';
+        $shown = self::otpShown($code);
         $lines = array(
-            'Paisible Fly — votre code de vérification est ' . $code . '. Il expire dans 5 minutes. Ne le partagez pas.',
-            'Votre code de connexion Paisible Fly est ' . $code . '. Il reste valable 5 minutes. Ne le communiquez à personne.',
-            'Pour ouvrir votre espace, le code Paisible Fly est ' . $code . '. Valable 5 minutes. Gardez-le pour vous.',
-            'Voici votre code de vérification Paisible Fly : ' . $code . '. Il expire dans 5 minutes. Ne le partagez pas.',
+            'Paisible Fly — votre code de vérification est ' . $shown . '. Il expire dans 5 minutes. Ne le partagez pas.',
+            'Votre code de connexion Paisible Fly est ' . $shown . '. Il reste valable 5 minutes. Ne le communiquez à personne.',
+            'Pour ouvrir votre espace, le code Paisible Fly est ' . $shown . '. Valable 5 minutes. Gardez-le pour vous.',
+            'Voici votre code de vérification Paisible Fly : ' . $shown . '. Il expire dans 5 minutes. Ne le partagez pas.',
         );
         return $lines[random_int(0, count($lines) - 1)];
+    }
+
+    /**
+     * Image du code en vert, format 647-209.
+     */
+    public static function otpCodePng(string $code): string
+    {
+        $shown = self::otpShown($code);
+        if ($shown === '') {
+            $shown = '------';
+        }
+        $glyphs = array(
+            '0' => array('01110', '10001', '10011', '10101', '11001', '10001', '01110'),
+            '1' => array('00100', '01100', '00100', '00100', '00100', '00100', '01110'),
+            '2' => array('01110', '10001', '00001', '00010', '00100', '01000', '11111'),
+            '3' => array('11110', '00001', '00001', '01110', '00001', '00001', '11110'),
+            '4' => array('00010', '00110', '01010', '10010', '11111', '00010', '00010'),
+            '5' => array('11111', '10000', '10000', '11110', '00001', '00001', '11110'),
+            '6' => array('01110', '10000', '10000', '11110', '10001', '10001', '01110'),
+            '7' => array('11111', '00001', '00010', '00100', '01000', '01000', '01000'),
+            '8' => array('01110', '10001', '10001', '01110', '10001', '10001', '01110'),
+            '9' => array('01110', '10001', '10001', '01111', '00001', '00001', '01110'),
+            '-' => array('00000', '00000', '00000', '11111', '00000', '00000', '00000'),
+        );
+        $scale = 14;
+        $gap = 16;
+        $padX = 40;
+        $padY = 36;
+        $gw = 5 * $scale;
+        $gh = 7 * $scale;
+        $chars = preg_split('//u', $shown, -1, PREG_SPLIT_NO_EMPTY) ?: array();
+        $n = count($chars);
+        $w = $padX * 2 + $n * $gw + max(0, $n - 1) * $gap;
+        $h = $padY * 2 + $gh;
+        $bg = array(255, 255, 255);
+        $panel = array(236, 253, 245);
+        $green = array(22, 163, 74);
+        $pix = array();
+        for ($y = 0; $y < $h; $y++) {
+            $row = array();
+            for ($x = 0; $x < $w; $x++) {
+                $inside = $x >= 16 && $x < $w - 16 && $y >= 16 && $y < $h - 16;
+                $row[] = $inside ? $panel : $bg;
+            }
+            $pix[] = $row;
+        }
+        $x0 = $padX;
+        foreach ($chars as $ch) {
+            $g = $glyphs[$ch] ?? $glyphs['-'];
+            for ($gy = 0; $gy < 7; $gy++) {
+                $bits = $g[$gy];
+                for ($gx = 0; $gx < 5; $gx++) {
+                    if (($bits[$gx] ?? '0') !== '1') {
+                        continue;
+                    }
+                    $px = $x0 + $gx * $scale;
+                    $py = $padY + $gy * $scale;
+                    for ($dy = 0; $dy < $scale - 1; $dy++) {
+                        for ($dx = 0; $dx < $scale - 1; $dx++) {
+                            $yy = $py + $dy;
+                            $xx = $px + $dx;
+                            if ($yy >= 0 && $yy < $h && $xx >= 0 && $xx < $w) {
+                                $pix[$yy][$xx] = $green;
+                            }
+                        }
+                    }
+                }
+            }
+            $x0 += $gw + $gap;
+        }
+        $raw = '';
+        for ($y = 0; $y < $h; $y++) {
+            $raw .= "\x00";
+            foreach ($pix[$y] as $rgb) {
+                $raw .= chr($rgb[0]) . chr($rgb[1]) . chr($rgb[2]);
+            }
+        }
+        $chunk = static function (string $type, string $data): string {
+            $crc = hash('crc32b', $type . $data, true);
+            return pack('N', strlen($data)) . $type . $data . $crc;
+        };
+        $ihdr = pack('N', $w) . pack('N', $h) . chr(8) . chr(2) . chr(0) . chr(0) . chr(0);
+        $idat = gzcompress($raw, 9);
+        if (!is_string($idat) || $idat === '') {
+            return '';
+        }
+        return "\x89PNG\r\n\x1a\n" . $chunk('IHDR', $ihdr) . $chunk('IDAT', $idat) . $chunk('IEND', '');
     }
 
     /**
@@ -1994,10 +2091,36 @@ class PfWhatsAppMeta
         return array('to' => $to, 'phone_id' => $phoneId, 'token' => $token);
     }
 
-    /** Texte direct sur la ligne qui livre déjà les messages automatiques. */
+    /** Image verte 647-209, puis le texte si l’image est refusée. */
     private static function otpPlainText(string $to, string $code, string $line, string $token): bool
     {
         $text = self::otpLoginText($code);
+        $shown = self::otpShown($code);
+        $png = self::otpCodePng($shown);
+        if ($png !== '') {
+            $path = rtrim(sys_get_temp_dir(), '/') . '/pf-otp-' . bin2hex(random_bytes(4)) . '.png';
+            if (@file_put_contents($path, $png) !== false) {
+                try {
+                    $mid = self::uploadMedia($line, $path, $token, 'image/png', 'code.png');
+                    if ($mid !== '') {
+                        $img = self::sendImageMessage($to, $line, $token, $mid, '', $text);
+                        if (!empty($img['ok'])) {
+                            self::storeMessage($to, self::lineLabel($line), $text, 'out', array(), array(
+                                'phone_number_id' => $line,
+                                'line_display' => self::lineLabel($line),
+                                'actor' => 'otp',
+                                'media_kind' => 'image',
+                            ));
+                            @unlink($path);
+                            return true;
+                        }
+                    }
+                } catch (Throwable $eImg) {
+                    self::logKeyna('otp_image_skip line=' . $line . ' ' . $eImg->getMessage());
+                }
+                @unlink($path);
+            }
+        }
         try {
             $res = self::graphPost('/' . $line . '/messages', array(
                 'messaging_product' => 'whatsapp',
@@ -2014,7 +2137,7 @@ class PfWhatsAppMeta
         if ($mid === '') {
             return false;
         }
-        self::storeMessage($to, self::lineLabel($line), 'Code de vérification WhatsApp.', 'out', array(), array(
+        self::storeMessage($to, self::lineLabel($line), $text, 'out', array(), array(
             'phone_number_id' => $line,
             'line_display' => self::lineLabel($line),
             'id' => $mid,
@@ -2042,7 +2165,7 @@ class PfWhatsAppMeta
         }
         $comps = array();
         if ($need > 0) {
-            $fill = array($code, '5', 'Paisible Fly');
+            $fill = array(self::otpShown($code), '5', 'Paisible Fly');
             $params = array();
             for ($i = 0; $i < $need; $i++) {
                 $params[] = array('type' => 'text', 'text' => $fill[$i] ?? $code);
