@@ -1266,10 +1266,13 @@ class PfTombola
     {
         $pl = is_array($row['payload'] ?? null) ? $row['payload'] : array();
         $sexe = (string) ($pl['sexe'] ?? $row['sexe'] ?? '');
+        $nom = trim((string) ($pl['nom_complet'] ?? $row['nom'] ?? ''));
         return array(
             'phone' => self::waPhone((string) ($pl['telephone'] ?? $row['telephone'] ?? ''), self::dialOf($row), self::dialIsoOf($row)),
             'dial' => self::dialOf($row),
             'dial_iso' => self::dialIsoOf($row),
+            'prenom' => self::prenom($nom),
+            'dossier' => strtoupper(trim((string) ($row['code'] ?? ''))),
             'body' => self::receiptText(self::civility($sexe)),
             'url' => self::waChannelUrl(),
             'image' => '',
@@ -1324,7 +1327,9 @@ class PfTombola
             (string) ($notice['image'] ?? ''),
             (string) ($notice['button'] ?? 'Prendre rendez-vous'),
             (string) ($notice['dial'] ?? ''),
-            (string) ($notice['dial_iso'] ?? '')
+            (string) ($notice['dial_iso'] ?? ''),
+            (string) ($notice['prenom'] ?? ''),
+            (string) ($notice['dossier'] ?? '')
         );
         return array(
             'ok' => !empty($res['ok']),

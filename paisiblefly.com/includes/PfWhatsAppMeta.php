@@ -2332,12 +2332,84 @@ class PfWhatsAppMeta
     }
 
     /**
+     * Modèle utilitaire approuvé : il part même sans conversation ouverte, vers n’importe quel pays.
+     *
+     * @return array{ok:bool,error:string}
+     */
+    private static function sendAccuseReception(string $to, string $phoneId, string $token, string $prenom, string $dossier): array
+    {
+        $to = preg_replace('/\D+/', '', $to) ?: '';
+        $phoneId = trim($phoneId);
+        $token = trim($token);
+        if ($token === '') {
+            $store = self::loadStore();
+            $token = trim((string) ($store['access_token'] ?? ''));
+            $token = preg_replace('/^Bearer\s+/i', '', $token) ?? $token;
+            $token = preg_replace('/\s+/', '', $token) ?? $token;
+        }
+        $clean = static function (string $value, int $max, string $fallback): string {
+            $value = trim(preg_replace('/\s+/', ' ', str_replace(array("\r", "\n", "\t"), ' ', $value)) ?? '');
+            if ($value === '') {
+                $value = $fallback;
+            }
+            if (function_exists('mb_substr')) {
+                $value = mb_substr($value, 0, $max, 'UTF-8');
+            } else {
+                $value = substr($value, 0, $max);
+            }
+            $value = trim($value);
+            return $value !== '' ? $value : $fallback;
+        };
+        $prenom = $clean($prenom, 40, 'Madame, Monsieur');
+        $dossier = $clean($dossier, 24, 'Tombola');
+        if ($to === '' || $phoneId === '' || $token === '') {
+            return array('ok' => false, 'error' => 'token');
+        }
+        $lastErr = '';
+        foreach (array('fr', 'fr_FR') as $lang) {
+            try {
+                $res = self::graphPost('/' . $phoneId . '/messages', array(
+                    'messaging_product' => 'whatsapp',
+                    'recipient_type' => 'individual',
+                    'to' => $to,
+                    'type' => 'template',
+                    'template' => array(
+                        'name' => 'accuser_reception',
+                        'language' => array('code' => $lang),
+                        'components' => array(array(
+                            'type' => 'body',
+                            'parameters' => array(
+                                array('type' => 'text', 'text' => $prenom),
+                                array('type' => 'text', 'text' => $dossier),
+                            ),
+                        )),
+                    ),
+                ), $token);
+            } catch (Throwable $e) {
+                $lastErr = $e->getMessage();
+                self::logKeyna('accuse_tpl_fail ' . $lang . ' to=' . $to . ' ' . $lastErr);
+                continue;
+            }
+            if (!empty($res['messages'][0]['id'])) {
+                self::storeMessage($to, self::lineLabel($phoneId), 'Accusé de réception ' . $dossier . ' pour ' . $prenom, 'out', array(), array(
+                    'phone_number_id' => $phoneId,
+                    'line_display' => self::lineLabel($phoneId),
+                    'id' => (string) $res['messages'][0]['id'],
+                    'actor' => 'ai',
+                ));
+                return array('ok' => true, 'error' => '');
+            }
+        }
+        return array('ok' => false, 'error' => $lastErr !== '' ? $lastErr : 'accuse_tpl_fail');
+    }
+
+    /**
      * Avis de sélection Tombola : un seul bloc image + texte + bouton « Prendre rendez-vous ».
      * Même ligne que l’admin (conversation existante, sinon +1 206 336 3900).
      *
      * @return array{ok:bool,error:string,phone_number_id:string}
      */
-    public static function sendSelectionNotice(string $to, string $body, string $url, string $imageUrl = '', string $button = 'Prendre rendez-vous', string $dial = '', string $iso = ''): array
+    public static function sendSelectionNotice(string $to, string $body, string $url, string $imageUrl = '', string $button = 'Prendre rendez-vous', string $dial = '', string $iso = '', string $prenom = '', string $dossier = ''): array
     {
         $dialLib = __DIR__ . '/PfDialCodes.php';
         if (is_file($dialLib)) {
@@ -2381,6 +2453,17 @@ class PfWhatsAppMeta
             $lines[] = '1318075988064309';
         }
         foreach ($lines as $line) {
+            if ($prenom !== '' || $dossier !== '') {
+                $accuse = self::sendAccuseReception($to, $line, $token, $prenom, $dossier);
+                if (!empty($accuse['ok'])) {
+                    self::logKeyna('selection_tpl_ok to=' . $to . ' line=' . $line);
+                    return array('ok' => true, 'error' => '', 'phone_number_id' => $line);
+                }
+                $tplErr = trim((string) ($accuse['error'] ?? ''));
+                if ($tplErr !== '') {
+                    $err = $tplErr;
+                }
+            }
             $plain = self::sendText($to, $text, null, $line);
             if (!empty($plain['ok'])) {
                 self::logKeyna('selection_text_ok to=' . $to . ' line=' . $line);
