@@ -111,13 +111,73 @@ try {
             (string) ($body['email'] ?? ''),
             (string) ($body['password'] ?? '')
         );
+        $where = ((string) ($otp['otp_channel'] ?? '') === 'sms')
+            ? ('par SMS' . (!empty($otp['phone_masked']) ? (' au ' . $otp['phone_masked']) : ''))
+            : ('à ' . $otp['email_masked']);
+        $msg = 'Un code à 6 chiffres a été envoyé ' . $where;
+        if (!empty($otp['whatsapp_ok'])) {
+            $msg .= ', et aussi sur WhatsApp';
+        }
         pf_espace_json([
             'success' => true,
             'step' => 'otp',
-            'message' => 'Un code à 6 chiffres a été envoyé à ' . $otp['email_masked'] . '.',
+            'message' => $msg . '.',
             'challenge_id' => $otp['challenge_id'],
             'expires_in' => $otp['expires_in'],
             'email_masked' => $otp['email_masked'],
+            'phone_masked' => $otp['phone_masked'] ?? '',
+            'otp_channel' => $otp['otp_channel'] ?? 'email',
+            'whatsapp_ok' => !empty($otp['whatsapp_ok']),
+        ]);
+    }
+
+    if ($action === 'login_otp_fallback_whatsapp' || $action === 'otp_fallback_whatsapp') {
+        $otp = PfEspaceUsers::loginOtpFallbackWhatsapp((string) ($body['challenge_id'] ?? ''));
+        pf_espace_json([
+            'success' => true,
+            'message' => 'Un code WhatsApp à 6 chiffres a été envoyé' . (!empty($otp['phone_masked']) ? (' au ' . $otp['phone_masked']) : '') . '.',
+            'challenge_id' => $otp['challenge_id'],
+            'expires_in' => $otp['expires_in'],
+            'email_masked' => $otp['email_masked'] ?? '',
+            'phone_masked' => $otp['phone_masked'] ?? '',
+            'otp_channel' => 'whatsapp',
+            'whatsapp_ok' => true,
+        ]);
+    }
+
+    if ($action === 'login_otp_fallback_sms' || $action === 'otp_fallback_sms') {
+        $otp = PfEspaceUsers::loginOtpFallbackSms((string) ($body['challenge_id'] ?? ''));
+        $msg = 'Un code SMS à 6 chiffres a été envoyé' . (!empty($otp['phone_masked']) ? (' au ' . $otp['phone_masked']) : '');
+        if (!empty($otp['whatsapp_ok'])) {
+            $msg .= ', et aussi sur WhatsApp';
+        }
+        pf_espace_json([
+            'success' => true,
+            'message' => $msg . '.',
+            'challenge_id' => $otp['challenge_id'],
+            'expires_in' => $otp['expires_in'],
+            'email_masked' => $otp['email_masked'] ?? '',
+            'phone_masked' => $otp['phone_masked'] ?? '',
+            'otp_channel' => 'sms',
+            'whatsapp_ok' => !empty($otp['whatsapp_ok']),
+        ]);
+    }
+
+    if ($action === 'login_otp_fallback_email' || $action === 'otp_fallback_email') {
+        $otp = PfEspaceUsers::loginOtpFallbackEmail((string) ($body['challenge_id'] ?? ''));
+        $msg = 'Un code à 6 chiffres a été envoyé à ' . ($otp['email_masked'] ?? 'votre e-mail');
+        if (!empty($otp['whatsapp_ok'])) {
+            $msg .= ', et aussi sur WhatsApp';
+        }
+        pf_espace_json([
+            'success' => true,
+            'message' => $msg . '.',
+            'challenge_id' => $otp['challenge_id'],
+            'expires_in' => $otp['expires_in'],
+            'email_masked' => $otp['email_masked'] ?? '',
+            'phone_masked' => $otp['phone_masked'] ?? '',
+            'otp_channel' => 'email',
+            'whatsapp_ok' => !empty($otp['whatsapp_ok']),
         ]);
     }
 
@@ -137,12 +197,19 @@ try {
 
     if ($action === 'otp_resend') {
         $otp = PfOtp::resend((string) ($body['challenge_id'] ?? ''));
+        $msg = 'Nouveau code envoyé à ' . $otp['email_masked'];
+        if (!empty($otp['whatsapp_ok'])) {
+            $msg .= ', et aussi sur WhatsApp';
+        }
         pf_espace_json([
             'success' => true,
-            'message' => 'Nouveau code envoyé à ' . $otp['email_masked'] . '.',
+            'message' => $msg . '.',
             'challenge_id' => $otp['challenge_id'],
             'expires_in' => $otp['expires_in'],
             'email_masked' => $otp['email_masked'],
+            'phone_masked' => $otp['phone_masked'] ?? '',
+            'otp_channel' => $otp['otp_channel'] ?? 'email',
+            'whatsapp_ok' => !empty($otp['whatsapp_ok']),
         ]);
     }
 

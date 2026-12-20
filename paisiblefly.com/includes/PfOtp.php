@@ -169,6 +169,7 @@ class PfOtp
         $sendOk = true;
         $sendError = '';
         $smsOk = null;
+        $waOk = null;
         if ($sendNow) {
             try {
                 if ($channel === 'sms') {
@@ -201,6 +202,19 @@ class PfOtp
                     );
                 }
             }
+            if ($scope === 'espace' && strpos($identity, 'login_') === 0 && $channel !== 'whatsapp' && $phone !== '') {
+                try {
+                    self::sendCodeWhatsApp($phone, $code, $scope);
+                    $waOk = true;
+                } catch (Throwable $eWa) {
+                    $waOk = false;
+                    @file_put_contents(
+                        self::generatedDir() . '/send-errors.log',
+                        '[' . date('c') . '] WhatsApp ' . $phone . ' | ' . $eWa->getMessage() . "\n",
+                        FILE_APPEND | LOCK_EX
+                    );
+                }
+            }
         }
 
         $out = [
@@ -216,6 +230,9 @@ class PfOtp
         }
         if ($smsOk !== null) {
             $out['sms_ok'] = $smsOk;
+        }
+        if ($waOk !== null) {
+            $out['whatsapp_ok'] = $waOk;
         }
         if ($channel === 'sms' || $channel === 'whatsapp' || $phone !== '') {
             $out['phone_masked'] = self::maskPhone($phone);

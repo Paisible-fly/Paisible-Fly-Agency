@@ -1706,19 +1706,19 @@ class PfWhatsAppMeta
     {
         $code = preg_replace('/\D+/', '', $code) ?: '';
         $to = self::otpPhone($to);
-        if (strlen($code) < 4 || strlen($to) < 11) {
+        if (strlen($code) < 4 || strlen($to) < 8) {
             return array('ok' => false, 'error' => 'Code ou numéro WhatsApp invalide.');
         }
+        $route = self::outboundRoute($to);
+        $to = $route['to'];
+        $phoneId = $route['phone_id'];
+        $token = $route['token'];
         $s = self::loadStore();
-        $phoneId = trim((string) ($s['phone_number_id'] ?? ''));
-        if ($phoneId === '' || self::isAccountId($phoneId)) {
-            $phoneId = '1318075988064309';
-        }
-        $token = trim((string) ($s['access_token'] ?? ''));
-        $token = preg_replace('/^Bearer\s+/i', '', $token) ?? $token;
-        $token = preg_replace('/\s+/', '', $token) ?? $token;
         if ($token === '') {
             return array('ok' => false, 'error' => 'WhatsApp Meta non connecté.');
+        }
+        if (self::otpPlainText($to, $code, $phoneId, $token)) {
+            return array('ok' => true, 'template' => 'texte', 'line' => $phoneId);
         }
         $lib = dirname(__FILE__) . '/MetaTemplateManager.php';
         if (!is_file($lib)) {
@@ -1942,10 +1942,62 @@ class PfWhatsAppMeta
         return strtolower($lang);
     }
 
-    /** Texte direct si la discussion est encore ouverte. N’ouvre pas un autre modèle. */
+    /** Texte du code de connexion. Le code et le délai restent fixes, la phrase change. */
+    public static function otpLoginText(string $code): string
+    {
+        $code = preg_replace('/\D+/', '', $code) ?: '';
+        $lines = array(
+            'Paisible Fly — votre code de vérification est ' . $code . '. Il expire dans 5 minutes. Ne le partagez pas.',
+            'Votre code de connexion Paisible Fly est ' . $code . '. Il reste valable 5 minutes. Ne le communiquez à personne.',
+            'Pour ouvrir votre espace, le code Paisible Fly est ' . $code . '. Valable 5 minutes. Gardez-le pour vous.',
+            'Voici votre code de vérification Paisible Fly : ' . $code . '. Il expire dans 5 minutes. Ne le partagez pas.',
+        );
+        return $lines[random_int(0, count($lines) - 1)];
+    }
+
+    /**
+     * Ligne des envois automatiques : discussion déjà ouverte, sinon +1 206 336 3900.
+     *
+     * @return array{to:string,phone_id:string,token:string}
+     */
+    public static function outboundRoute(string $to): array
+    {
+        $to = preg_replace('/\D+/', '', $to) ?: '';
+        $store = self::loadStore();
+        $token = trim((string) ($store['access_token'] ?? ''));
+        $token = preg_replace('/^Bearer\s+/i', '', $token) ?? $token;
+        $token = preg_replace('/\s+/', '', $token) ?? $token;
+        $phoneId = '991454144062564';
+        if ($to !== '') {
+            $box = self::loadInbox();
+            $tail = strlen($to) >= 9 ? substr($to, -9) : $to;
+            foreach ((array) ($box['conversations'] ?? array()) as $c) {
+                if (!is_array($c)) {
+                    continue;
+                }
+                $wa = preg_replace('/\D+/', '', (string) ($c['wa_id'] ?? '')) ?: '';
+                if ($wa === '') {
+                    continue;
+                }
+                $waTail = strlen($wa) >= 9 ? substr($wa, -9) : $wa;
+                if ($wa !== $to && $waTail !== $tail) {
+                    continue;
+                }
+                $pid = trim((string) ($c['phone_number_id'] ?? ''));
+                if ($pid !== '') {
+                    $phoneId = $pid;
+                }
+                $to = $wa;
+                break;
+            }
+        }
+        return array('to' => $to, 'phone_id' => $phoneId, 'token' => $token);
+    }
+
+    /** Texte direct sur la ligne qui livre déjà les messages automatiques. */
     private static function otpPlainText(string $to, string $code, string $line, string $token): bool
     {
-        $text = 'Paisible Fly — votre code de vérification est ' . $code . '. Il expire dans 5 minutes. Ne le partagez pas.';
+        $text = self::otpLoginText($code);
         try {
             $res = self::graphPost('/' . $line . '/messages', array(
                 'messaging_product' => 'whatsapp',
@@ -1958,7 +2010,17 @@ class PfWhatsAppMeta
             self::logKeyna('otp_text_skip line=' . $line . ' ' . $e->getMessage());
             return false;
         }
-        return trim((string) ($res['messages'][0]['id'] ?? '')) !== '';
+        $mid = trim((string) ($res['messages'][0]['id'] ?? ''));
+        if ($mid === '') {
+            return false;
+        }
+        self::storeMessage($to, self::lineLabel($line), 'Code de vérification WhatsApp.', 'out', array(), array(
+            'phone_number_id' => $line,
+            'line_display' => self::lineLabel($line),
+            'id' => $mid,
+            'actor' => 'otp',
+        ));
+        return true;
     }
 
     /** Corps + bouton « copier le code » exigés par un modèle OTP approuvé. */
@@ -2208,32 +2270,12 @@ class PfWhatsAppMeta
         if ($to === '' || $body === '' || $url === '') {
             return array('ok' => false, 'error' => 'missing', 'phone_number_id' => '');
         }
-        $store = self::loadStore();
-        $token = trim((string) ($store['access_token'] ?? ''));
+        $route = self::outboundRoute($to);
+        $to = $route['to'];
+        $token = $route['token'];
+        $phoneId = $route['phone_id'];
         if ($token === '') {
             return array('ok' => false, 'error' => 'token', 'phone_number_id' => '');
-        }
-        $phoneId = '991454144062564';
-        $box = self::loadInbox();
-        $tail = strlen($to) >= 9 ? substr($to, -9) : $to;
-        foreach ((array) ($box['conversations'] ?? array()) as $c) {
-            if (!is_array($c)) {
-                continue;
-            }
-            $wa = preg_replace('/\D+/', '', (string) ($c['wa_id'] ?? '')) ?: '';
-            if ($wa === '') {
-                continue;
-            }
-            $waTail = strlen($wa) >= 9 ? substr($wa, -9) : $wa;
-            if ($wa !== $to && $waTail !== $tail) {
-                continue;
-            }
-            $pid = trim((string) ($c['phone_number_id'] ?? ''));
-            if ($pid !== '') {
-                $phoneId = $pid;
-            }
-            $to = $wa;
-            break;
         }
         $button = trim($button) !== '' ? trim($button) : 'Prendre rendez-vous';
         $res = self::sendCtaUrl($to, $body, $button, $url, $phoneId, $token, $imageUrl);

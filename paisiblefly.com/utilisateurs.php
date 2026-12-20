@@ -4402,6 +4402,20 @@ $pfLead = $pfIntro[$pfBootView]['lead'] ?? $pfIntro['signup']['lead'];
           leadEl.textContent = copy.otp.lead;
         }
       }
+      function paintAlsoWhatsapp(res) {
+        if (!res || !res.whatsapp_ok || otpChannel === 'whatsapp') return;
+        var via = otpChannel === 'sms' ? 'SMS' : 'e-mail';
+        copy.otp = {
+          title: 'Vérification',
+          lead: 'Un code vous a été envoyé par ' + via + ' et sur WhatsApp. Il expire dans 5 minutes.'
+        };
+        var hint = document.getElementById('otp-hint');
+        if (hint) hint.textContent = 'Saisissez le code à 6 chiffres reçu par ' + via + ' ou sur WhatsApp.';
+        if (titleEl && leadEl && document.querySelector('.pane.is-on[data-view="otp"]')) {
+          titleEl.textContent = copy.otp.title;
+          leadEl.textContent = copy.otp.lead;
+        }
+      }
       if (bootOtpPhone) otpPhoneMasked = bootOtpPhone;
       function dispatchGoogleOtpSend() {
         var form = document.getElementById('view-otp');
@@ -4419,6 +4433,7 @@ $pfLead = $pfIntro[$pfBootView]['lead'] ?? $pfIntro['signup']['lead'];
           if (res && res.email_masked) otpEmailMasked = res.email_masked;
           if (res && res.phone_masked) otpPhoneMasked = res.phone_masked;
           applyOtpChannel((res && res.otp_channel) || 'email', otpEmailMasked, otpPhoneMasked);
+          paintAlsoWhatsapp(res);
           if (res && res.success) {
             var chOk = String((res && res.otp_channel) || (preferSms ? 'sms' : 'email')).toLowerCase();
             if (chOk === 'sms') {
@@ -6705,6 +6720,7 @@ $pfLead = $pfIntro[$pfBootView]['lead'] ?? $pfIntro['signup']['lead'];
               if (res.email_masked) otpEmailMasked = res.email_masked;
               if (res.phone_masked) otpPhoneMasked = res.phone_masked;
               applyOtpChannel(res.otp_channel || 'email', res.email_masked || otpEmailMasked, res.phone_masked || otpPhoneMasked);
+              paintAlsoWhatsapp(res);
               msg(document.getElementById('view-otp'), res.message, false);
               show('otp');
               document.querySelector('#otp-row input').focus();
@@ -6766,6 +6782,7 @@ $pfLead = $pfIntro[$pfBootView]['lead'] ?? $pfIntro['signup']['lead'];
             if (res.email_masked) otpEmailMasked = res.email_masked;
             if (res.phone_masked) otpPhoneMasked = res.phone_masked;
             if (res.otp_channel) applyOtpChannel(res.otp_channel, res.email_masked || otpEmailMasked, res.phone_masked || otpPhoneMasked);
+            paintAlsoWhatsapp(res);
             msg(form, res.message, false);
           } else msg(form, res.message, true);
         });
@@ -6798,6 +6815,7 @@ $pfLead = $pfIntro[$pfBootView]['lead'] ?? $pfIntro['signup']['lead'];
             if (res.email_masked) otpEmailMasked = res.email_masked;
             if (res.phone_masked) otpPhoneMasked = res.phone_masked;
             applyOtpChannel(res.otp_channel || channel, res.email_masked || otpEmailMasked, res.phone_masked || otpPhoneMasked);
+            paintAlsoWhatsapp(res);
             msg(form, res.message || 'Code envoyé.', false);
             pfHeight();
           }).catch(function () {
