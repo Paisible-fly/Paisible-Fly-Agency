@@ -2200,7 +2200,7 @@ class PfWhatsAppMeta
      *
      * @return array{ok:bool,error:string,phone_number_id:string}
      */
-    public static function sendSelectionNotice(string $to, string $body, string $url, string $imageUrl = ''): array
+    public static function sendSelectionNotice(string $to, string $body, string $url, string $imageUrl = '', string $button = 'Prendre rendez-vous'): array
     {
         $to = preg_replace('/\D+/', '', $to) ?: '';
         $body = trim($body);
@@ -2235,7 +2235,8 @@ class PfWhatsAppMeta
             $to = $wa;
             break;
         }
-        $res = self::sendCtaUrl($to, $body, 'Prendre rendez-vous', $url, $phoneId, $token, $imageUrl);
+        $button = trim($button) !== '' ? trim($button) : 'Prendre rendez-vous';
+        $res = self::sendCtaUrl($to, $body, $button, $url, $phoneId, $token, $imageUrl);
         return array(
             'ok' => !empty($res['ok']),
             'error' => (string) ($res['error'] ?? ''),

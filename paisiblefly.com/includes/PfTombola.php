@@ -195,6 +195,12 @@ class PfTombola
         $pdfUrl = 'https://paisiblefly.com/tombola-visa/?pdf=' . rawurlencode($code) . '&t=' . rawurlencode($token);
         $mailCandidat = self::mailCandidat($email, $prenom, $nom, $code, $checkUrl, $pdfFile);
         $mailAgence = self::mailAgence($row, $checkUrl);
+        $waReceipt = false;
+        try {
+            $waReceipt = self::sendReceipt($row);
+        } catch (Throwable $e) {
+            $waReceipt = false;
+        }
 
         return [
             'ok' => true,
@@ -205,6 +211,7 @@ class PfTombola
             'pdf_url' => $pdfUrl,
             'mail_candidat' => $mailCandidat,
             'mail_agence' => $mailAgence,
+            'whatsapp' => $waReceipt,
         ];
     }
 
@@ -914,8 +921,119 @@ class PfTombola
         return array('sent' => $sent, 'waiting' => $waiting, 'skipped' => $skipped, 'failed' => $failed, 'items' => $items);
     }
 
+    /** Canal WhatsApp de l’agence. */
+    public static function waChannelUrl(): string
+    {
+        return 'https://www.whatsapp.com/channel/0029VbBVBEZ7IUYOHThmce22';
+    }
+
+    /** Monsieur ou Madame, selon le sexe enregistré. */
+    public static function civility(string $sexe): string
+    {
+        $s = strtolower(trim($sexe));
+        $s = strtr($s, array('é' => 'e', 'è' => 'e', 'ê' => 'e', 'É' => 'e', 'È' => 'e'));
+        if (in_array($s, array('masculin', 'homme', 'm', 'monsieur'), true)) {
+            return 'Monsieur';
+        }
+        if (in_array($s, array('feminin', 'femme', 'f', 'madame'), true)) {
+            return 'Madame';
+        }
+        return 'Madame, Monsieur';
+    }
+
+    /** Accusé de réception WhatsApp, tournures différentes, mêmes informations. */
+    public static function receiptText(string $civility): string
+    {
+        $civility = trim($civility) !== '' ? trim($civility) : 'Madame, Monsieur';
+        $informed = $civility === 'Madame' ? 'informée' : 'informé';
+        $pick = static function (array $lines): string {
+            return $lines[random_int(0, count($lines) - 1)];
+        };
+        $hello = $pick(array(
+            'Nos salutations, ' . $civility . '.',
+            $civility . ', nos salutations.',
+            'Nous vous adressons nos salutations, ' . $civility . '.',
+            'Bonjour ' . $civility . '. Nos salutations.',
+        ));
+        $ok = $pick(array(
+            'Votre candidature au Jeu Concours Tombola Visa a été envoyée avec succès.',
+            'Nous confirmons que votre candidature au Jeu Concours Tombola Visa a été envoyée avec succès.',
+            'Votre candidature au Jeu Concours Tombola Visa vient d’être envoyée avec succès.',
+            'C’est confirmé : votre candidature au Jeu Concours Tombola Visa a été envoyée avec succès.',
+        ));
+        $wait = $pick(array(
+            'Nous traitons votre dossier pendant 24 heures et vous aurez une réponse après cette durée.',
+            'Votre dossier est traité pendant 24 heures. Vous aurez une réponse après cette durée.',
+            'Le traitement de votre dossier dure 24 heures, et une réponse vous sera donnée après cette durée.',
+            'Nous examinons votre dossier pendant 24 heures. Vous recevrez une réponse après cette durée.',
+        ));
+        $thanks = $pick(array(
+            'Merci de votre participation et bonne chance.',
+            'Nous vous remercions de votre participation et vous souhaitons bonne chance.',
+            'Merci pour votre participation. Nous vous souhaitons bonne chance.',
+            'Toute l’équipe vous remercie de votre participation et vous souhaite bonne chance.',
+        ));
+        $channel = $pick(array(
+            'Nous vous invitons à suivre notre canal WhatsApp.',
+            'Rejoignez notre canal WhatsApp pour suivre nos informations.',
+            'Notre canal WhatsApp vous attend : suivez-le pour rester ' . $informed . '.',
+            'Pensez à suivre notre canal WhatsApp afin de rester ' . $informed . '.',
+        ));
+        return $hello . "\n\n"
+            . $ok . "\n\n"
+            . $wait . "\n\n"
+            . $thanks . "\n\n"
+            . $channel . "\n\n"
+            . 'Team Paisible Fly';
+    }
+
     /**
-     * @param array{phone:string,body:string,url:string,image:string} $notice
+     * Message d’accusé, sans appel à Meta.
+     *
+     * @param array<string,mixed> $row
+     * @return array{phone:string,body:string,url:string,image:string,button:string}
+     */
+    public static function receiptNotice(array $row): array
+    {
+        $pl = is_array($row['payload'] ?? null) ? $row['payload'] : array();
+        $sexe = (string) ($pl['sexe'] ?? $row['sexe'] ?? '');
+        return array(
+            'phone' => self::waPhone((string) ($pl['telephone'] ?? $row['telephone'] ?? '')),
+            'body' => self::receiptText(self::civility($sexe)),
+            'url' => self::waChannelUrl(),
+            'image' => '',
+            'button' => 'Notre canal WhatsApp',
+        );
+    }
+
+    /** @param array<string,mixed> $row */
+    private static function sendReceipt(array $row): bool
+    {
+        $notice = self::receiptNotice($row);
+        $now = new DateTimeImmutable('now', new DateTimeZone('Africa/Kinshasa'));
+        if ($notice['phone'] === '') {
+            $row['wa_receipt_error'] = 'numero_absent';
+            $row['wa_receipt_try_at'] = $now->format('c');
+            self::save($row);
+            return false;
+        }
+        $res = self::deliverSelection($notice);
+        if (!empty($res['ok'])) {
+            $row['wa_receipt_ok'] = true;
+            $row['wa_receipt_at'] = $now->format('c');
+            $row['wa_receipt_error'] = '';
+            self::save($row);
+            return true;
+        }
+        $err = trim((string) ($res['error'] ?? 'envoi_refuse'));
+        $row['wa_receipt_error'] = $err !== '' ? $err : 'envoi_refuse';
+        $row['wa_receipt_try_at'] = $now->format('c');
+        self::save($row);
+        return false;
+    }
+
+    /**
+     * @param array{phone:string,body:string,url:string,image?:string,button?:string} $notice
      * @return array{ok:bool,error:string}
      */
     private static function deliverSelection(array $notice): array
@@ -932,7 +1050,8 @@ class PfTombola
             (string) $notice['phone'],
             (string) $notice['body'],
             (string) $notice['url'],
-            (string) ($notice['image'] ?? '')
+            (string) ($notice['image'] ?? ''),
+            (string) ($notice['button'] ?? 'Prendre rendez-vous')
         );
         return array(
             'ok' => !empty($res['ok']),
