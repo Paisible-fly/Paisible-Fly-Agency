@@ -1603,7 +1603,7 @@ if (function_exists('pf_loader_markup')) {
       if (btn.classList.contains('ag-ex-btn')) {
         btn.innerHTML = '<i class="fa-solid fa-file-contract"></i> ' + esc(contratTexte(d));
       } else {
-        btn.textContent = contratTexte(d);
+        btn.textContent = 'PRIME : 00,00 $';
       }
     }
     var field = document.getElementById('ag-paiement');
@@ -1952,7 +1952,7 @@ if (function_exists('pf_loader_markup')) {
       + '<div class="sv-grid"><section class="sv-help"><h2>Besoin d’aide ?</h2>'
       + '<p>Appelez le responsable pour un retour sur les derniers dossiers.</p>'
       + '<button type="button" class="sv-contact">Contacter ' + esc(prenom) + '</button>'
-      + '<button type="button" class="sv-contact sv-contrat" id="ag-contrat-btn">' + esc(contratTexte(d)) + '</button>'
+      + '<button type="button" class="sv-contact sv-contrat" id="ag-contrat-btn">PRIME : 00,00 $</button>'
       + '<span class="sv-hours">Disponible de 11h à 16h.</span></section>'
       + '<div class="sv-stats"><article class="sv-stat is-clients"><span class="sv-stat-ico" aria-hidden="true"><i class="fa-solid fa-user-group"></i></span><b>' + (parseInt(d.dossiers, 10) || 0) + '</b><small>Dossiers clients</small></article>'
       + '<article class="sv-stat is-payes"><span class="sv-stat-ico" aria-hidden="true"><i class="fa-solid fa-wallet"></i></span><b>' + (parseInt(d.payes, 10) || 0) + '</b><small>Déjà payés</small></article></div>'
