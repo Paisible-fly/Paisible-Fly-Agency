@@ -64,11 +64,20 @@ class PfTombola
     {
         $nom = trim((string) ($_POST['Nom'] ?? ''));
         $email = trim((string) ($_POST['Email'] ?? ''));
+        $dialPosted = trim((string) ($_POST['dial'] ?? '+243'));
+        $isoPosted = strtoupper(trim((string) ($_POST['dial_iso'] ?? 'CD')));
         $tel = self::normalizeTel(
             (string) ($_POST['Tel'] ?? ''),
-            (string) ($_POST['dial'] ?? '+243'),
-            (string) ($_POST['dial_iso'] ?? 'CD')
+            $dialPosted,
+            $isoPosted
         );
+        $e164Posted = preg_replace('/\D+/', '', (string) ($_POST['whatsapp_e164'] ?? '')) ?? '';
+        if ($e164Posted !== '' && class_exists('PfDialCodes', false)) {
+            $rebuilt = PfDialCodes::e164((string) ($_POST['Tel'] ?? ''), $dialPosted, $isoPosted);
+            if ($rebuilt !== '') {
+                $tel = '+' . $rebuilt;
+            }
+        }
         $naissance = trim((string) ($_POST['Date_Naissance'] ?? ''));
         if ($nom === '' || $email === '' || $tel === '') {
             throw new RuntimeException('Nom, e-mail et téléphone sont obligatoires.');
@@ -750,7 +759,7 @@ class PfTombola
      * Numéro WhatsApp avec son indicatif.
      * Un +1, +33 ou autre indicatif déjà choisi n’est pas remplacé par +243.
      */
-    public static function waPhone(string $raw, string $dial = ''): string
+    public static function waPhone(string $raw, string $dial = '', string $iso = ''): string
     {
         $d = preg_replace('/\D+/', '', $raw) ?? '';
         if ($d === '') {
@@ -761,9 +770,21 @@ class PfTombola
         }
         $dialDigits = preg_replace('/\D+/', '', $dial) ?? '';
         if ($dialDigits !== '') {
+            if (!class_exists('PfDialCodes', false) && is_file(__DIR__ . '/PfDialCodes.php')) {
+                require_once __DIR__ . '/PfDialCodes.php';
+            }
+            if (class_exists('PfDialCodes', false)) {
+                $joined = PfDialCodes::e164($d, $dialDigits, $iso);
+                if ($joined !== '') {
+                    return $joined;
+                }
+            }
             $national = $d;
             if (strpos($national, $dialDigits) === 0) {
-                $national = substr($national, strlen($dialDigits));
+                $rest = substr($national, strlen($dialDigits));
+                if (strlen($rest) >= 8) {
+                    $national = $rest;
+                }
             }
             $national = ltrim($national, '0');
             $full = $dialDigits . $national;
@@ -844,6 +865,13 @@ class PfTombola
         return trim((string) ($pl['dial'] ?? $row['dial'] ?? ''));
     }
 
+    /** @param array<string,mixed> $row */
+    private static function dialIsoOf(array $row): string
+    {
+        $pl = is_array($row['payload'] ?? null) ? $row['payload'] : array();
+        return strtoupper(trim((string) ($pl['dial_iso'] ?? $row['dial_iso'] ?? '')));
+    }
+
     /**
      * Message WhatsApp gagnant Tombola (variations FR) + URL CTA RDV.
      *
@@ -866,7 +894,7 @@ class PfTombola
                 }
             }
         }
-        $phone = self::waPhone($tel, is_array($row ?? null) ? self::dialOf($row) : '');
+        $phone = self::waPhone($tel, is_array($row ?? null) ? self::dialOf($row) : '', is_array($row ?? null) ? self::dialIsoOf($row) : '');
         $rdv = 'https://paisiblefly.com/rendez-vous?code=' . rawurlencode($code);
         if ($nom !== '') {
             $rdv .= '&nom=' . rawurlencode($nom);
@@ -1026,7 +1054,7 @@ class PfTombola
         $type = (string) ($pl['type'] ?? '');
         $typeLabel = (string) ($pl['type_label'] ?? '');
         $amount = self::ficheFeeLabel($type, $typeLabel);
-        $phone = self::waPhone((string) ($pl['telephone'] ?? $row['telephone'] ?? ''), self::dialOf($row));
+        $phone = self::waPhone((string) ($pl['telephone'] ?? $row['telephone'] ?? ''), self::dialOf($row), self::dialIsoOf($row));
         $url = 'https://paisiblefly.com/rendez-vous?' . http_build_query(array(
             'nom' => $nom,
             'but' => 'Tombola Visa',
@@ -1038,6 +1066,8 @@ class PfTombola
         }
         return array(
             'phone' => $phone,
+            'dial' => self::dialOf($row),
+            'dial_iso' => self::dialIsoOf($row),
             'body' => self::waSelectionNotice($nom, $code, $amount),
             'url' => $url,
             'image' => $image,
@@ -1237,7 +1267,9 @@ class PfTombola
         $pl = is_array($row['payload'] ?? null) ? $row['payload'] : array();
         $sexe = (string) ($pl['sexe'] ?? $row['sexe'] ?? '');
         return array(
-            'phone' => self::waPhone((string) ($pl['telephone'] ?? $row['telephone'] ?? ''), self::dialOf($row)),
+            'phone' => self::waPhone((string) ($pl['telephone'] ?? $row['telephone'] ?? ''), self::dialOf($row), self::dialIsoOf($row)),
+            'dial' => self::dialOf($row),
+            'dial_iso' => self::dialIsoOf($row),
             'body' => self::receiptText(self::civility($sexe)),
             'url' => self::waChannelUrl(),
             'image' => '',
@@ -1290,7 +1322,9 @@ class PfTombola
             (string) $notice['body'],
             (string) $notice['url'],
             (string) ($notice['image'] ?? ''),
-            (string) ($notice['button'] ?? 'Prendre rendez-vous')
+            (string) ($notice['button'] ?? 'Prendre rendez-vous'),
+            (string) ($notice['dial'] ?? ''),
+            (string) ($notice['dial_iso'] ?? '')
         );
         return array(
             'ok' => !empty($res['ok']),

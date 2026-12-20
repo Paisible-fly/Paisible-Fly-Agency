@@ -173,4 +173,49 @@ class PfDialCodes
         }
         return '+' . $dialDigits . $digits;
     }
+
+    /**
+     * Indicatif choisi + chiffres saisis, sans +.
+     * États-Unis : +1 puis les 10 chiffres. RDC : +243 puis les 9 chiffres.
+     */
+    public static function e164(string $raw, string $dial, string $iso = ''): string
+    {
+        $dialDigits = preg_replace('/\D+/', '', $dial) ?? '';
+        $digits = preg_replace('/\D+/', '', $raw) ?? '';
+        if ($dialDigits === '' || $digits === '') {
+            return '';
+        }
+        if (strpos($digits, '00') === 0) {
+            $digits = substr($digits, 2);
+        }
+        $iso = strtoupper(trim($iso));
+        $rule = $iso !== '' ? self::national($iso) : null;
+        $national = $digits;
+        if (strpos($digits, $dialDigits) === 0) {
+            $rest = substr($digits, strlen($dialDigits));
+            if (is_array($rule)) {
+                $cmp = !empty($rule['drop0']) ? ltrim($rest, '0') : $rest;
+                if (strlen($cmp) >= (int) $rule['min'] && strlen($cmp) <= (int) $rule['max']) {
+                    $national = $cmp;
+                }
+            } elseif (strlen($rest) >= 8 && strlen($rest) <= 12) {
+                $national = ltrim($rest, '0');
+            }
+        } elseif (is_array($rule) && !empty($rule['drop0'])) {
+            $national = ltrim($national, '0');
+        } else {
+            $national = ltrim($national, '0');
+        }
+        if ($national === '') {
+            return '';
+        }
+        if (strpos($national, $dialDigits) === 0 && strlen($national) > strlen($dialDigits) + 7) {
+            return $national;
+        }
+        $full = $dialDigits . $national;
+        if (strlen($full) < 8 || strlen($full) > 15) {
+            return '';
+        }
+        return $full;
+    }
 }

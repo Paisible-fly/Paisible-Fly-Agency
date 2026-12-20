@@ -1056,8 +1056,10 @@ if (is_file($dialLib)) {
         if (code) code.textContent = c.dial;
         if (hid) hid.value = c.dial;
         if (isoEl) isoEl.value = c.iso;
+        window.tvDialDigits = String(c.dial || "").replace(/\D/g, "");
+        window.tvDialIso = c.iso || "";
         tel.maxLength = 18;
-        tel.placeholder = c.iso === "CD" ? "996372328" : "";
+        tel.placeholder = c.iso === "CD" ? "996372328" : (c.iso === "US" || c.iso === "CA" ? "2065551234" : "");
         cleanTel();
         noteFor(c, false);
         tel.classList.remove("is-bad");
@@ -1529,6 +1531,24 @@ if (is_file($dialLib)) {
       var load = document.getElementById("pf-load");
       var started = Date.now();
       if (load) load.classList.add("is-on");
+      var dialShown = document.getElementById("tv-dial-code");
+      var dialHid = document.getElementById("tv-dial");
+      var dialIso = document.getElementById("tv-dial-iso");
+      var telEl = document.getElementById("tel");
+      var dialDigits = String((dialShown && dialShown.textContent) || window.tvDialDigits || "243").replace(/\D/g, "");
+      var national = String((telEl && telEl.value) || "").replace(/\D/g, "");
+      if (dialHid && dialDigits) dialHid.value = "+" + dialDigits;
+      if (dialIso && window.tvDialIso) dialIso.value = window.tvDialIso;
+      if (telEl) telEl.value = national;
+      var e164 = document.getElementById("tv-e164");
+      if (!e164) {
+        e164 = document.createElement("input");
+        e164.type = "hidden";
+        e164.name = "whatsapp_e164";
+        e164.id = "tv-e164";
+        form.appendChild(e164);
+      }
+      e164.value = dialDigits + national;
       var fd = new FormData(form);
       var req = fetch("/tombola-visa/", { method: "POST", body: fd, headers: { "Accept": "application/json" } })
         .then(function (r) { return r.json().then(function (j) { return { okHttp: r.ok, body: j }; }); });

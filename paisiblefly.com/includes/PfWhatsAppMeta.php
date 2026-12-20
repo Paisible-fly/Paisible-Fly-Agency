@@ -2337,8 +2337,18 @@ class PfWhatsAppMeta
      *
      * @return array{ok:bool,error:string,phone_number_id:string}
      */
-    public static function sendSelectionNotice(string $to, string $body, string $url, string $imageUrl = '', string $button = 'Prendre rendez-vous'): array
+    public static function sendSelectionNotice(string $to, string $body, string $url, string $imageUrl = '', string $button = 'Prendre rendez-vous', string $dial = '', string $iso = ''): array
     {
+        $dialLib = __DIR__ . '/PfDialCodes.php';
+        if (is_file($dialLib)) {
+            require_once $dialLib;
+        }
+        if (class_exists('PfDialCodes', false) && trim($dial) !== '') {
+            $joined = PfDialCodes::e164($to, $dial, $iso);
+            if ($joined !== '') {
+                $to = $joined;
+            }
+        }
         $to = preg_replace('/\D+/', '', $to) ?: '';
         $body = trim($body);
         $url = trim($url);
