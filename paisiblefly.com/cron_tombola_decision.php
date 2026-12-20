@@ -43,4 +43,10 @@ try {
     $out['ok'] = false;
     $out['error'] = $e->getMessage();
 }
+try {
+    $out['whatsapp'] = PfTombola::runWhatsAppDue(12);
+} catch (Throwable $e) {
+    $out['ok'] = false;
+    $out['whatsapp_error'] = $e->getMessage();
+}
 echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);

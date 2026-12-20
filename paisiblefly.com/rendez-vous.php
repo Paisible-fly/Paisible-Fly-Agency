@@ -64,6 +64,14 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     if ($adrGet !== '') {
         $pfOld['adresse'] = $adrGet;
     }
+    $butGet = trim((string) ($_GET['but'] ?? $_GET['objet'] ?? ''));
+    if ($butGet !== '') {
+        $butFold = function_exists('mb_strtolower') ? mb_strtolower($butGet, 'UTF-8') : strtolower($butGet);
+        if ($butFold === 'tombola visa') {
+            $butGet = 'Tombola Visa';
+        }
+        $pfOld['objet'] = $butGet;
+    }
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && class_exists('PfRdvBook', false) && (string) ($_POST['ajax'] ?? '') === 'dossier_exists') {
     header('Content-Type: application/json; charset=utf-8');
@@ -339,6 +347,7 @@ $pfShowHours = !$pfSuccess && $pfError === '';
               <option value="Offre d'emploi"<?= $pfOld['objet'] === "Offre d'emploi" ? ' selected' : '' ?>>Offre d'emploi</option>
               <option value="DV Lottery"<?= $pfOld['objet'] === 'DV Lottery' ? ' selected' : '' ?>>DV Lottery</option>
               <option value="Entrée Express Canada"<?= $pfOld['objet'] === 'Entrée Express Canada' ? ' selected' : '' ?>>Entrée Express Canada</option>
+              <option value="Tombola Visa"<?= $pfOld['objet'] === 'Tombola Visa' ? ' selected' : '' ?>>Tombola Visa</option>
               <option value="Rendez-Vous à l'ambassade"<?= $pfOld['objet'] === "Rendez-Vous à l'ambassade" ? ' selected' : '' ?>>Rendez-Vous à l'ambassade</option>
               <option value="autre"<?= $pfOld['objet'] === 'autre' ? ' selected' : '' ?>>Autre</option>
             </select>

@@ -2195,6 +2195,55 @@ class PfWhatsAppMeta
     }
 
     /**
+     * Avis de sélection Tombola : un seul bloc image + texte + bouton « Prendre rendez-vous ».
+     * Même ligne que l’admin (conversation existante, sinon +1 206 336 3900).
+     *
+     * @return array{ok:bool,error:string,phone_number_id:string}
+     */
+    public static function sendSelectionNotice(string $to, string $body, string $url, string $imageUrl = ''): array
+    {
+        $to = preg_replace('/\D+/', '', $to) ?: '';
+        $body = trim($body);
+        $url = trim($url);
+        if ($to === '' || $body === '' || $url === '') {
+            return array('ok' => false, 'error' => 'missing', 'phone_number_id' => '');
+        }
+        $store = self::loadStore();
+        $token = trim((string) ($store['access_token'] ?? ''));
+        if ($token === '') {
+            return array('ok' => false, 'error' => 'token', 'phone_number_id' => '');
+        }
+        $phoneId = '991454144062564';
+        $box = self::loadInbox();
+        $tail = strlen($to) >= 9 ? substr($to, -9) : $to;
+        foreach ((array) ($box['conversations'] ?? array()) as $c) {
+            if (!is_array($c)) {
+                continue;
+            }
+            $wa = preg_replace('/\D+/', '', (string) ($c['wa_id'] ?? '')) ?: '';
+            if ($wa === '') {
+                continue;
+            }
+            $waTail = strlen($wa) >= 9 ? substr($wa, -9) : $wa;
+            if ($wa !== $to && $waTail !== $tail) {
+                continue;
+            }
+            $pid = trim((string) ($c['phone_number_id'] ?? ''));
+            if ($pid !== '') {
+                $phoneId = $pid;
+            }
+            $to = $wa;
+            break;
+        }
+        $res = self::sendCtaUrl($to, $body, 'Prendre rendez-vous', $url, $phoneId, $token, $imageUrl);
+        return array(
+            'ok' => !empty($res['ok']),
+            'error' => (string) ($res['error'] ?? ''),
+            'phone_number_id' => $phoneId,
+        );
+    }
+
+    /**
      * Envoi manuel photo / vocal / document / localisation / contact.
      *
      * @param array<string,mixed> $upload

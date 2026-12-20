@@ -673,6 +673,273 @@ class PfTombola
         return $g . ' ' . $a . ' ' . $c;
     }
 
+    /** Frais de fiche affichés dans le WhatsApp de sélection. */
+    public static function ficheFeeLabel(string $type, string $label = ''): string
+    {
+        $blob = strtolower(trim($type) . ' ' . trim($label));
+        if (strpos($blob, 'couple') !== false) {
+            return '20 $';
+        }
+        if (strpos($blob, 'famille') !== false || strpos($blob, 'enfant') !== false) {
+            return '30 $';
+        }
+        return '10 $';
+    }
+
+    /** Pause aléatoire entre deux envois WhatsApp du même passage cron. */
+    public static function waThrottleMicros(): int
+    {
+        return random_int(800000, 2500000);
+    }
+
+    /**
+     * Texte WhatsApp (variantes) : mêmes faits, tournures différentes.
+     */
+    public static function waSelectionNotice(string $nom, string $code, string $amount): string
+    {
+        $code = strtoupper(trim($code));
+        $nom = trim($nom);
+        $upper = function_exists('mb_strtoupper') ? mb_strtoupper($nom, 'UTF-8') : strtoupper($nom);
+        if ($upper === '') {
+            $upper = 'CANDIDAT(E)';
+        }
+        $amount = trim($amount) !== '' ? trim($amount) : '10 $';
+        $pick = static function (array $lines): string {
+            return $lines[random_int(0, count($lines) - 1)];
+        };
+        $greet = $pick(array(
+            'Félicitations très cher(e) candidat(e) *' . $upper . '*,',
+            'Bravo, très cher(e) candidat(e) *' . $upper . '*,',
+            'Toutes nos félicitations, très cher(e) candidat(e) *' . $upper . '*,',
+            'Cher(e) candidat(e) *' . $upper . '*, félicitations :',
+        ));
+        $sel = $pick(array(
+            'vous êtes sélectionné(e) au concours Tombola Visa 2ème Édition.',
+            'votre dossier est retenu : vous êtes sélectionné(e) au concours Tombola Visa 2ème Édition.',
+            'nous confirmons que vous êtes sélectionné(e) au concours Tombola Visa 2ème Édition.',
+        ));
+        $office = $pick(array(
+            'Veuillez passer au bureau pour savoir comment procéder aux démarches de votre voyage.',
+            'Merci de vous présenter au bureau afin de savoir comment procéder aux démarches de votre voyage.',
+            'Passez au bureau pour connaître la suite des démarches de votre voyage.',
+        ));
+        $bring = $pick(array(
+            'Vous devez passer au bureau avec :',
+            'Présentez-vous au bureau avec :',
+            'Lors de votre passage au bureau, apportez :',
+        ));
+        $pdf = $pick(array(
+            'Le document PDF de la décision finale qui se trouve sur votre adresse e-mail',
+            'Le PDF de la décision finale, disponible sur votre adresse e-mail',
+        ));
+        $fiche = $pick(array(
+            'Les frais de fiche qui s\'élèvent à *' . $amount . '*',
+            'Les frais de fiche, d\'un montant de *' . $amount . '*',
+        ));
+        $part = $pick(array(
+            'Les frais de participation de *5 000 FC*.',
+            'Les frais de participation, d\'un montant de *5 000 FC*.',
+        ));
+        $note = $pick(array(
+            "À noter :\nVeuillez noter que vous avez seulement *2 à 3 jours* pour passer au bureau ; après cette durée, votre candidature sera annulée.",
+            "Important :\nVous disposez seulement de *2 à 3 jours* pour passer au bureau. Passé ce délai, votre candidature sera annulée.",
+            "À retenir :\nLe passage au bureau doit se faire dans *2 à 3 jours* seulement ; ensuite, votre candidature sera annulée.",
+        ));
+        $codeLine = $pick(array(
+            'Au cas où vous ne retrouvez pas le document PDF sur votre mail, veuillez venir avec ce code : *' . $code . '*.',
+            'Si le document PDF n\'est pas dans votre e-mail, venez avec ce code : *' . $code . '*.',
+            'En l\'absence du PDF dans votre boîte mail, présentez ce code : *' . $code . '*.',
+        ));
+        $click = $pick(array(
+            'Veuillez cliquer sur ce bouton pour prendre rendez-vous :',
+            'Cliquez sur le bouton ci-dessous pour prendre rendez-vous :',
+            'Appuyez sur le bouton pour prendre rendez-vous :',
+        ));
+        return "*Jeu Concours TOMBOLA VISA*\n\n"
+            . $greet . ' ' . $sel . ' ' . $office . "\n\n"
+            . $bring . "\n"
+            . '- ' . $pdf . " ;\n"
+            . '- ' . $fiche . " ;\n"
+            . '- ' . $part . "\n\n"
+            . $note . "\n"
+            . $codeLine . "\n\n"
+            . $click;
+    }
+
+    /**
+     * Bloc prêt à envoyer (texte, URL, photo, téléphone). N’appelle pas Meta.
+     *
+     * @param array<string,mixed> $row
+     * @return array{phone:string,body:string,url:string,image:string,amount:string,nom:string,code:string}
+     */
+    public static function selectionNotice(array $row): array
+    {
+        $pl = is_array($row['payload'] ?? null) ? $row['payload'] : array();
+        $code = strtoupper(trim((string) ($row['code'] ?? '')));
+        $nom = trim((string) ($pl['nom_complet'] ?? $row['nom'] ?? ''));
+        $type = (string) ($pl['type'] ?? '');
+        $typeLabel = (string) ($pl['type_label'] ?? '');
+        $amount = self::ficheFeeLabel($type, $typeLabel);
+        $phone = self::waPhone((string) ($pl['telephone'] ?? $row['telephone'] ?? ''));
+        $url = 'https://paisiblefly.com/rendez-vous?' . http_build_query(array(
+            'nom' => $nom,
+            'but' => 'Tombola Visa',
+            'code' => $code,
+        ));
+        $image = trim((string) ($row['photo'] ?? ''));
+        if ($image === '' && preg_match('/^TV-\d{3}-\d{3}$/', $code)) {
+            $image = 'https://paisiblefly.com/checking?code=' . rawurlencode($code) . '&photo=1';
+        }
+        return array(
+            'phone' => $phone,
+            'body' => self::waSelectionNotice($nom, $code, $amount),
+            'url' => $url,
+            'image' => $image,
+            'amount' => $amount,
+            'nom' => $nom,
+            'code' => $code,
+        );
+    }
+
+    /**
+     * sent | wait | skip | retry_later | ready
+     *
+     * @param array<string,mixed> $row
+     */
+    public static function whatsAppDue(array $row, ?DateTimeImmutable $now = null): string
+    {
+        $now = $now ?: new DateTimeImmutable('now', new DateTimeZone('Africa/Kinshasa'));
+        if (!empty($row['wa_selection_ok'])) {
+            return 'sent';
+        }
+        $status = strtolower(trim((string) ($row['status'] ?? '')));
+        if (in_array($status, array('non_selectionne', 'annule', 'annulee', 'refuse', 'refusee'), true)) {
+            return 'skip';
+        }
+        $at = self::submittedAt($row);
+        if (!$at instanceof DateTimeImmutable) {
+            return 'skip';
+        }
+        if ($at->modify('+24 hours') > $now) {
+            return 'wait';
+        }
+        $try = trim((string) ($row['wa_selection_try_at'] ?? ''));
+        if ($try !== '') {
+            try {
+                $tried = new DateTimeImmutable($try);
+                if ($tried->modify('+30 minutes') > $now) {
+                    return 'retry_later';
+                }
+            } catch (Throwable $e) {
+            }
+        }
+        return 'ready';
+    }
+
+    /**
+     * Envoie l’avis WhatsApp aux dossiers arrivés à 24 h, une seule fois.
+     *
+     * @return array{sent:int,waiting:int,skipped:int,failed:int,items:list<array<string,mixed>>}
+     */
+    public static function runWhatsAppDue(int $limit = 12): array
+    {
+        $now = new DateTimeImmutable('now', new DateTimeZone('Africa/Kinshasa'));
+        $sent = 0;
+        $waiting = 0;
+        $skipped = 0;
+        $failed = 0;
+        $items = array();
+        $queue = array();
+        foreach (glob(self::baseDir() . '/TV-*.json') ?: array() as $file) {
+            $raw = @file_get_contents($file);
+            $row = is_string($raw) ? json_decode($raw, true) : null;
+            if (!is_array($row)) {
+                continue;
+            }
+            $state = self::whatsAppDue($row, $now);
+            if ($state === 'wait') {
+                $waiting++;
+                continue;
+            }
+            if ($state !== 'ready') {
+                $skipped++;
+                continue;
+            }
+            $at = self::submittedAt($row);
+            $queue[] = array('row' => $row, 'at' => $at instanceof DateTimeImmutable ? $at->format('c') : '');
+        }
+        usort($queue, static function (array $a, array $b): int {
+            return strcmp((string) $a['at'], (string) $b['at']);
+        });
+        $calls = 0;
+        foreach ($queue as $item) {
+            if ($calls >= $limit) {
+                break;
+            }
+            $row = $item['row'];
+            $code = strtoupper(trim((string) ($row['code'] ?? '')));
+            if (!preg_match('/^TV-\d{3}-\d{3}$/', $code)) {
+                $skipped++;
+                continue;
+            }
+            if ($calls > 0) {
+                usleep(self::waThrottleMicros());
+            }
+            $calls++;
+            $row['wa_selection_try_at'] = $now->format('c');
+            $notice = self::selectionNotice($row);
+            if ($notice['phone'] === '') {
+                $row['wa_selection_error'] = 'numero_absent';
+                self::save($row);
+                $failed++;
+                $items[] = array('code' => $code, 'ok' => false, 'error' => 'numero_absent');
+                continue;
+            }
+            $res = self::deliverSelection($notice);
+            if (!empty($res['ok'])) {
+                $row['wa_selection_ok'] = true;
+                $row['wa_selection_at'] = $now->format('c');
+                $row['wa_selection_error'] = '';
+                self::save($row);
+                $sent++;
+                $items[] = array('code' => $code, 'ok' => true);
+                continue;
+            }
+            $err = trim((string) ($res['error'] ?? 'envoi_refuse'));
+            $row['wa_selection_error'] = $err !== '' ? $err : 'envoi_refuse';
+            self::save($row);
+            $failed++;
+            $items[] = array('code' => $code, 'ok' => false, 'error' => $row['wa_selection_error']);
+        }
+        return array('sent' => $sent, 'waiting' => $waiting, 'skipped' => $skipped, 'failed' => $failed, 'items' => $items);
+    }
+
+    /**
+     * @param array{phone:string,body:string,url:string,image:string} $notice
+     * @return array{ok:bool,error:string}
+     */
+    private static function deliverSelection(array $notice): array
+    {
+        $lib = __DIR__ . '/PfWhatsAppMeta.php';
+        if (!is_file($lib)) {
+            return array('ok' => false, 'error' => 'whatsapp_absent');
+        }
+        require_once $lib;
+        if (!class_exists('PfWhatsAppMeta', false) || !method_exists('PfWhatsAppMeta', 'sendSelectionNotice')) {
+            return array('ok' => false, 'error' => 'whatsapp_absent');
+        }
+        $res = PfWhatsAppMeta::sendSelectionNotice(
+            (string) $notice['phone'],
+            (string) $notice['body'],
+            (string) $notice['url'],
+            (string) ($notice['image'] ?? '')
+        );
+        return array(
+            'ok' => !empty($res['ok']),
+            'error' => (string) ($res['error'] ?? ''),
+        );
+    }
+
     /** Lettre de convocation jointe au mail des 24 h. Le pays n’y figure pas. */
     private static function writeConvocation(array $row): string
     {
