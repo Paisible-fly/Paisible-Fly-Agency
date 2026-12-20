@@ -2163,25 +2163,38 @@ class PfWhatsAppMeta
             if ($name === '' || $lang === '' || self::templateNeedsMedia($row)) {
                 continue;
             }
-            $payload = array(
-                'messaging_product' => 'whatsapp',
-                'recipient_type' => 'individual',
-                'to' => $to,
-                'type' => 'template',
-                'template' => array(
-                    'name' => $name,
-                    'language' => array('code' => $lang),
-                    'components' => self::reengageComponents($row),
-                ),
-            );
-            if ($payload['template']['components'] === array()) {
-                unset($payload['template']['components']);
+            $fills = array('');
+            if (trim($fallbackText) !== '') {
+                array_unshift($fills, $fallbackText);
             }
-            try {
-                $res = self::graphPost('/' . $phoneId . '/messages', $payload, $token);
-            } catch (Throwable $e) {
-                $lastErr = $e->getMessage();
-                self::logKeyna('reengage_tpl_try ' . $name . '/' . $lang . ' ' . $lastErr);
+            $res = array();
+            $sentThis = false;
+            foreach ($fills as $fill) {
+                $payload = array(
+                    'messaging_product' => 'whatsapp',
+                    'recipient_type' => 'individual',
+                    'to' => $to,
+                    'type' => 'template',
+                    'template' => array(
+                        'name' => $name,
+                        'language' => array('code' => $lang),
+                        'components' => self::reengageComponents($row, $fill),
+                    ),
+                );
+                if ($payload['template']['components'] === array()) {
+                    unset($payload['template']['components']);
+                }
+                try {
+                    $res = self::graphPost('/' . $phoneId . '/messages', $payload, $token);
+                    $sentThis = true;
+                    break;
+                } catch (Throwable $e) {
+                    $lastErr = $e->getMessage();
+                    self::logKeyna('reengage_tpl_try ' . $name . '/' . $lang . ' ' . $lastErr);
+                    $res = array();
+                }
+            }
+            if (!$sentThis) {
                 continue;
             }
             $wamid = (string) ($res['messages'][0]['id'] ?? '');
@@ -2226,7 +2239,7 @@ class PfWhatsAppMeta
     }
 
     /** Variables {{n}} exigées par un modèle déjà approuvé. */
-    private static function reengageComponents(array $row): array
+    private static function reengageComponents(array $row, string $first = ''): array
     {
         $body = (string) ($row['body'] ?? '');
         if ($body === '' && class_exists('MetaTemplateManager', false)) {
@@ -2240,7 +2253,13 @@ class PfWhatsAppMeta
         }
         $comps = array();
         if ($need > 0) {
-            $fill = array('Bonjour', 'Paisible Fly', 'https://paisiblefly.com/rendez-vous');
+            $lead = trim(preg_replace('/\s+/', ' ', str_replace(array("\r", "\n", "\t"), ' ', $first)) ?? '');
+            if ($lead === '') {
+                $lead = 'Bonjour';
+            } else {
+                $lead = self::clipForLog($lead, 900);
+            }
+            $fill = array($lead, 'Paisible Fly', 'https://paisiblefly.com/rendez-vous');
             $params = array();
             for ($i = 0; $i < $need; $i++) {
                 $params[] = array('type' => 'text', 'text' => $fill[$i] ?? 'Paisible Fly');
@@ -2300,14 +2319,42 @@ class PfWhatsAppMeta
         $to = $route['to'];
         $token = $route['token'];
         $phoneId = $route['phone_id'];
-        if ($token === '') {
-            return array('ok' => false, 'error' => 'token', 'phone_number_id' => '');
-        }
         $button = trim($button) !== '' ? trim($button) : 'Prendre rendez-vous';
-        $res = self::sendCtaUrl($to, $body, $button, $url, $phoneId, $token, $imageUrl);
+        $err = 'token';
+        if ($token !== '' && $phoneId !== '') {
+            $res = self::sendCtaUrl($to, $body, $button, $url, $phoneId, $token, $imageUrl);
+            if (!empty($res['ok'])) {
+                return array('ok' => true, 'error' => '', 'phone_number_id' => $phoneId);
+            }
+            $err = trim((string) ($res['error'] ?? 'cta_no_id'));
+            self::logKeyna('selection_cta_fail to=' . $to . ' line=' . $phoneId . ' ' . $err);
+        }
+        $text = $body;
+        if ($url !== '' && stripos($text, $url) === false) {
+            $text .= "\n\n" . $url;
+        }
+        $lines = array();
+        if ($phoneId !== '') {
+            $lines[] = $phoneId;
+        }
+        if (!in_array('1318075988064309', $lines, true)) {
+            $lines[] = '1318075988064309';
+        }
+        foreach ($lines as $line) {
+            $plain = self::sendText($to, $text, null, $line);
+            if (!empty($plain['ok'])) {
+                self::logKeyna('selection_text_ok to=' . $to . ' line=' . $line);
+                return array('ok' => true, 'error' => '', 'phone_number_id' => $line);
+            }
+            $err = trim((string) ($plain['error'] ?? $err));
+            if ($err === '') {
+                $err = 'envoi_refuse';
+            }
+            self::logKeyna('selection_text_fail to=' . $to . ' line=' . $line . ' ' . $err);
+        }
         return array(
-            'ok' => !empty($res['ok']),
-            'error' => (string) ($res['error'] ?? ''),
+            'ok' => false,
+            'error' => $err,
             'phone_number_id' => $phoneId,
         );
     }
@@ -5258,9 +5305,11 @@ class PfWhatsAppMeta
             'type' => 'interactive',
             'interactive' => $interactive,
         );
+        $lastErr = '';
         try {
             $res = self::graphPost('/' . $phoneId . '/messages', $payload, $token);
         } catch (Throwable $eCta) {
+            $lastErr = $eCta->getMessage();
             $res = array();
             if ($hadImg) {
                 unset($interactive['header']);
@@ -5268,12 +5317,17 @@ class PfWhatsAppMeta
                 $payload['interactive'] = $interactive;
                 try {
                     $res = self::graphPost('/' . $phoneId . '/messages', $payload, $token);
+                    $lastErr = '';
                 } catch (Throwable $eCta2) {
+                    $lastErr = $eCta2->getMessage();
                     $res = array();
                 }
             }
         }
         $ok = !empty($res['messages'][0]['id']);
+        if (!$ok && $lastErr !== '') {
+            self::logKeyna('cta_fail to=' . $to . ' ' . $lastErr);
+        }
         if ($ok) {
             $ctaMeta = array(
                 'phone_number_id' => $phoneId,
@@ -5291,7 +5345,7 @@ class PfWhatsAppMeta
             }
             self::storeMessage($to, self::lineLabel($phoneId), $body, 'out', array(), $ctaMeta);
         }
-        return array('ok' => $ok, 'error' => $ok ? '' : 'cta_no_id', 'image' => $ok && $hadImg);
+        return array('ok' => $ok, 'error' => $ok ? '' : ($lastErr !== '' ? $lastErr : 'cta_no_id'), 'image' => $ok && $hadImg);
     }
 
     /**
