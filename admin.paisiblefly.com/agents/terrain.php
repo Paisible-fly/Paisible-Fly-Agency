@@ -165,10 +165,69 @@ function pf_suivi_recettes(): array
     return $out;
 }
 
+/** Jours où l’agent AT ou AB a enregistré des dossiers TV, depuis le premier. */
+function pf_suivi_jours(): array
+{
+    $site = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/');
+    $dir = $site . '/generated/tombola';
+    $tz = new DateTimeZone('Africa/Kinshasa');
+    $mois = array('janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre');
+    $noms = array('Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi');
+    $counts = array();
+    foreach (glob($dir . '/TV-*.json') ?: array() as $file) {
+        $data = json_decode((string) @file_get_contents($file), true);
+        if (!is_array($data)) {
+            continue;
+        }
+        $payload = is_array($data['payload'] ?? null) ? $data['payload'] : array();
+        $owner = '';
+        foreach (array($data['agent_code'] ?? '', $payload['agent_code'] ?? '', $payload['agent'] ?? '') as $rawCode) {
+            $try = strtoupper(trim((string) $rawCode));
+            if (preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $try)) {
+                $owner = $try;
+                break;
+            }
+        }
+        if ($owner === '') {
+            continue;
+        }
+        $raw = trim((string) ($data['date_soumission'] ?? $data['created_at'] ?? ''));
+        if ($raw === '') {
+            continue;
+        }
+        try {
+            $when = (new DateTimeImmutable($raw))->setTimezone($tz);
+        } catch (Throwable $e) {
+            continue;
+        }
+        $day = $when->format('Y-m-d');
+        if (!isset($counts[$owner][$day])) {
+            $counts[$owner][$day] = 0;
+        }
+        $counts[$owner][$day]++;
+    }
+    $out = array();
+    foreach ($counts as $owner => $days) {
+        ksort($days);
+        $list = array();
+        foreach ($days as $day => $n) {
+            $when = new DateTimeImmutable($day . ' 12:00:00', $tz);
+            $list[] = array(
+                'n' => (int) $n,
+                'mois' => $mois[(int) $when->format('n') - 1],
+                'label' => $noms[(int) $when->format('w')] . ', ' . $when->format('d/m/Y'),
+            );
+        }
+        $out[$owner] = $list;
+    }
+    return $out;
+}
+
 function pf_terrain_agents(): array
 {
     $out = array('lukunga' => array(), 'mont-amba' => array(), 'tshangu' => array(), 'funa' => array());
     $recettes = !empty($GLOBALS['pfSuiviAgent']) ? pf_suivi_recettes() : array();
+    $jours = !empty($GLOBALS['pfSuiviAgent']) ? pf_suivi_jours() : array();
     $parrainN = pf_terrain_parrain_counts();
     $presence = pf_terrain_presence();
     $dir = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/') . '/generated/jobs';
@@ -242,6 +301,7 @@ function pf_terrain_agents(): array
             'has_cv' => $has['cv'],
             'has_piece' => $has['piece'],
             'recettes' => pf_suivi_money((float) ($recettes[$code] ?? 0)),
+            'jours' => $jours[$code] ?? array(),
         );
         $blocs = is_array($row['agent_blocs'] ?? null) ? $row['agent_blocs'] : array();
         foreach ($blocs as $bloc) {
@@ -1165,11 +1225,12 @@ if (is_file($pfLoaderFile)) {
 .sv-class em{font-style:normal;color:#8b93a7;font-size:.78rem;font-weight:700}
 .sv-class .fa-clock{color:#c5cad6}
 .sv-kicker{margin:1.35rem 0 .65rem;color:#8b93a7;font-size:.68rem;font-weight:800;letter-spacing:.14em}
-.sv-days{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.7rem}
-.sv-day{position:relative;background:#fff;border-radius:18px;padding:1.55rem .8rem .9rem;box-shadow:0 12px 26px rgba(40,50,90,.05);min-height:112px}
+.sv-days{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:.7rem}
+.sv-day{position:relative;background:#fff;border-radius:18px;padding:1.15rem .8rem .9rem;box-shadow:0 12px 26px rgba(40,50,90,.05);min-height:112px}
 .sv-day b{display:block;font-size:1.85rem;line-height:1;color:#1b2437;letter-spacing:-.03em}
 .sv-day span{display:block;margin-top:.2rem;color:#1b2437;font-size:.82rem;font-weight:650}
-.sv-day em{display:block;margin-top:.15rem;color:#b0b6c6;font-style:normal;font-size:.68rem;font-weight:800;letter-spacing:.08em}
+.sv-day em{display:block;margin-top:.35rem;color:#6d7690;font-style:normal;font-size:.72rem;font-weight:800;letter-spacing:0;line-height:1.35}
+.sv-day-empty{margin:0;color:#6d7690;font-size:.88rem;font-weight:700}
 .sv-day-tag{position:absolute;top:.55rem;left:.75rem;font-size:.58rem;font-weight:800;letter-spacing:.08em;color:transparent}
 .sv-day.is-on{background:linear-gradient(180deg,#8af0c8 0%,#3dcea0 100%);box-shadow:0 14px 26px rgba(61,206,160,.28)}
 .sv-day.is-on b,.sv-day.is-on span,.sv-day.is-on em{color:#fff}
@@ -1727,19 +1788,15 @@ if (function_exists('pf_loader_markup')) {
     var role = roleSuivi(d);
     var recettes = d.recettes || '00.00 $';
     var meta = [code, d.commune, d.tel].filter(Boolean).join(' · ');
-    var now = new Date();
-    var weekDay = now.getDay();
-    var monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    monday.setDate(monday.getDate() + (weekDay === 0 ? -6 : 1 - weekDay));
-    var mois = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-    var jours = ['LUNDI', 'MARDI', 'MERCREDI', 'JEUDI', 'VENDREDI'];
-    var choisi = weekDay >= 1 && weekDay <= 5 ? weekDay - 1 : 4;
+    var inscrits = Array.isArray(d.jours) ? d.jours : [];
     var joursHtml = '';
-    for (var i = 0; i < 5; i++) {
-      var dt = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
-      joursHtml += '<article class="sv-day' + (i === choisi ? ' is-on' : '') + '">'
-        + '<span class="sv-day-tag">' + (i === choisi ? 'TESTS' : '') + '</span>'
-        + '<b>' + dt.getDate() + '</b><span>' + mois[dt.getMonth()] + '</span><em>' + jours[i] + '</em></article>';
+    if (!inscrits.length) {
+      joursHtml = '<p class="sv-day-empty">Aucun dossier enregistré.</p>';
+    } else {
+      inscrits.forEach(function (j, i) {
+        joursHtml += '<article class="sv-day' + (i === inscrits.length - 1 ? ' is-on' : '') + '">'
+          + '<b>' + esc(j.n) + '</b><span>' + esc(j.mois) + '</span><em>' + esc(j.label) + '</em></article>';
+      });
     }
     detail.innerHTML = '<div class="sv">'
       + '<button type="button" class="sv-back" id="ag-detail-close">← Blocs</button>'
