@@ -1123,6 +1123,104 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['ajax'] ??
     exit;
 }
 
+function pf_terrain_wa_digits(string $raw): string
+{
+    $digits = preg_replace('/\D+/', '', $raw) ?? '';
+    if (strpos($digits, '00') === 0) {
+        $digits = substr($digits, 2);
+    }
+    if (strlen($digits) === 10 && $digits[0] === '0') {
+        $digits = '243' . substr($digits, 1);
+    } elseif (strlen($digits) === 9 && ($digits[0] === '8' || $digits[0] === '9')) {
+        $digits = '243' . $digits;
+    }
+    if (strlen($digits) < 8 || strlen($digits) > 15) {
+        return '';
+    }
+    return $digits;
+}
+
+function pf_terrain_agent_phone(array $row): string
+{
+    $bags = array($row);
+    if (is_array($row['payload'] ?? null)) {
+        $bags[] = $row['payload'];
+    }
+    if (is_array($row['work_compte'] ?? null)) {
+        $bags[] = $row['work_compte'];
+    }
+    foreach ($bags as $bag) {
+        if (!is_array($bag)) {
+            continue;
+        }
+        foreach (array('whatsapp', 'telephone', 'tel', 'phone', 'mobile') as $key) {
+            $digits = pf_terrain_wa_digits((string) ($bag[$key] ?? ''));
+            if ($digits !== '') {
+                return $digits;
+            }
+        }
+    }
+    return '';
+}
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['ajax'] ?? '') === 'whatsapp') {
+    header('Content-Type: application/json; charset=utf-8');
+    $code = strtoupper(trim((string) ($_POST['code'] ?? '')));
+    $message = trim((string) ($_POST['message'] ?? ''));
+    if (!preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $code)) {
+        echo json_encode(array('success' => false, 'message' => 'Agent introuvable.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if ($message === '') {
+        echo json_encode(array('success' => false, 'message' => 'Écrivez le message.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if (function_exists('mb_strlen') && mb_strlen($message, 'UTF-8') > 1000) {
+        echo json_encode(array('success' => false, 'message' => 'Le message est trop long.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $dir = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/') . '/generated/jobs';
+    $path = $dir . '/' . $code . '.json';
+    $row = is_file($path) ? json_decode((string) @file_get_contents($path), true) : null;
+    if (!is_array($row)) {
+        echo json_encode(array('success' => false, 'message' => 'Dossier introuvable.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $phone = pf_terrain_agent_phone($row);
+    if ($phone === '') {
+        echo json_encode(array('success' => false, 'message' => 'Aucun numéro n’est enregistré sur le dossier de cet agent.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    try {
+        pf_sub_require('includes/PfWhatsAppMeta.php');
+    } catch (Throwable $e) {
+        echo json_encode(array('success' => false, 'message' => 'L’envoi WhatsApp n’est pas disponible.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if (!class_exists('PfWhatsAppMeta', false) || !method_exists('PfWhatsAppMeta', 'sendManual')) {
+        echo json_encode(array('success' => false, 'message' => 'L’envoi WhatsApp n’est pas disponible.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    try {
+        $sent = PfWhatsAppMeta::sendManual($phone, $message, '12063363620');
+    } catch (Throwable $e) {
+        $sent = array('success' => false, 'message' => 'Envoi refusé par WhatsApp.');
+    }
+    if (empty($sent['success'])) {
+        $err = trim((string) ($sent['message'] ?? 'Envoi refusé par WhatsApp.'));
+        if ($err === '' || stripos($err, 'EAA') !== false) {
+            $err = 'Envoi refusé par WhatsApp.';
+        }
+        echo json_encode(array('success' => false, 'message' => $err), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    echo json_encode(array(
+        'success' => true,
+        'message' => 'Le message a été envoyé sur WhatsApp.',
+    ), JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 $pfTerrain = pf_terrain_agents();
 $pfChefs = pf_terrain_chefs();
 $pfTerrainJson = json_encode($pfTerrain, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS);
@@ -1308,7 +1406,7 @@ if (is_file($pfLoaderFile)) {
 @keyframes sv-spin{to{transform:rotate(360deg)}}
 @keyframes sv-aura{0%,100%{box-shadow:0 0 0 6px rgba(90,220,255,.18),0 0 18px rgba(90,220,255,.6)}40%{box-shadow:0 0 0 9px rgba(125,255,178,.22),0 0 28px rgba(80,255,170,.8)}70%{box-shadow:0 0 0 7px rgba(255,79,216,.22),0 0 26px rgba(255,79,216,.65)}}
 @media (prefers-reduced-motion: reduce){
-  .sv-avatar,.sv-avatar::before,.sv-bars i,.sv-donut,.sv-stat,.sv-stat-ico,.sv-stat-ico i{animation:none}
+  .sv-avatar,.sv-avatar::before,.sv-bars i,.sv-donut,.sv-stat,.sv-stat-ico,.sv-stat-ico i,.sv-contact.sv-wa{animation:none}
   .sv-bars i:nth-child(odd){transform:scaleY(.45)}
   .sv-bars i:nth-child(even){transform:scaleY(.85)}
 }
@@ -1319,9 +1417,15 @@ if (is_file($pfLoaderFile)) {
 .sv-all i{font-size:1.15rem}
 .sv-grid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.15fr) minmax(0,1.15fr);gap:1rem;align-items:stretch;margin-top:1.35rem}
 .sv-help h2{margin:.35rem 0 .45rem;font-size:1.55rem;letter-spacing:-.03em;color:#1b2437}
-.sv-help p{margin:0;color:#8b93a7;font-size:.92rem;line-height:1.45;max-width:16rem}
+.sv-help p{margin:0;color:#8b93a7;font-size:.92rem;line-height:1.45;max-width:18rem}
 .sv-contact{margin-top:1rem;border:0;background:#4c6fff;color:#fff;font:inherit;font-weight:800;border-radius:14px;padding:.72rem 1rem;cursor:pointer;box-shadow:0 10px 18px rgba(76,111,255,.28)}
-.sv-contact.sv-contrat{display:block;margin-top:.45rem;background:#334155;box-shadow:0 10px 18px rgba(51,65,85,.22)}
+.sv-contact.sv-wa{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;background:linear-gradient(180deg,#3ee87a,#149444);box-shadow:0 10px 18px rgba(20,148,68,.32);animation:sv-wa 2.2s ease-in-out infinite}
+.sv-contact.sv-wa i{font-size:1.05rem}
+@keyframes sv-wa{0%,100%{box-shadow:0 8px 16px rgba(37,211,102,.32),0 0 0 0 rgba(37,211,102,.2)}50%{box-shadow:0 14px 26px rgba(37,211,102,.5),0 0 20px rgba(37,211,102,.7);transform:translateY(-1px)}}
+.sv-contact.sv-contrat{display:block;margin-top:.45rem;background:#334155;box-shadow:0 10px 18px rgba(51,65,85,.22);animation:none}
+.ag-wa-card{width:min(26rem,100%)}
+.ag-wa-card textarea{width:100%;min-height:8.5rem;margin-top:.35rem;resize:vertical;border:1px solid #dbe3ef;border-radius:.85rem;padding:.75rem .8rem;font:inherit;color:#0f172a;box-sizing:border-box}
+.ag-wa-send{margin-top:.75rem;width:100%;border:0;border-radius:.85rem;background:#128c4a;color:#fff;font:inherit;font-weight:800;padding:.78rem 1rem;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;box-shadow:0 10px 18px rgba(18,140,74,.28)}
 .sv-hours{display:block;margin-top:.55rem;color:#a0a8bb;font-size:.75rem;font-weight:650}
 .sv-card{background:#fff;border-radius:22px;padding:1rem 1rem .85rem;box-shadow:0 16px 34px rgba(40,50,90,.06)}
 .sv-card-h{display:flex;justify-content:space-between;align-items:center;color:#9aa3b5;font-size:.68rem;font-weight:800;letter-spacing:.12em}
@@ -1468,6 +1572,23 @@ if (is_file($pfLoaderFile)) {
     <div id="ag-contrat-list" style="margin-top:.85rem"></div>
     <p class="ag-chef-note" id="ag-contrat-note"></p>
     <button type="button" class="ag-contrat-go" id="ag-contrat-go">Valider</button>
+  </div>
+</div>
+<div class="ag-chef" id="ag-wa" aria-hidden="true">
+  <div class="ag-chef-card ag-wa-card" role="dialog" aria-modal="true" aria-labelledby="ag-wa-title">
+    <button type="button" class="ag-parrain-x" id="ag-wa-x" aria-label="Fermer">×</button>
+    <h3 id="ag-wa-title">Message</h3>
+    <p>Écrivez le message. Il part sur le WhatsApp de cet agent.</p>
+    <textarea id="ag-wa-text" maxlength="1000" placeholder="Votre message ici..."></textarea>
+    <p class="ag-chef-note" id="ag-wa-note"></p>
+    <button type="button" class="ag-wa-send" id="ag-wa-send"><i class="fa-brands fa-whatsapp"></i> Envoyer</button>
+  </div>
+</div>
+<div class="ag-chef" id="ag-wa-ok" aria-hidden="true">
+  <div class="ag-chef-card" role="dialog" aria-modal="true" aria-labelledby="ag-wa-ok-title">
+    <button type="button" class="ag-parrain-x" id="ag-wa-ok-x" aria-label="Fermer">×</button>
+    <h3 id="ag-wa-ok-title">Message envoyé</h3>
+    <p class="ag-chef-ask" id="ag-wa-ok-text"></p>
   </div>
 </div>
 <div class="ag-chef" id="ag-contrat-ok" aria-hidden="true">
@@ -1672,6 +1793,77 @@ if (function_exists('pf_loader_markup')) {
         });
     }, 5000);
   }
+  var waAgent = null;
+  var waBusy = false;
+  function closeWa() {
+    var box = document.getElementById('ag-wa');
+    if (box) { box.classList.remove('is-on'); box.setAttribute('aria-hidden', 'true'); }
+  }
+  function closeWaOk() {
+    var box = document.getElementById('ag-wa-ok');
+    if (box) { box.classList.remove('is-on'); box.setAttribute('aria-hidden', 'true'); }
+  }
+  function openWa(d) {
+    waAgent = d;
+    var parts = String((d && d.nom) || '').trim().split(/\s+/);
+    var who = parts[0] || 'l’agent';
+    var title = document.getElementById('ag-wa-title');
+    if (title) title.textContent = 'Message à ' + who;
+    var area = document.getElementById('ag-wa-text');
+    if (area) area.value = '';
+    var note = document.getElementById('ag-wa-note');
+    if (note) { note.textContent = ''; note.classList.remove('is-ok'); }
+    var box = document.getElementById('ag-wa');
+    if (box) { box.classList.add('is-on'); box.setAttribute('aria-hidden', 'false'); }
+    if (area) area.focus();
+  }
+  function openWaOk(message) {
+    var text = document.getElementById('ag-wa-ok-text');
+    if (text) text.textContent = message || 'Le message a été envoyé sur WhatsApp.';
+    var box = document.getElementById('ag-wa-ok');
+    if (box) { box.classList.add('is-on'); box.setAttribute('aria-hidden', 'false'); }
+  }
+  function sendWa() {
+    if (!waAgent || waBusy) return;
+    var area = document.getElementById('ag-wa-text');
+    var note = document.getElementById('ag-wa-note');
+    var message = area ? String(area.value || '').trim() : '';
+    if (!message) {
+      if (note) note.textContent = 'Écrivez le message.';
+      return;
+    }
+    var code = waAgent.at || waAgent.code || '';
+    waBusy = true;
+    closeWa();
+    var load = document.getElementById('pf-load');
+    if (load) load.classList.add('is-on');
+    setTimeout(function () {
+      var fd = new FormData();
+      fd.append('ajax', 'whatsapp');
+      fd.append('code', code);
+      fd.append('message', message);
+      fetch('/agents/terrain.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          waBusy = false;
+          if (load) load.classList.remove('is-on');
+          if (!j || !j.success) {
+            openWa(waAgent);
+            if (area) area.value = message;
+            if (note) note.textContent = (j && j.message) || 'Envoi impossible.';
+            return;
+          }
+          openWaOk(j.message || '');
+        })
+        .catch(function () {
+          waBusy = false;
+          if (load) load.classList.remove('is-on');
+          openWa(waAgent);
+          if (area) area.value = message;
+          if (note) note.textContent = 'Erreur réseau.';
+        });
+    }, 5000);
+  }
   function paintChef(agent) {
     var list = document.getElementById('ag-chef-list');
     var note = document.getElementById('ag-chef-note');
@@ -1838,6 +2030,20 @@ if (function_exists('pf_loader_markup')) {
   });
   var contratOkX = document.getElementById('ag-contrat-ok-x');
   if (contratOkX) contratOkX.addEventListener('click', closeContratOk);
+  var waBox = document.getElementById('ag-wa');
+  if (waBox) waBox.addEventListener('click', function (e) {
+    if (e.target === waBox) closeWa();
+  });
+  var waX = document.getElementById('ag-wa-x');
+  if (waX) waX.addEventListener('click', closeWa);
+  var waSend = document.getElementById('ag-wa-send');
+  if (waSend) waSend.addEventListener('click', sendWa);
+  var waOk = document.getElementById('ag-wa-ok');
+  if (waOk) waOk.addEventListener('click', function (e) {
+    if (e.target === waOk) closeWaOk();
+  });
+  var waOkX = document.getElementById('ag-wa-ok-x');
+  if (waOkX) waOkX.addEventListener('click', closeWaOk);
   var chefClose = document.getElementById('ag-chef-x');
   if (chefClose) chefClose.addEventListener('click', closeChef);
   var chefOffNo = document.getElementById('ag-chef-off-no');
@@ -1949,9 +2155,9 @@ if (function_exists('pf_loader_markup')) {
       + '<div class="sv-metric sv-att"><div class="sv-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span>FRÉQUENCE</span></div>'
       + '<div class="sv-metric"><div class="sv-donut" aria-hidden="true"></div><span>NOTES</span></div>'
       + '</div></div>'
-      + '<div class="sv-grid"><section class="sv-help"><h2>Besoin d’aide ?</h2>'
-      + '<p>Appelez le responsable pour un retour sur les derniers dossiers.</p>'
-      + '<button type="button" class="sv-contact">Contacter ' + esc(prenom) + '</button>'
+      + '<div class="sv-grid"><section class="sv-help"><h2>Besoin de lui contacter ?</h2>'
+      + '<p>Veuillez utiliser le bouton pour envoyer un message à ' + esc(prenom) + '</p>'
+      + '<button type="button" class="sv-contact sv-wa" id="ag-wa-btn"><i class="fa-brands fa-whatsapp"></i> Envoyer message</button>'
       + '<button type="button" class="sv-contact sv-contrat" id="ag-contrat-btn">PRIME : 00,00 $</button>'
       + '<span class="sv-hours">Disponible de 11h à 16h.</span></section>'
       + '<div class="sv-stats"><article class="sv-stat is-clients"><span class="sv-stat-ico" aria-hidden="true"><i class="fa-solid fa-user-group"></i></span><b>' + (parseInt(d.dossiers, 10) || 0) + '</b><small>Dossiers clients</small></article>'
@@ -1969,6 +2175,8 @@ if (function_exists('pf_loader_markup')) {
     if (blocs) blocs.style.display = 'none';
     var contratBtn = document.getElementById('ag-contrat-btn');
     if (contratBtn) contratBtn.addEventListener('click', function () { askContrat(d); });
+    var waBtn = document.getElementById('ag-wa-btn');
+    if (waBtn) waBtn.addEventListener('click', function () { openWa(d); });
     var close = document.getElementById('ag-detail-close');
     if (close) close.addEventListener('click', function () {
       detail.classList.remove('is-on', 'is-sv');
