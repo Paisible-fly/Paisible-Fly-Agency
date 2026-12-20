@@ -1308,7 +1308,7 @@ if (is_file($pfLoaderFile)) {
 @keyframes sv-spin{to{transform:rotate(360deg)}}
 @keyframes sv-aura{0%,100%{box-shadow:0 0 0 6px rgba(90,220,255,.18),0 0 18px rgba(90,220,255,.6)}40%{box-shadow:0 0 0 9px rgba(125,255,178,.22),0 0 28px rgba(80,255,170,.8)}70%{box-shadow:0 0 0 7px rgba(255,79,216,.22),0 0 26px rgba(255,79,216,.65)}}
 @media (prefers-reduced-motion: reduce){
-  .sv-avatar,.sv-avatar::before,.sv-bars i,.sv-donut{animation:none}
+  .sv-avatar,.sv-avatar::before,.sv-bars i,.sv-donut,.sv-stat,.sv-stat-ico,.sv-stat-ico i{animation:none}
   .sv-bars i:nth-child(odd){transform:scaleY(.45)}
   .sv-bars i:nth-child(even){transform:scaleY(.85)}
 }
@@ -1326,10 +1326,29 @@ if (is_file($pfLoaderFile)) {
 .sv-card{background:#fff;border-radius:22px;padding:1rem 1rem .85rem;box-shadow:0 16px 34px rgba(40,50,90,.06)}
 .sv-card-h{display:flex;justify-content:space-between;align-items:center;color:#9aa3b5;font-size:.68rem;font-weight:800;letter-spacing:.12em}
 .sv-card-h em{font-style:normal;letter-spacing:0;font-weight:700}
-.sv-tests{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin-top:1rem}
-.sv-tests b{display:block;font-size:1.85rem;line-height:1;letter-spacing:-.03em;color:#1b2437}
-.sv-tests b.is-paye{color:#12a36a}
-.sv-tests small{display:block;margin-top:.35rem;color:#9aa3b5;font-size:.75rem;font-weight:650}
+.sv-stats{display:grid;grid-template-columns:1fr 1fr;gap:.7rem;height:100%}
+.sv-stat{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;text-align:center;background:#fff;border-radius:22px;padding:1.15rem .55rem 4.1rem;box-shadow:0 14px 28px rgba(40,70,140,.08)}
+.sv-stat-ico{position:relative;z-index:1;width:54px;height:54px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:1.15rem}
+.sv-stat-ico i{animation:sv-ico 2.4s ease-in-out infinite}
+.sv-stat b{position:relative;z-index:1;display:block;margin-top:.85rem;font-size:2.55rem;line-height:.9;letter-spacing:-.04em;font-weight:800}
+.sv-stat small{position:relative;z-index:1;display:block;margin-top:.55rem;font-size:.92rem;font-weight:800;letter-spacing:-.02em}
+.sv-stat::after{content:'';position:absolute;left:0;right:0;bottom:0;height:68px;background-repeat:no-repeat;background-position:center bottom;background-size:100% 68px}
+.sv-stat.is-clients{animation:sv-card-blue 2.6s ease-in-out infinite}
+.sv-stat.is-clients .sv-stat-ico{background:linear-gradient(180deg,#5b9bff,#1d4ed8);animation:sv-glow-blue 2.2s ease-in-out infinite}
+.sv-stat.is-clients b,.sv-stat.is-clients small{color:#102047}
+.sv-stat.is-clients::after{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 68' preserveAspectRatio='none'><path d='M0 34C46 12 86 50 132 26C174 6 208 30 240 16V68H0Z' fill='%2393c5fd'/><path d='M0 46C58 28 104 58 162 40C198 28 222 46 240 36V68H0Z' fill='%233b82f6'/></svg>")}
+.sv-stat.is-payes{animation:sv-card-green 2.8s ease-in-out infinite}
+.sv-stat.is-payes .sv-stat-ico{background:linear-gradient(160deg,#b6ff62,#22c55e 58%,#16a34a);animation:sv-glow-green 2.2s ease-in-out infinite}
+.sv-stat.is-payes .sv-stat-ico i{animation-delay:-.6s}
+.sv-stat.is-payes b{color:#16a34a}
+.sv-stat.is-payes b::after{content:'';display:block;width:2.4rem;height:2px;margin:.42rem auto 0;border-radius:2px;background:#16a34a;box-shadow:0 0 8px rgba(22,163,74,.75)}
+.sv-stat.is-payes small{color:#15244a}
+.sv-stat.is-payes::after{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 68' preserveAspectRatio='none'><path d='M0 36C50 14 92 52 140 28C182 8 210 32 240 18V68H0Z' fill='%2386efac'/><path d='M0 48C62 30 108 60 168 42C202 30 224 48 240 38V68H0Z' fill='%2322c55e'/></svg>")}
+@keyframes sv-glow-blue{0%,100%{box-shadow:0 0 0 6px rgba(59,130,246,.16),0 0 16px rgba(37,99,235,.45);transform:translateY(0) scale(1)}50%{box-shadow:0 0 0 11px rgba(147,197,253,.38),0 0 28px rgba(37,99,235,.9);transform:translateY(-2px) scale(1.06)}}
+@keyframes sv-glow-green{0%,100%{box-shadow:0 0 0 6px rgba(34,197,94,.16),0 0 16px rgba(22,163,74,.45);transform:translateY(0) scale(1)}50%{box-shadow:0 0 0 11px rgba(134,239,172,.4),0 0 28px rgba(22,163,74,.9);transform:translateY(-2px) scale(1.06)}}
+@keyframes sv-ico{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-2px) rotate(-8deg)}}
+@keyframes sv-card-blue{0%,100%{box-shadow:0 12px 26px rgba(37,99,235,.1)}50%{box-shadow:0 16px 34px rgba(37,99,235,.28),0 0 22px rgba(96,165,250,.45)}}
+@keyframes sv-card-green{0%,100%{box-shadow:0 12px 26px rgba(22,163,74,.1)}50%{box-shadow:0 16px 34px rgba(22,163,74,.28),0 0 22px rgba(74,222,128,.45)}}
 .sv-class{display:flex;align-items:center;gap:.65rem;border-radius:16px;padding:.72rem .75rem;margin-top:.55rem}
 .sv-class.c-pink{background:#fff1f4}
 .sv-class.c-mint{background:#eefbf3}
@@ -1935,9 +1954,8 @@ if (function_exists('pf_loader_markup')) {
       + '<button type="button" class="sv-contact">Contacter ' + esc(prenom) + '</button>'
       + '<button type="button" class="sv-contact sv-contrat" id="ag-contrat-btn">' + esc(contratTexte(d)) + '</button>'
       + '<span class="sv-hours">Disponible de 11h à 16h.</span></section>'
-      + '<section class="sv-card"><div class="sv-card-h"><span>DOSSIERS</span></div>'
-      + '<div class="sv-tests"><div><b>' + (parseInt(d.dossiers, 10) || 0) + '</b><small>Dossiers clients</small></div>'
-      + '<div><b class="is-paye">' + (parseInt(d.payes, 10) || 0) + '</b><small>Déjà payés</small></div></div></section>'
+      + '<div class="sv-stats"><article class="sv-stat is-clients"><span class="sv-stat-ico" aria-hidden="true"><i class="fa-solid fa-user-group"></i></span><b>' + (parseInt(d.dossiers, 10) || 0) + '</b><small>Dossiers clients</small></article>'
+      + '<article class="sv-stat is-payes"><span class="sv-stat-ico" aria-hidden="true"><i class="fa-solid fa-wallet"></i></span><b>' + (parseInt(d.payes, 10) || 0) + '</b><small>Déjà payés</small></article></div>'
       + '<section class="sv-card"><div class="sv-card-h"><span>PROCHAINS COURS</span><em>3 aujourd’hui</em></div>'
       + '<div class="sv-class c-pink"><i class="fa-solid fa-microchip"></i><b>Multiprocesseurs</b><em>2 heures</em><i class="fa-regular fa-clock"></i></div>'
       + '<div class="sv-class c-mint"><i class="fa-solid fa-shield-halved"></i><b>Sécurité de l’information</b><em>2 heures</em><i class="fa-regular fa-clock"></i></div>'
