@@ -500,8 +500,25 @@ if ($ajax !== '') {
             }
             $pub = pf_aa_public($root);
             $pub['success'] = $ok;
-            $pub['message'] = $ok ? $msg : $msg;
+            $pub['message'] = $msg;
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
             echo json_encode($pub, JSON_UNESCAPED_UNICODE);
+            if (function_exists('fastcgi_finish_request')) {
+                @fastcgi_finish_request();
+            } elseif (function_exists('litespeed_finish_request')) {
+                @litespeed_finish_request();
+            } else {
+                while (ob_get_level() > 0) {
+                    @ob_end_flush();
+                }
+                @flush();
+            }
+            @ignore_user_abort(true);
+            if (class_exists('PfOfferAgentNotice', false) && method_exists('PfOfferAgentNotice', 'flushQueued')) {
+                PfOfferAgentNotice::flushQueued();
+            }
             exit;
         }
         if ($ajax === 'agentai_offer_image') {

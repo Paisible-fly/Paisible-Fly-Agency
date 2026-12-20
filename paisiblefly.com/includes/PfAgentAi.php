@@ -4734,24 +4734,37 @@ PROMPT;
         $st = self::publicStatus($cfg, $agentId);
         $st['message'] = 'Base de connaissance Agent AI enregistrée.';
         if (is_array($offersBeforeNotice)) {
+            $st['message'] = 'Offre enregistrée.';
             try {
                 if (!class_exists('PfOfferAgentNotice', false) && is_file(__DIR__ . '/PfOfferAgentNotice.php')) {
                     require_once __DIR__ . '/PfOfferAgentNotice.php';
                 }
-                if (class_exists('PfOfferAgentNotice', false)) {
+                $notice = array('message' => 'Le fichier includes/PfOfferAgentNotice.php est absent du serveur.');
+                if (class_exists('PfOfferAgentNotice', false) && method_exists('PfOfferAgentNotice', 'queueAfterResponse')) {
                     $notice = PfOfferAgentNotice::queueAfterResponse(
                         $offersBeforeNotice,
                         is_array($data['offers'] ?? null) ? $data['offers'] : [],
                         $cfg
                     );
-                    $st['message'] = 'Offre enregistrée.';
-                    if (is_array($notice) && trim((string) ($notice['message'] ?? '')) !== '') {
-                        $st['message'] .= ' ' . trim((string) $notice['message']);
-                        $st['offer_whatsapp'] = $notice;
-                    }
+                } elseif (class_exists('PfOfferAgentNotice', false) && method_exists('PfOfferAgentNotice', 'afterOffersSaved')) {
+                    $notice = PfOfferAgentNotice::afterOffersSaved(
+                        $offersBeforeNotice,
+                        is_array($data['offers'] ?? null) ? $data['offers'] : [],
+                        $cfg
+                    );
+                }
+                if (is_array($notice) && trim((string) ($notice['message'] ?? '')) !== '') {
+                    $st['message'] .= ' ' . trim((string) $notice['message']);
+                    $st['offer_whatsapp'] = $notice;
                 }
             } catch (Throwable $eNotice) {
-                $st['message'] .= ' L’offre est enregistrée. L’avis WhatsApp aux agents n’a pas pu partir.';
+                $reason = trim($eNotice->getMessage());
+                if (stripos($reason, 'queueAfterResponse') !== false) {
+                    $reason = 'le fichier includes/PfOfferAgentNotice.php est ancien';
+                }
+                $reason = preg_replace('/\s+/', ' ', $reason) ?? $reason;
+                $reason = function_exists('mb_substr') ? mb_substr($reason, 0, 160, 'UTF-8') : substr($reason, 0, 160);
+                $st['message'] = 'Offre enregistrée. L’avis WhatsApp n’a pas pu partir : ' . $reason . '.';
             }
         }
         return $st;

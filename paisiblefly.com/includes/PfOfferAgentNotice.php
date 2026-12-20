@@ -10,6 +10,9 @@ final class PfOfferAgentNotice
     /** @var array{0:array,1:array,2:mixed}|null */
     private static $queued = null;
 
+    /** @var bool */
+    private static $flushed = false;
+
     /**
      * Prépare l’avis et l’envoie après la réponse HTTP, pour que le bouton Enregistrer revienne tout de suite.
      *
@@ -17,49 +20,59 @@ final class PfOfferAgentNotice
      */
     public static function queueAfterResponse(array $before, array $after, $cfg = null): array
     {
-        $changed = self::changedOffers($before, $after);
-        if ($changed === []) {
-            return array('queued' => false, 'message' => '');
-        }
-        $agents = self::eligibleAgents();
-        $n = count($agents);
-        if ($n === 0) {
+        try {
+            $changed = self::changedOffers($before, $after);
+            if ($changed === []) {
+                return array('queued' => false, 'message' => '');
+            }
+            $agents = self::eligibleAgents();
+            $n = count($agents);
+            if ($n === 0) {
+                return array(
+                    'queued' => false,
+                    'targeted' => 0,
+                    'message' => 'Aucun agent actif avec un numéro WhatsApp.',
+                );
+            }
+            self::$queued = array($before, $after, $cfg);
+            self::$flushed = false;
+            static $hooked = false;
+            if (!$hooked) {
+                $hooked = true;
+                register_shutdown_function(array(__CLASS__, 'flushQueued'));
+            }
+            @ignore_user_abort(true);
+            return array(
+                'queued' => true,
+                'targeted' => $n,
+                'message' => 'Les agents reçoivent l’avis sur WhatsApp (' . $n . ' ciblé' . ($n > 1 ? 's' : '') . ').',
+            );
+        } catch (Throwable $e) {
+            self::$queued = null;
             return array(
                 'queued' => false,
-                'targeted' => 0,
-                'message' => 'Aucun agent actif avec un numéro WhatsApp.',
+                'message' => 'L’avis WhatsApp n’a pas pu partir : ' . self::shortError($e) . '.',
             );
         }
-        self::$queued = array($before, $after, $cfg);
-        static $hooked = false;
-        if (!$hooked) {
-            $hooked = true;
-            register_shutdown_function(array(__CLASS__, 'flushQueued'));
-        }
-        return array(
-            'queued' => true,
-            'targeted' => $n,
-            'message' => 'Les agents reçoivent l’avis sur WhatsApp (' . $n . ' ciblé' . ($n > 1 ? 's' : '') . ').',
-        );
     }
 
     public static function flushQueued(): void
     {
-        $job = self::$queued;
-        self::$queued = null;
-        if (!is_array($job)) {
+        if (self::$flushed) {
             return;
         }
-        if (function_exists('fastcgi_finish_request')) {
-            @fastcgi_finish_request();
-        } elseif (function_exists('litespeed_finish_request')) {
-            @litespeed_finish_request();
+        $job = self::$queued;
+        self::$queued = null;
+        self::$flushed = true;
+        if (!is_array($job)) {
+            return;
         }
         @ignore_user_abort(true);
         @set_time_limit(180);
         try {
-            self::afterOffersSaved($job[0], $job[1], $job[2] ?? null);
+            self::afterOffersSaved(is_array($job[0] ?? null) ? $job[0] : array(), is_array($job[1] ?? null) ? $job[1] : array(), $job[2] ?? null);
         } catch (Throwable $e) {
+            self::logFail($e);
         }
     }
 
@@ -95,15 +108,17 @@ final class PfOfferAgentNotice
                     usleep(random_int(400000, 1100000));
                 }
                 $first = false;
-                $body = self::compose($offer, $agent);
-                $payload = self::clickSentence($code);
-                $image = self::imageUrl($offer);
                 $result = array('ok' => false, 'error' => 'envoi indisponible');
                 try {
+                    $body = self::compose($offer, $agent);
+                    $payload = self::clickSentence($code);
+                    $image = self::imageUrl($offer);
                     if (!class_exists('PfWhatsAppMeta', false) && is_file(__DIR__ . '/PfWhatsAppMeta.php')) {
                         require_once __DIR__ . '/PfWhatsAppMeta.php';
                     }
-                    if (class_exists('PfWhatsAppMeta', false)) {
+                    if (!class_exists('PfWhatsAppMeta', false) || !method_exists('PfWhatsAppMeta', 'sendAgentOfferCard')) {
+                        $result = array('ok' => false, 'error' => 'PfWhatsAppMeta::sendAgentOfferCard absent');
+                    } else {
                         $result = PfWhatsAppMeta::sendAgentOfferCard(
                             (string) $agent['phone'],
                             $body,
@@ -304,7 +319,7 @@ final class PfOfferAgentNotice
         if ($service === '') {
             $service = 'cette offre';
         }
-        $hour = (int) (new DateTime('now', new DateTimeZone('Africa/Kinshasa')))->format('G');
+        $hour = self::kinshasaHour();
         $hello = ($hour >= 5 && $hour < 18) ? 'Bonjour' : 'Bonsoir';
         $update = !empty($offer['_is_update']);
         $seed = abs(crc32($agentCode . '|' . $code . '|' . $hello));
@@ -375,7 +390,7 @@ final class PfOfferAgentNotice
      */
     public static function eligibleAgents(): array
     {
-        $dir = self::root() . '/generated/jobs';
+        $dir = self::jobsDir();
         if (!is_dir($dir)) {
             return array();
         }
@@ -391,7 +406,10 @@ final class PfOfferAgentNotice
             if (in_array($status, array('rejete', 'rejeté', 'refuse', 'refusé', 'rejected', 'non_retenu', 'non-retenu'), true)) {
                 continue;
             }
-            $code = strtoupper(trim((string) ($row['code'] ?? '')));
+            $code = strtoupper(self::scalar($row['code'] ?? ''));
+            if ($code === '' && is_array($row['payload'] ?? null)) {
+                $code = strtoupper(self::scalar($row['payload']['code'] ?? ''));
+            }
             if (!preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $code) || isset($seen[$code])) {
                 continue;
             }
@@ -424,7 +442,7 @@ final class PfOfferAgentNotice
         $raw = '';
         foreach ($bags as $bag) {
             foreach (array('whatsapp', 'telephone', 'tel', 'phone') as $key) {
-                $value = trim((string) ($bag[$key] ?? ''));
+                $value = self::scalar($bag[$key] ?? '');
                 if ($value !== '') {
                     $raw = $value;
                     break 2;
@@ -659,6 +677,76 @@ final class PfOfferAgentNotice
     private static function root(): string
     {
         return dirname(__DIR__);
+    }
+
+    private static function jobsDir(): string
+    {
+        $dirs = array(self::root() . '/generated/jobs');
+        if (function_exists('pf_sub_site_root')) {
+            $dirs[] = rtrim(str_replace('\\', '/', (string) pf_sub_site_root()), '/') . '/generated/jobs';
+        }
+        $best = $dirs[0];
+        $bestN = -1;
+        $seen = array();
+        foreach ($dirs as $dir) {
+            $dir = rtrim(str_replace('\\', '/', $dir), '/');
+            if ($dir === '' || isset($seen[$dir]) || !is_dir($dir)) {
+                continue;
+            }
+            $seen[$dir] = true;
+            $n = count(glob($dir . '/AT-*.json') ?: array()) + count(glob($dir . '/AB-*.json') ?: array());
+            if ($n > $bestN) {
+                $best = $dir;
+                $bestN = $n;
+            }
+        }
+        return $best;
+    }
+
+    /**
+     * @param mixed $value
+     */
+    private static function scalar($value): string
+    {
+        if (is_string($value) || is_int($value) || is_float($value)) {
+            return trim((string) $value);
+        }
+        return '';
+    }
+
+    private static function kinshasaHour(): int
+    {
+        try {
+            return (int) (new DateTime('now', new DateTimeZone('Africa/Kinshasa')))->format('G');
+        } catch (Throwable $e) {
+            return ((int) gmdate('G') + 1) % 24;
+        }
+    }
+
+    private static function shortError(Throwable $e): string
+    {
+        $reason = trim($e->getMessage());
+        if (stripos($reason, 'queueAfterResponse') !== false) {
+            return 'fichier d’avis incomplet';
+        }
+        $reason = preg_replace('/\s+/', ' ', $reason) ?? $reason;
+        if (function_exists('mb_substr')) {
+            return mb_substr($reason, 0, 160, 'UTF-8');
+        }
+        return substr($reason, 0, 160);
+    }
+
+    private static function logFail(Throwable $e): void
+    {
+        $dir = self::root() . '/generated';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        @file_put_contents(
+            $dir . '/offer-agent-notice-error.log',
+            date('c') . ' ' . self::shortError($e) . "\n",
+            FILE_APPEND
+        );
     }
 
     private static function historyPath(): string
