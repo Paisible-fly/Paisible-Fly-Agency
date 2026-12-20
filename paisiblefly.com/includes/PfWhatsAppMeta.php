@@ -5029,7 +5029,7 @@ class PfWhatsAppMeta
     }
 
     /**
-     * Un seul message NIF : photo du formulaire, texte en paragraphes, puis Checking et Recherche NIF.
+     * Un seul message NIF : photo, texte en paragraphes, boutons qui ouvrent les liens exacts.
      *
      * @return array{ok:bool,error:string,image?:bool}
      */
@@ -5062,97 +5062,336 @@ class PfWhatsAppMeta
         if ($searchUrl === '' || !preg_match('#^https?://#i', $searchUrl)) {
             $searchUrl = 'https://paisiblefly.com/recherche-nif';
         }
-        $buttons = array(
-            array('id' => 'nifchk_' . $code, 'title' => 'Checking', 'url' => $checkingUrl),
-            array('id' => 'nifsrc_' . $code, 'title' => 'Recherche NIF', 'url' => $searchUrl),
-        );
-        $header = null;
         $imageUrl = trim($imageUrl);
-        if ($imageUrl !== '') {
-            $mid = '';
-            $local = self::localDossierPhotoPath($imageUrl);
-            if ($local !== '' && is_file($local)) {
-                $ext = strtolower((string) pathinfo($local, PATHINFO_EXTENSION));
-                $mime = ($ext === 'png') ? 'image/png' : (($ext === 'webp') ? 'image/webp' : 'image/jpeg');
-                try {
-                    $mid = self::uploadMedia($phoneId, $local, $token, $mime, 'nif.' . ($ext !== '' ? $ext : 'jpg'));
-                } catch (Throwable $eUp) {
-                    $mid = '';
-                }
-            }
-            if ($mid === '' && preg_match('#^https?://#i', $imageUrl)) {
-                $mid = self::uploadMediaFromUrl($phoneId, $imageUrl, $token);
-            }
-            if ($mid !== '') {
-                $header = array('type' => 'image', 'image' => array('id' => $mid));
-            } elseif (preg_match('#^https?://#i', $imageUrl)) {
-                $header = array('type' => 'image', 'image' => array('link' => $imageUrl));
+        $img = self::nifHeaderImage($phoneId, $token, $imageUrl);
+        if (self::nifTemplateReady()) {
+            $sent = self::sendNifTemplate($to, $body, $img, $checkingUrl, $searchUrl, $phoneId, $token, $code);
+            if (!empty($sent['ok'])) {
+                return $sent;
             }
         }
-        $btnPayload = array();
-        foreach ($buttons as $b) {
-            $btnPayload[] = array(
-                'type' => 'reply',
-                'reply' => array(
-                    'id' => (string) $b['id'],
-                    'title' => self::clipButtonLabel((string) $b['title']),
-                ),
-            );
+        $sent = self::sendNifLinkCarousel($to, $body, $img, $checkingUrl, $searchUrl, $phoneId, $token, $code, $imageUrl);
+        if (!empty($sent['ok'])) {
+            return $sent;
         }
-        $interactive = array(
-            'type' => 'button',
-            'body' => array('text' => $body),
-            'action' => array('buttons' => $btnPayload),
+        $first = self::sendCtaUrl($to, $body, 'Checking', $checkingUrl, $phoneId, $token, $imageUrl);
+        $second = self::sendCtaUrl($to, 'Recherche NIF', 'Recherche NIF', $searchUrl, $phoneId, $token, '');
+        if (!empty($first['ok']) || !empty($second['ok'])) {
+            self::logKeyna('nif_links_split to=' . $to . ' code=' . $code);
+            return array('ok' => true, 'error' => '', 'image' => !empty($first['image']));
+        }
+        return array('ok' => false, 'error' => (string) ($first['error'] ?? $sent['error'] ?? 'nif_links'));
+    }
+
+    /** @return array{id:string,link:string} */
+    private static function nifHeaderImage(string $phoneId, string $token, string $imageUrl): array
+    {
+        $out = array('id' => '', 'link' => '');
+        $imageUrl = trim($imageUrl);
+        if ($imageUrl === '') {
+            return $out;
+        }
+        $local = self::localDossierPhotoPath($imageUrl);
+        if ($local !== '' && is_file($local)) {
+            $ext = strtolower((string) pathinfo($local, PATHINFO_EXTENSION));
+            $mime = ($ext === 'png') ? 'image/png' : (($ext === 'webp') ? 'image/webp' : 'image/jpeg');
+            try {
+                $out['id'] = self::uploadMedia($phoneId, $local, $token, $mime, 'nif.' . ($ext !== '' ? $ext : 'jpg'));
+            } catch (Throwable $eUp) {
+                $out['id'] = '';
+            }
+        }
+        if ($out['id'] === '' && preg_match('#^https?://#i', $imageUrl)) {
+            $out['id'] = self::uploadMediaFromUrl($phoneId, $imageUrl, $token);
+        }
+        if ($out['id'] === '' && preg_match('#^https://#i', $imageUrl)) {
+            $out['link'] = $imageUrl;
+        }
+        return $out;
+    }
+
+    /** @param array{id:string,link:string} $img */
+    private static function nifImageNode(array $img): array
+    {
+        if (trim((string) ($img['id'] ?? '')) !== '') {
+            return array('id' => (string) $img['id']);
+        }
+        if (trim((string) ($img['link'] ?? '')) !== '') {
+            return array('link' => (string) $img['link']);
+        }
+        return array();
+    }
+
+    private static function nifTplParam(string $value, string $fallback): string
+    {
+        $value = str_replace(array("\r", "\n", "\t"), ' ', $value);
+        $value = trim((string) preg_replace('/ {2,}/', ' ', $value));
+        if ($value === '') {
+            $value = $fallback;
+        }
+        $value = function_exists('mb_substr') ? mb_substr($value, 0, 180, 'UTF-8') : substr($value, 0, 180);
+        return trim($value) !== '' ? trim($value) : $fallback;
+    }
+
+    /** @return array{0:string,1:string,2:string,3:string,4:string,5:string} */
+    private static function nifTemplateValues(string $body, string $code): array
+    {
+        $nom = 'Non renseigné';
+        $statut = 'En cours';
+        $nif = 'NIF pas encore publié.';
+        $pay = 'Paiement : aucun reçu déclaré.';
+        if (preg_match('/Demandeur\s*:\s*(.+)/u', $body, $m)) {
+            $nom = trim($m[1]);
+        }
+        if (preg_match('/Statut\s*:\s*(.+)/u', $body, $m)) {
+            $statut = trim($m[1]);
+        }
+        if (preg_match('/NIF publié\s*:\s*(.+)/u', $body, $m)) {
+            $nif = 'NIF publié : ' . trim($m[1]);
+        } elseif (stripos($body, 'pas encore publié') !== false) {
+            $nif = 'NIF pas encore publié.';
+        }
+        if (preg_match('/Paiement\s*:\s*(.+)/u', $body, $m)) {
+            $pay = 'Paiement : ' . trim($m[1]);
+        }
+        return array(
+            self::nifTplParam($code, 'N-000-000'),
+            self::nifTplParam('Demande NIF trouvée.', 'Demande NIF trouvée.'),
+            self::nifTplParam($nom, 'Non renseigné'),
+            self::nifTplParam($statut, 'En cours'),
+            self::nifTplParam($nif, 'NIF pas encore publié.'),
+            self::nifTplParam($pay, 'Paiement : aucun reçu déclaré.'),
         );
-        if (is_array($header)) {
-            $interactive['header'] = $header;
+    }
+
+    private static function nifTemplateBody(): string
+    {
+        return "Voici ce que je trouve pour {{1}} :\n\n{{2}}\n\nDemandeur : {{3}}\n\nStatut : {{4}}\n\n{{5}}\n\n{{6}}\n\nChoisissez un bouton ci-dessous.";
+    }
+
+    private static function nifTemplateReady(): bool
+    {
+        $flag = dirname(__DIR__) . '/generated/pf-nif-tpl.status';
+        $cached = is_file($flag) ? trim((string) @file_get_contents($flag)) : '';
+        if ($cached === 'APPROVED') {
+            return true;
         }
+        if (!class_exists('MetaTemplateManager', false) && is_file(__DIR__ . '/MetaTemplateManager.php')) {
+            require_once __DIR__ . '/MetaTemplateManager.php';
+        }
+        if (!class_exists('MetaTemplateManager', false)) {
+            return false;
+        }
+        $pack = MetaTemplateManager::fetchTemplates(true);
+        if (empty($pack['ok'])) {
+            return false;
+        }
+        $status = '';
+        foreach ((array) ($pack['templates'] ?? array()) as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            if (MetaTemplateManager::snakeName((string) ($row['name'] ?? '')) !== 'pf_nif_dossier') {
+                continue;
+            }
+            $lang = strtolower((string) ($row['language'] ?? ''));
+            if ($lang !== '' && $lang !== 'fr') {
+                continue;
+            }
+            $status = strtoupper((string) ($row['status'] ?? ''));
+            break;
+        }
+        if ($status === '' || $status === 'REJECTED') {
+            $made = MetaTemplateManager::createTemplate(array(
+                'name' => 'pf_nif_dossier',
+                'category' => 'UTILITY',
+                'language' => 'fr',
+                'header_type' => 'IMAGE',
+                'header_url' => 'https://paisiblefly.com/menu-visa.jpeg',
+                'body' => self::nifTemplateBody(),
+                'buttons' => array(
+                    array(
+                        'type' => 'URL',
+                        'text' => 'Checking',
+                        'url' => 'https://paisiblefly.com/checking?code={{1}}',
+                        'example' => 'N-242-434',
+                    ),
+                    array(
+                        'type' => 'URL',
+                        'text' => 'Recherche NIF',
+                        'url' => 'https://paisiblefly.com/recherche-nif',
+                    ),
+                ),
+            ));
+            self::logKeyna('nif_tpl_create ' . (!empty($made['ok']) ? 'ok' : (string) ($made['error'] ?? '')));
+            $status = !empty($made['ok']) ? 'PENDING' : $status;
+        }
+        if ($status !== '') {
+            $dir = dirname($flag);
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0775, true);
+            }
+            @file_put_contents($flag, $status);
+        }
+        return $status === 'APPROVED';
+    }
+
+    /**
+     * Modèle Meta : photo + paragraphes + deux boutons URL.
+     *
+     * @param array{id:string,link:string} $img
+     * @return array{ok:bool,error:string,image?:bool}
+     */
+    private static function sendNifTemplate(
+        string $to,
+        string $body,
+        array $img,
+        string $checkingUrl,
+        string $searchUrl,
+        string $phoneId,
+        string $token,
+        string $code
+    ): array {
+        $node = self::nifImageNode($img);
+        if ($node === array()) {
+            return array('ok' => false, 'error' => 'nif_tpl_no_photo');
+        }
+        $vals = self::nifTemplateValues($body, $code);
+        $params = array();
+        foreach ($vals as $val) {
+            $params[] = array('type' => 'text', 'text' => $val);
+        }
+        $components = array(
+            array(
+                'type' => 'header',
+                'parameters' => array(array(
+                    'type' => 'image',
+                    'image' => $node,
+                )),
+            ),
+            array('type' => 'body', 'parameters' => $params),
+            array(
+                'type' => 'button',
+                'sub_type' => 'url',
+                'index' => '0',
+                'parameters' => array(array('type' => 'text', 'text' => $vals[0])),
+            ),
+        );
         try {
             $res = self::graphPost('/' . $phoneId . '/messages', array(
                 'messaging_product' => 'whatsapp',
                 'recipient_type' => 'individual',
                 'to' => $to,
-                'type' => 'interactive',
-                'interactive' => $interactive,
+                'type' => 'template',
+                'template' => array(
+                    'name' => 'pf_nif_dossier',
+                    'language' => array('code' => 'fr'),
+                    'components' => $components,
+                ),
             ), $token);
         } catch (Throwable $e) {
-            self::logKeyna('nif_block_fail ' . $e->getMessage());
-            if (is_array($header)) {
-                unset($interactive['header']);
-                try {
-                    $res = self::graphPost('/' . $phoneId . '/messages', array(
-                        'messaging_product' => 'whatsapp',
-                        'recipient_type' => 'individual',
-                        'to' => $to,
-                        'type' => 'interactive',
-                        'interactive' => $interactive,
-                    ), $token);
-                    $header = null;
-                } catch (Throwable $e2) {
-                    self::logKeyna('nif_block_fail_text ' . $e2->getMessage());
-                    return array('ok' => false, 'error' => $e2->getMessage());
-                }
-            } else {
-                return array('ok' => false, 'error' => $e->getMessage());
+            self::logKeyna('nif_tpl_fail ' . $e->getMessage());
+            $flag = dirname(__DIR__) . '/generated/pf-nif-tpl.status';
+            if (is_file($flag) && stripos($e->getMessage(), 'not approved') !== false) {
+                @file_put_contents($flag, 'PENDING');
             }
+            return array('ok' => false, 'error' => $e->getMessage());
         }
         if (empty($res['messages'][0]['id'])) {
-            return array('ok' => false, 'error' => 'nif_block_no_id');
+            return array('ok' => false, 'error' => 'nif_tpl_no_id');
         }
-        $meta = array(
+        $shown = "Voici ce que je trouve pour " . $vals[0] . " :\n\n"
+            . $vals[1] . "\n\nDemandeur : " . $vals[2] . "\n\nStatut : " . $vals[3] . "\n\n"
+            . $vals[4] . "\n\n" . $vals[5];
+        self::storeMessage($to, self::lineLabel($phoneId), $shown, 'out', array(), array(
             'phone_number_id' => $phoneId,
             'line_display' => self::lineLabel($phoneId),
             'id' => (string) ($res['messages'][0]['id'] ?? ''),
             'actor' => 'ai',
-            'buttons' => $buttons,
-        );
-        if (is_array($header) && $imageUrl !== '' && preg_match('#^https?://#i', $imageUrl)) {
-            $meta['media_kind'] = 'image';
-            $meta['media_url'] = $imageUrl;
+            'buttons' => array(
+                array('label' => 'Checking', 'url' => $checkingUrl),
+                array('label' => 'Recherche NIF', 'url' => $searchUrl),
+            ),
+            'media_kind' => 'image',
+            'media_url' => (string) ($img['link'] !== '' ? $img['link'] : $checkingUrl),
+        ));
+        self::logKeyna('nif_tpl_ok to=' . $to . ' code=' . $code);
+        return array('ok' => true, 'error' => '', 'image' => true);
+    }
+
+    /**
+     * Même message : texte, photo, et deux boutons qui ouvrent les liens.
+     *
+     * @param array{id:string,link:string} $img
+     * @return array{ok:bool,error:string,image?:bool}
+     */
+    private static function sendNifLinkCarousel(
+        string $to,
+        string $body,
+        array $img,
+        string $checkingUrl,
+        string $searchUrl,
+        string $phoneId,
+        string $token,
+        string $code,
+        string $imageUrl
+    ): array {
+        $node = self::nifImageNode($img);
+        if ($node === array()) {
+            return array('ok' => false, 'error' => 'nif_carousel_no_photo');
         }
-        self::storeMessage($to, self::lineLabel($phoneId), $body, 'out', array(), $meta);
-        self::logKeyna('nif_block_ok to=' . $to . ' code=' . $code . ' photo=' . (is_array($header) ? '1' : '0'));
-        return array('ok' => true, 'error' => '', 'image' => is_array($header));
+        $card = static function (int $index, string $label, string $url) use ($node): array {
+            return array(
+                'card_index' => $index,
+                'type' => 'cta_url',
+                'header' => array('type' => 'image', 'image' => $node),
+                'body' => array('text' => $label),
+                'action' => array(
+                    'name' => 'cta_url',
+                    'parameters' => array(
+                        'display_text' => $label,
+                        'url' => $url,
+                    ),
+                ),
+            );
+        };
+        $payload = array(
+            'messaging_product' => 'whatsapp',
+            'recipient_type' => 'individual',
+            'to' => $to,
+            'type' => 'interactive',
+            'interactive' => array(
+                'type' => 'carousel',
+                'body' => array('text' => $body),
+                'action' => array('cards' => array(
+                    $card(0, 'Checking', $checkingUrl),
+                    $card(1, 'Recherche NIF', $searchUrl),
+                )),
+            ),
+        );
+        try {
+            $res = self::graphPost('/' . $phoneId . '/messages', $payload, $token);
+        } catch (Throwable $e) {
+            self::logKeyna('nif_carousel_fail ' . $e->getMessage());
+            return array('ok' => false, 'error' => $e->getMessage());
+        }
+        if (empty($res['messages'][0]['id'])) {
+            return array('ok' => false, 'error' => 'nif_carousel_no_id');
+        }
+        self::storeMessage($to, self::lineLabel($phoneId), $body, 'out', array(), array(
+            'phone_number_id' => $phoneId,
+            'line_display' => self::lineLabel($phoneId),
+            'id' => (string) ($res['messages'][0]['id'] ?? ''),
+            'actor' => 'ai',
+            'buttons' => array(
+                array('label' => 'Checking', 'url' => $checkingUrl),
+                array('label' => 'Recherche NIF', 'url' => $searchUrl),
+            ),
+            'media_kind' => 'image',
+            'media_url' => $imageUrl !== '' ? $imageUrl : $checkingUrl,
+        ));
+        self::logKeyna('nif_carousel_ok to=' . $to . ' code=' . $code);
+        return array('ok' => true, 'error' => '', 'image' => true);
     }
 
     /**

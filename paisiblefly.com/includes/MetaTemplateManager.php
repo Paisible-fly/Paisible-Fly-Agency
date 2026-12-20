@@ -289,7 +289,13 @@ class MetaTemplateManager
                 if ($u === '' || !preg_match('#^https://#i', $u)) {
                     continue;
                 }
-                $btnsMeta[] = array('type' => 'URL', 'text' => $label, 'url' => $u);
+                $oneBtn = array('type' => 'URL', 'text' => $label, 'url' => $u);
+                if (strpos($u, '{{') !== false) {
+                    $sample = trim((string) ($b['example'] ?? 'N-242-434'));
+                    $sample = preg_replace('/\s+/', '', $sample) ?: 'N-242-434';
+                    $oneBtn['example'] = array($sample);
+                }
+                $btnsMeta[] = $oneBtn;
                 $btnsSave[] = array(
                     'type' => 'url',
                     'text' => $label,
