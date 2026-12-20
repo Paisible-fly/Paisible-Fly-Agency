@@ -1595,7 +1595,38 @@ if ($pageInteg === '') {
         agent: 'pub'
       };
     }
+    function offerTime(r) {
+      var t = Date.parse((r && (r.updated_at || r.created_at)) || '');
+      return isNaN(t) ? 0 : t;
+    }
+    function sortOffersNewestFirst() {
+      var decorated = offers.map(function (r, i) { return { r: r, i: i, t: offerTime(r) }; });
+      var any = decorated.some(function (d) { return d.t > 0; });
+      if (!any) decorated.reverse();
+      else decorated.sort(function (a, b) {
+        if (a.t !== b.t) return b.t - a.t;
+        return a.i - b.i;
+      });
+      var base = Date.now() - (decorated.length * 1000);
+      offers.length = 0;
+      decorated.forEach(function (d, pos) {
+        if (!offerTime(d.r)) d.r.updated_at = new Date(base + ((decorated.length - pos) * 1000)).toISOString();
+        offers.push(d.r);
+      });
+    }
+    function blankOfferForm() {
+      if (el('agentai-off-pick')) el('agentai-off-pick').value = '';
+      fillOffer(null);
+      if (el('agentai-off-file')) el('agentai-off-file').value = '';
+    }
+    function stampOffer(row, previous) {
+      var now = new Date().toISOString();
+      row.updated_at = now;
+      row.created_at = (previous && (previous.created_at || previous.updated_at)) || row.created_at || now;
+      return row;
+    }
     function refreshLists() {
+      sortOffersNewestFirst();
       fillSelect(el('agentai-ins-pick'), ins, '— Aucune encore —', function (r) { return r.title || 'Instruction'; });
       fillSelect(el('agentai-kb-pick'), kb, '— Aucune fiche —', function (r) { return (r.title || 'Fiche') + (r.category ? ' · ' + r.category : ''); });
       fillSelect(el('agentai-off-pick'), offers, '— Aucune offre —', offerTitle);
@@ -1737,10 +1768,11 @@ if ($pageInteg === '') {
     if (saveOfferBtn) saveOfferBtn.addEventListener('click', function () {
       try {
         var id = (el('agentai-off-pick') && el('agentai-off-pick').value) || '';
-        var row = collectOffer(id);
+        var previous = offers.filter(function (r) { return String(r.id) === String(id); })[0] || null;
+        var row = stampOffer(collectOffer(id), previous);
         if (!row.text && !row.promo_code) { flash('Ajoutez le code ou les informations de l’offre.', false); return; }
         addOrUpdate(offers, 'agentai-off-pick', row);
-        if (el('agentai-off-pick')) el('agentai-off-pick').value = row.id;
+        blankOfferForm();
         persistAll('Offre enregistrée.');
       } catch (err) {
         flash('Enregistrement impossible.', false);
@@ -1758,12 +1790,7 @@ if ($pageInteg === '') {
       fillOffer(null);
       persistAll('Offre retirée.');
     });
-    if (offers.length) {
-      if (el('agentai-off-pick')) el('agentai-off-pick').value = String(offers[0].id || '');
-      fillOffer(offers[0]);
-    } else {
-      fillOffer(null);
-    }
+    blankOfferForm();
     el('agentai-svc-add').addEventListener('click', function () {
       var title = (el('agentai-svc-title').value || '').trim();
       if (!title) return;
@@ -1800,10 +1827,12 @@ if ($pageInteg === '') {
     if (el('agentai-enabled')) el('agentai-enabled').addEventListener('change', syncToggle);
     el('agentai-save-all').addEventListener('click', function () {
       var id = (el('agentai-off-pick') && el('agentai-off-pick').value) || '';
-      var row = collectOffer(id);
+      var previous = offers.filter(function (r) { return String(r.id) === String(id); })[0] || null;
+      var row = stampOffer(collectOffer(id), previous);
       if (row.text || row.promo_code) {
         addOrUpdate(offers, 'agentai-off-pick', row);
         if (el('agentai-off-pick')) el('agentai-off-pick').value = row.id;
+        fillOffer(offers.filter(function (r) { return String(r.id) === String(row.id); })[0] || row);
       }
       persistAll('Agent AI enregistré.');
     });

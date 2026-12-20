@@ -2310,6 +2310,19 @@ PROMPT;
             };
             $dateDebut = trim((string) ($row['date_debut'] ?? $row['starts_at'] ?? $row['valid_from'] ?? $row['start_date'] ?? ''));
             $dateFin = trim((string) ($row['date_fin'] ?? $row['ends_at'] ?? $row['valid_until'] ?? $row['end_date'] ?? ''));
+            $keepWhen = static function ($value): string {
+                $s = trim((string) $value);
+                if ($s === '') {
+                    return '';
+                }
+                $ts = strtotime($s);
+                return $ts ? date('c', $ts) : '';
+            };
+            $createdAt = $keepWhen($row['created_at'] ?? '');
+            $updatedAt = $keepWhen($row['updated_at'] ?? '');
+            if ($updatedAt === '') {
+                $updatedAt = $createdAt;
+            }
             $out[] = [
                 'id' => $id,
                 'text' => $cut($text, 10000),
@@ -2329,7 +2342,30 @@ PROMPT;
                 'button_url' => trim((string) ($row['button_url'] ?? '')),
                 'date_debut' => $dateDebut,
                 'date_fin' => $dateFin,
+                'created_at' => $createdAt,
+                'updated_at' => $updatedAt,
             ];
+        }
+        $decorated = [];
+        $hasStamp = false;
+        foreach ($out as $i => $row) {
+            $stamp = strtotime((string) ($row['updated_at'] ?? '')) ?: 0;
+            if ($stamp > 0) {
+                $hasStamp = true;
+            }
+            $decorated[] = ['i' => $i, 't' => $stamp, 'row' => $row];
+        }
+        if ($hasStamp) {
+            usort($decorated, static function (array $a, array $b): int {
+                if ($a['t'] !== $b['t']) {
+                    return $b['t'] <=> $a['t'];
+                }
+                return $a['i'] <=> $b['i'];
+            });
+            $out = [];
+            foreach ($decorated as $item) {
+                $out[] = $item['row'];
+            }
         }
         return array_slice($out, 0, 200);
     }
