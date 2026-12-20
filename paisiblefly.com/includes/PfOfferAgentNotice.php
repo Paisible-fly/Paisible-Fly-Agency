@@ -7,6 +7,62 @@ declare(strict_types=1);
 
 final class PfOfferAgentNotice
 {
+    /** @var array{0:array,1:array,2:mixed}|null */
+    private static $queued = null;
+
+    /**
+     * Prépare l’avis et l’envoie après la réponse HTTP, pour que le bouton Enregistrer revienne tout de suite.
+     *
+     * @return array{queued:bool,message:string,targeted?:int}
+     */
+    public static function queueAfterResponse(array $before, array $after, $cfg = null): array
+    {
+        $changed = self::changedOffers($before, $after);
+        if ($changed === []) {
+            return array('queued' => false, 'message' => '');
+        }
+        $agents = self::eligibleAgents();
+        $n = count($agents);
+        if ($n === 0) {
+            return array(
+                'queued' => false,
+                'targeted' => 0,
+                'message' => 'Aucun agent actif avec un numéro WhatsApp.',
+            );
+        }
+        self::$queued = array($before, $after, $cfg);
+        static $hooked = false;
+        if (!$hooked) {
+            $hooked = true;
+            register_shutdown_function(array(__CLASS__, 'flushQueued'));
+        }
+        return array(
+            'queued' => true,
+            'targeted' => $n,
+            'message' => 'Les agents reçoivent l’avis sur WhatsApp (' . $n . ' ciblé' . ($n > 1 ? 's' : '') . ').',
+        );
+    }
+
+    public static function flushQueued(): void
+    {
+        $job = self::$queued;
+        self::$queued = null;
+        if (!is_array($job)) {
+            return;
+        }
+        if (function_exists('fastcgi_finish_request')) {
+            @fastcgi_finish_request();
+        } elseif (function_exists('litespeed_finish_request')) {
+            @litespeed_finish_request();
+        }
+        @ignore_user_abort(true);
+        @set_time_limit(180);
+        try {
+            self::afterOffersSaved($job[0], $job[1], $job[2] ?? null);
+        } catch (Throwable $e) {
+        }
+    }
+
     public static function afterOffersSaved(array $before, array $after, $cfg = null): array
     {
         $changed = self::changedOffers($before, $after);

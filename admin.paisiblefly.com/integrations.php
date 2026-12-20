@@ -674,7 +674,7 @@ $msUi = ($pageInteg === 'messenger') ? pf_integ_ms_public($root) : array();
 .wa-coex-beta{display:inline-block;margin-left:.35rem;background:#dcfce7;color:#15803d;border-radius:.35rem;padding:.08rem .35rem;font-size:.65rem;font-weight:900;letter-spacing:.04em;vertical-align:middle}
 .wa-coex-go{width:100%;margin-top:.35rem;border:0;background:#16a34a;color:#fff;border-radius:.85rem;padding:.85rem 1rem;font-weight:900;font-size:1rem;cursor:pointer}
 @media(max-width:900px){.wa-coex-grid{grid-template-columns:1fr}.wa-coex-helps{margin-left:0;width:100%}}
-.fb-toast-veil{position:fixed;inset:0;z-index:90;background:rgba(8,18,40,.48);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;padding:1.2rem}
+.fb-toast-veil{position:fixed;inset:0;z-index:5000;background:rgba(8,18,40,.48);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;padding:1.2rem}
 .fb-toast-veil.is-on{display:flex}
 .fb-toast{width:min(26rem,92vw);text-align:center;border-radius:1.35rem;padding:1.35rem 1.4rem;font-weight:800;color:#fff;box-shadow:0 24px 60px rgba(8,20,50,.35)}
 .fb-toast.is-load{background:linear-gradient(145deg,#0b3d6e,#16a34a)}
@@ -685,7 +685,7 @@ $msUi = ($pageInteg === 'messenger') ? pf_integ_ms_public($root) : array();
 .pf-api-toast-title{font-size:1.12rem;font-weight:900}
 .pf-api-toast-txt{margin:.45rem 0 0;font-size:.84rem;font-weight:650;line-height:1.45}
 .pf-api-bar{margin:1rem 0 0;height:.42rem;border-radius:999px;background:rgba(255,255,255,.22);overflow:hidden}
-.pf-api-bar>i{display:block;height:100%;width:0;border-radius:999px;background:#fff;animation:pfApiBar 5s linear forwards}
+.pf-api-bar>i{display:block;height:100%;width:40%;border-radius:999px;background:#fff;animation:pfApiBar 1.1s ease-in-out infinite}
 @keyframes pfApiSpin{to{transform:rotate(360deg)}}
 @keyframes pfApiBar{from{width:0}to{width:100%}}
 @media(max-width:820px){
@@ -739,6 +739,7 @@ $msUi = ($pageInteg === 'messenger') ? pf_integ_ms_public($root) : array();
 .aa-grid textarea{min-height:6.5rem;resize:vertical;font-weight:650}
 .aa-actions{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.65rem}
 .btn-save{display:inline-flex;align-items:center;gap:.4rem;border:0;background:#0b3d6e;color:#fff;border-radius:999px;padding:.52rem 1rem;font-weight:850;font-size:.84rem;cursor:pointer}
+.btn-save.is-busy{opacity:.7;pointer-events:none}
 .btn-fb{display:inline-flex;align-items:center;gap:.4rem;border:0;background:#2563eb;color:#fff;border-radius:999px;padding:.52rem 1rem;font-weight:850;font-size:.84rem;cursor:pointer}
 .aa-xfer{width:100%;display:flex;align-items:center;gap:.7rem;border:1px solid #bbf7d0;background:#fff;border-radius:.9rem;padding:.7rem .85rem;cursor:pointer;text-align:left;margin:0 0 .75rem}
 .aa-xfer.is-off{border-color:#e2e8f0;background:#f8fafc}
@@ -1460,27 +1461,37 @@ if ($pageInteg === '') {
   </div>
   <script>
   (function () {
-    var BOOT = <?= json_encode($a, JSON_UNESCAPED_UNICODE) ?>;
+    var BOOT = <?= json_encode($a, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS) ?: '{}' ?>;
     function el(id) { return document.getElementById(id); }
+    function openVeil() {
+      var veil = el('fb-toast-veil');
+      var box = el('fb-toast');
+      if (!veil || !box) return null;
+      veil.hidden = false;
+      veil.removeAttribute('hidden');
+      veil.classList.add('is-on');
+      return box;
+    }
+    function showLoading() {
+      if (window.__pfApiFlashT) { clearTimeout(window.__pfApiFlashT); window.__pfApiFlashT = 0; }
+      var box = openVeil();
+      if (!box) return;
+      box.className = 'fb-toast is-load';
+      box.innerHTML = '<div class="pf-api-spin"></div><div class="pf-api-toast-title">Enregistrement…</div><p class="pf-api-toast-txt">Veuillez patienter</p><div class="pf-api-bar"><i></i></div>';
+    }
     function flash(msg, ok) {
       var veil = el('fb-toast-veil');
       var box = el('fb-toast');
       if (!veil || !box) return;
       if (window.__pfApiFlashT) { clearTimeout(window.__pfApiFlashT); window.__pfApiFlashT = 0; }
       if (!msg) { veil.classList.remove('is-on'); veil.hidden = true; box.innerHTML = ''; return; }
-      function showCard(kind, title, text) {
-        box.className = 'fb-toast ' + kind;
-        box.innerHTML = '<div class="pf-api-toast-ico"><i class="fa-solid ' + (kind === 'err' ? 'fa-circle-xmark' : 'fa-circle-check') + '"></i></div>'
-          + '<div class="pf-api-toast-title"></div><p class="pf-api-toast-txt"></p>';
-        box.querySelector('.pf-api-toast-title').textContent = title;
-        box.querySelector('.pf-api-toast-txt').textContent = text;
-      }
-      veil.hidden = false;
-      veil.classList.add('is-on');
-      if (ok === false) { showCard('err', 'Échec', msg); return; }
-      box.className = 'fb-toast is-load';
-      box.innerHTML = '<div class="pf-api-spin"></div><div class="pf-api-toast-title">Enregistrement…</div><p class="pf-api-toast-txt">Veuillez patienter 5 secondes</p><div class="pf-api-bar"><i></i></div>';
-      window.__pfApiFlashT = setTimeout(function () { window.__pfApiFlashT = 0; showCard('ok', 'Enregistré avec succès', msg); }, 5000);
+      box = openVeil();
+      if (!box) return;
+      box.className = 'fb-toast ' + (ok === false ? 'err' : 'ok');
+      box.innerHTML = '<div class="pf-api-toast-ico"><i class="fa-solid ' + (ok === false ? 'fa-circle-xmark' : 'fa-circle-check') + '"></i></div>'
+        + '<div class="pf-api-toast-title"></div><p class="pf-api-toast-txt"></p>';
+      box.querySelector('.pf-api-toast-title').textContent = ok === false ? 'Échec' : 'Enregistré avec succès';
+      box.querySelector('.pf-api-toast-txt').textContent = msg;
     }
     var veil = el('fb-toast-veil');
     if (veil) veil.addEventListener('click', function (e) { if (e.target === veil) flash('', true); });
@@ -1492,7 +1503,11 @@ if ($pageInteg === '') {
         fd.append(k, typeof v === 'string' ? v : JSON.stringify(v));
       });
       return fetch('integrations.php?p=agentai', { method: 'POST', body: fd, credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
-        .then(function (r) { return r.json(); });
+        .then(function (r) { return r.text(); })
+        .then(function (t) {
+          try { return JSON.parse(t); }
+          catch (e) { throw new Error('json'); }
+        });
     }
     document.querySelectorAll('.agentai-block-toggle').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -1655,9 +1670,19 @@ if ($pageInteg === '') {
     });
     el('agentai-kb-del').addEventListener('click', function () { removeSel(kb, 'agentai-kb-pick'); el('agentai-kb-del').hidden = true; });
     var busy = false;
+    function setSaving(on) {
+      ['agentai-off-save', 'agentai-off-del', 'agentai-save-all'].forEach(function (id) {
+        var b = el(id);
+        if (!b) return;
+        b.disabled = !!on;
+        b.classList.toggle('is-busy', !!on);
+      });
+    }
     function persistAll(msg) {
       if (busy) return Promise.resolve();
       busy = true;
+      showLoading();
+      setSaving(true);
       return post({
         enabled: (el('agentai-enabled') && el('agentai-enabled').checked) ? '1' : '0',
         enabled_set: '1',
@@ -1676,9 +1701,16 @@ if ($pageInteg === '') {
         wa_team_group_chat_id: el('agentai-wa-team-group').value || '',
         allow_call_transfer: (xfer && xfer.getAttribute('aria-pressed') === 'true') ? '1' : '0'
       }).then(function (j) {
-        flash((j && j.message) || msg || (j && j.success ? 'Enregistré avec succès.' : 'Enregistrement impossible.'), !!(j && j.success !== false));
+        var ok = !!(j && j.success !== false);
+        flash((j && j.message) || msg || (ok ? 'Offre enregistrée.' : 'Enregistrement impossible.'), ok);
         return j;
-      }).catch(function () { flash('Erreur réseau.', false); }).then(function (j) { busy = false; return j; });
+      }).catch(function () {
+        flash('Erreur réseau. Réessayez.', false);
+      }).then(function (j) {
+        busy = false;
+        setSaving(false);
+        return j;
+      });
     }
     if (el('agentai-off-body')) el('agentai-off-body').addEventListener('input', countOff);
     if (el('agentai-off-gen')) el('agentai-off-gen').addEventListener('click', function () {
@@ -1701,13 +1733,18 @@ if ($pageInteg === '') {
           flash('Photo enregistrée.', true);
         }).catch(function () { flash('Erreur réseau.', false); });
     });
-    el('agentai-off-save').addEventListener('click', function () {
-      var id = (el('agentai-off-pick') && el('agentai-off-pick').value) || '';
-      var row = collectOffer(id);
-      if (!row.text && !row.promo_code) { flash('Ajoutez le code ou les informations de l’offre.', false); return; }
-      addOrUpdate(offers, 'agentai-off-pick', row);
-      if (el('agentai-off-pick')) el('agentai-off-pick').value = row.id;
-      persistAll('Offre enregistrée.');
+    var saveOfferBtn = el('agentai-off-save');
+    if (saveOfferBtn) saveOfferBtn.addEventListener('click', function () {
+      try {
+        var id = (el('agentai-off-pick') && el('agentai-off-pick').value) || '';
+        var row = collectOffer(id);
+        if (!row.text && !row.promo_code) { flash('Ajoutez le code ou les informations de l’offre.', false); return; }
+        addOrUpdate(offers, 'agentai-off-pick', row);
+        if (el('agentai-off-pick')) el('agentai-off-pick').value = row.id;
+        persistAll('Offre enregistrée.');
+      } catch (err) {
+        flash('Enregistrement impossible.', false);
+      }
     });
     el('agentai-off-add').addEventListener('click', function () {
       if (el('agentai-off-pick')) el('agentai-off-pick').value = '';

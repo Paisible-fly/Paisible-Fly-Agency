@@ -4703,11 +4703,12 @@ PROMPT;
                     require_once __DIR__ . '/PfOfferAgentNotice.php';
                 }
                 if (class_exists('PfOfferAgentNotice', false)) {
-                    $notice = PfOfferAgentNotice::afterOffersSaved(
+                    $notice = PfOfferAgentNotice::queueAfterResponse(
                         $offersBeforeNotice,
                         is_array($data['offers'] ?? null) ? $data['offers'] : [],
                         $cfg
                     );
+                    $st['message'] = 'Offre enregistrée.';
                     if (is_array($notice) && trim((string) ($notice['message'] ?? '')) !== '') {
                         $st['message'] .= ' ' . trim((string) $notice['message']);
                         $st['offer_whatsapp'] = $notice;
