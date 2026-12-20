@@ -455,26 +455,58 @@ class PfNifStore
             }
         }
 
-        /* WhatsApp : accusé de réception (+ PDF demande si généré) */
         try {
-            if (is_file(__DIR__ . '/PfWaNotify.php')) {
-                require_once __DIR__ . '/PfWaNotify.php';
-                if (class_exists('PfWaNotify', false)) {
-                    $phoneWa = trim((string) ($payload['telephone'] ?? ''));
-                    $nomWa = trim(implode(' ', array_filter([
-                        (string) ($payload['prenom'] ?? ''),
-                        (string) ($payload['nom'] ?? ''),
-                        (string) ($payload['postnom'] ?? ''),
-                    ])));
-                    if ($phoneWa !== '') {
-                        $pdfWa = (is_string($pdfPath) && $pdfPath !== '' && is_file($pdfPath)) ? $pdfPath : '';
-                        PfWaNotify::notifyFormAck($phoneWa, 'Demande NIF', $code, $nomWa, $pdfWa, null, 'nif|' . $code);
-                    }
-                }
-            }
+            self::notifyClientWhatsApp($code, $payload);
         } catch (Throwable $e) {
             /* non bloquant */
         }
+    }
+
+    /**
+     * Un seul message WhatsApp : texte et bouton « Vérifiez votre Nif ».
+     * @param array<string,mixed> $payload
+     */
+    private static function notifyClientWhatsApp(string $code, array $payload): void
+    {
+        $phone = self::waDigits((string) ($payload['telephone'] ?? ''));
+        if ($phone === '' || !preg_match('/^N-\d{3}-\d{3}$/', $code)) {
+            return;
+        }
+        $wa = __DIR__ . '/PfWhatsAppMeta.php';
+        if (!is_file($wa)) {
+            return;
+        }
+        require_once $wa;
+        if (!class_exists('PfWhatsAppMeta', false) || !method_exists('PfWhatsAppMeta', 'sendSelectionNotice')) {
+            return;
+        }
+        $hour = (int) (new DateTimeImmutable('now', new DateTimeZone('Africa/Kinshasa')))->format('G');
+        $hello = ($hour >= 18 || $hour < 5) ? 'Bonsoir' : 'Bonjour';
+        $body = $hello . ', votre formulaire de demande NIF a été bien envoyé. Une fois que son statut passe en cours, nous allons vous informer. Votre numéro NIF sera disponible dans 24 h.'
+            . "\n\nCode : " . $code;
+        $url = 'https://paisiblefly.com/checking?code=' . rawurlencode($code);
+        PfWhatsAppMeta::sendSelectionNotice($phone, $body, $url, '', 'Vérifiez votre Nif');
+    }
+
+    /** Numéro local RDC (9 chiffres ou 0 + 9) → 243. Un numéro déjà international est gardé. */
+    private static function waDigits(string $raw): string
+    {
+        $digits = preg_replace('/\D+/', '', $raw) ?? '';
+        if (strpos($digits, '00') === 0) {
+            $digits = substr($digits, 2);
+        }
+        if ($digits === '') {
+            return '';
+        }
+        if (strlen($digits) === 10 && $digits[0] === '0') {
+            $digits = '243' . substr($digits, 1);
+        } elseif (strlen($digits) === 9) {
+            $digits = '243' . $digits;
+        }
+        if (strlen($digits) < 8 || strlen($digits) > 15) {
+            return '';
+        }
+        return $digits;
     }
 
     /**
