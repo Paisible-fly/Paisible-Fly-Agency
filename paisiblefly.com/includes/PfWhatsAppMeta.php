@@ -2411,12 +2411,104 @@ class PfWhatsAppMeta
             return array('ok' => false, 'error' => 'token', 'phone_number_id' => '');
         }
         $button = trim($button) !== '' ? trim($button) : 'Savoir de l\'offre';
-        $res = self::sendOfferCardWithButton($to, $phoneId, $token, $body, '', trim($imageUrl), $payload, $button);
+        $res = self::sendOneOfferNotice($to, $phoneId, $token, $body, trim($imageUrl), $payload, $button);
         return array(
             'ok' => !empty($res['ok']),
             'error' => (string) ($res['error'] ?? ''),
             'phone_number_id' => $phoneId,
         );
+    }
+
+    /**
+     * Un seul message WhatsApp pour l’avis agent : photo et texte ensemble.
+     * Pas d’image puis une seconde copie du même texte.
+     *
+     * @return array{ok:bool,error:string}
+     */
+    private static function sendOneOfferNotice(
+        string $to,
+        string $phoneId,
+        string $token,
+        string $body,
+        string $imageUrl,
+        string $payload,
+        string $button
+    ): array {
+        $body = trim($body);
+        $blen = function_exists('mb_strlen') ? mb_strlen($body, 'UTF-8') : strlen($body);
+        if ($blen > 1024) {
+            $body = function_exists('mb_substr') ? mb_substr($body, 0, 1024, 'UTF-8') : substr($body, 0, 1024);
+        }
+        $payload = substr(trim($payload), 0, 256);
+        $button = self::clipButtonLabel($button !== '' ? $button : 'Savoir de l\'offre');
+        $imageUrl = (preg_match('#^https://#i', $imageUrl)) ? $imageUrl : '';
+        $headers = array();
+        if ($imageUrl !== '') {
+            $headers[] = array('type' => 'image', 'image' => array('link' => $imageUrl));
+        }
+        $headers[] = null;
+        $lastErr = '';
+        foreach ($headers as $header) {
+            $interactive = array(
+                'type' => 'button',
+                'body' => array('text' => $body),
+                'action' => array(
+                    'buttons' => array(
+                        array(
+                            'type' => 'reply',
+                            'reply' => array(
+                                'id' => $payload,
+                                'title' => $button,
+                            ),
+                        ),
+                    ),
+                ),
+            );
+            if (is_array($header)) {
+                $interactive['header'] = $header;
+            }
+            try {
+                $res = self::graphPost('/' . $phoneId . '/messages', array(
+                    'messaging_product' => 'whatsapp',
+                    'recipient_type' => 'individual',
+                    'to' => $to,
+                    'type' => 'interactive',
+                    'interactive' => $interactive,
+                ), $token);
+            } catch (Throwable $e) {
+                $lastErr = $e->getMessage();
+                self::logKeyna('offer_notice_fail ' . $lastErr);
+                if (stripos($lastErr, 'curl_') === 0) {
+                    break;
+                }
+                continue;
+            }
+            if (!empty($res['messages'][0]['id'])) {
+                self::storeMessage($to, self::lineLabel($phoneId), $body . "\n[WA_CARDS:" . $payload . ']', 'out', array(), array(
+                    'phone_number_id' => $phoneId,
+                    'line_display' => self::lineLabel($phoneId),
+                    'id' => (string) ($res['messages'][0]['id'] ?? ''),
+                    'actor' => 'ai',
+                    'buttons' => array(array('id' => $payload, 'title' => $button)),
+                ));
+                return array('ok' => true, 'error' => '');
+            }
+        }
+        if ($imageUrl !== '') {
+            $img = self::sendImageMessage($to, $phoneId, $token, '', $imageUrl, $body);
+            if (!empty($img['ok'])) {
+                return array('ok' => true, 'error' => '');
+            }
+            if (($img['error'] ?? '') !== '') {
+                $lastErr = (string) $img['error'];
+            }
+        }
+        $text = self::sendText($to, $body, null, $phoneId);
+        if (!empty($text['ok'])) {
+            return array('ok' => true, 'error' => '');
+        }
+        $err = trim((string) ($text['error'] ?? ''));
+        return array('ok' => false, 'error' => $err !== '' ? $err : ($lastErr !== '' ? $lastErr : 'offer_notice_fail'));
     }
 
     /**

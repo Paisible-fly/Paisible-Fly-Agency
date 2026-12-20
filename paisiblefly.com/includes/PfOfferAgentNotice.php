@@ -98,9 +98,16 @@ final class PfOfferAgentNotice
         foreach ($changed as $offer) {
             $code = (string) $offer['promo_code'];
             $fp = (string) $offer['_fp'];
+            $seenPhones = array();
             foreach ($agents as $agent) {
                 $agentCode = (string) $agent['code'];
-                if (self::alreadySent($code, $agentCode, $fp)) {
+                $phone = (string) $agent['phone'];
+                if ($phone === '' || isset($seenPhones[$phone])) {
+                    $skipped++;
+                    continue;
+                }
+                $seenPhones[$phone] = true;
+                if (!self::claimSend($code, $agentCode, $phone, $fp)) {
                     $skipped++;
                     continue;
                 }
@@ -136,11 +143,12 @@ final class PfOfferAgentNotice
                 } else {
                     $failed++;
                 }
-                self::rememberSend(array(
+                self::finishSend($code, $phone, $fp, array(
                     'offre_id' => (string) ($offer['id'] ?? ''),
                     'agent_id' => $agentCode,
                     'agent_code' => $agentCode,
                     'code_offre' => $code,
+                    'phone' => $phone,
                     'fingerprint' => $fp,
                     'status' => $ok ? 'sent' : 'failed',
                     'error' => $ok ? '' : substr((string) ($result['error'] ?? ''), 0, 300),
@@ -552,28 +560,82 @@ final class PfOfferAgentNotice
         return preg_match('#^https://#i', $url) ? $url : '';
     }
 
-    private static function alreadySent(string $code, string $agentCode, string $fp): bool
+    /**
+     * Réserve l’envoi avant l’appel Meta. Un second passage (double enregistrement
+     * ou le même numéro sur deux fiches agent) ne renvoie pas le même avis.
+     */
+    private static function claimSend(string $code, string $agentCode, string $phone, string $fp): bool
     {
-        $box = self::readJson(self::historyPath());
-        $rows = is_array($box['sends'] ?? null) ? $box['sends'] : array();
-        foreach ($rows as $row) {
-            if (!is_array($row)) {
-                continue;
-            }
-            if ((string) ($row['code_offre'] ?? '') === $code
-                && (string) ($row['agent_code'] ?? '') === $agentCode
-                && (string) ($row['fingerprint'] ?? '') === $fp
-                && (string) ($row['status'] ?? '') === 'sent') {
+        $path = self::historyPath();
+        $dir = dirname($path);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        $fh = @fopen($path, 'c+');
+        if ($fh === false) {
+            return true;
+        }
+        try {
+            if (!flock($fh, LOCK_EX)) {
                 return true;
             }
+            $raw = stream_get_contents($fh);
+            $box = json_decode(is_string($raw) ? $raw : '', true);
+            if (!is_array($box)) {
+                $box = array('sends' => array());
+            }
+            if (!isset($box['sends']) || !is_array($box['sends'])) {
+                $box['sends'] = array();
+            }
+            $now = time();
+            foreach ($box['sends'] as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                if ((string) ($row['code_offre'] ?? '') !== $code || (string) ($row['fingerprint'] ?? '') !== $fp) {
+                    continue;
+                }
+                $rowPhone = (string) ($row['phone'] ?? '');
+                $same = ($rowPhone !== '' && $rowPhone === $phone)
+                    || (string) ($row['agent_code'] ?? '') === $agentCode;
+                if (!$same) {
+                    continue;
+                }
+                $status = (string) ($row['status'] ?? '');
+                if ($status === 'sent') {
+                    return false;
+                }
+                if ($status === 'sending') {
+                    $ts = strtotime((string) ($row['sent_at'] ?? '')) ?: 0;
+                    if ($ts > 0 && ($now - $ts) < 180) {
+                        return false;
+                    }
+                }
+            }
+            $box['sends'][] = array(
+                'agent_id' => $agentCode,
+                'agent_code' => $agentCode,
+                'code_offre' => $code,
+                'phone' => $phone,
+                'fingerprint' => $fp,
+                'status' => 'sending',
+                'sent_at' => date('c'),
+            );
+            if (count($box['sends']) > 4000) {
+                $box['sends'] = array_slice($box['sends'], -4000);
+            }
+            self::writeLocked($fh, $box);
+            return true;
+        } finally {
+            flock($fh, LOCK_UN);
+            fclose($fh);
         }
-        return false;
     }
 
     /**
      * @param array<string,mixed> $row
      */
-    private static function rememberSend(array $row): void
+    private static function finishSend(string $code, string $phone, string $fp, array $row): void
     {
         $path = self::historyPath();
         $dir = dirname($path);
@@ -596,7 +658,24 @@ final class PfOfferAgentNotice
             if (!isset($box['sends']) || !is_array($box['sends'])) {
                 $box['sends'] = array();
             }
-            $box['sends'][] = $row;
+            $found = false;
+            for ($i = count($box['sends']) - 1; $i >= 0; $i--) {
+                $prev = $box['sends'][$i];
+                if (!is_array($prev)) {
+                    continue;
+                }
+                if ((string) ($prev['code_offre'] ?? '') === $code
+                    && (string) ($prev['phone'] ?? '') === $phone
+                    && (string) ($prev['fingerprint'] ?? '') === $fp
+                    && (string) ($prev['status'] ?? '') === 'sending') {
+                    $box['sends'][$i] = $row;
+                    $found = true;
+                    break;
+                }
+            }
+            if (!$found) {
+                $box['sends'][] = $row;
+            }
             if (count($box['sends']) > 4000) {
                 $box['sends'] = array_slice($box['sends'], -4000);
             }
