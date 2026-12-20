@@ -1193,8 +1193,8 @@ if (is_file($pfLoaderFile)) {
   .sv-bars i:nth-child(odd){transform:scaleY(.45)}
   .sv-bars i:nth-child(even){transform:scaleY(.85)}
 }
-.sv-donut{width:58px;height:58px;border-radius:50%;background:conic-gradient(#ff4fd8 0 28%,#8af4ff 28% 52%,#7dffb2 52% 74%,#3a3148 74% 100%);box-shadow:0 0 16px rgba(255,79,216,.55);position:relative;animation:sv-spin 3.2s linear infinite,sv-notes 2.2s ease-in-out infinite}
-@keyframes sv-notes{0%,100%{box-shadow:0 0 14px rgba(255,79,216,.5)}50%{box-shadow:0 0 26px rgba(138,244,255,.85)}}
+.sv-donut{width:58px;height:58px;border-radius:50%;background:conic-gradient(#ff4fd8 0 74%,#3a3148 74% 100%);box-shadow:0 0 16px rgba(255,79,216,.55);position:relative;animation:sv-spin 3.2s linear infinite,sv-notes 2.2s ease-in-out infinite}
+@keyframes sv-notes{0%,100%{box-shadow:0 0 14px rgba(255,79,216,.45)}50%{box-shadow:0 0 24px rgba(255,79,216,.85)}}
 .sv-donut::after{content:'';position:absolute;inset:9px;border-radius:50%;background:#1a2133}
 .sv-all{position:absolute;right:-58px;top:50%;transform:translateY(-50%);width:78px;min-height:92px;border:0;border-radius:22px;background:linear-gradient(180deg,#ddd2ff,#c4b4f6);color:#6d5cae;box-shadow:0 14px 26px rgba(120,100,190,.22);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35rem;font:inherit;font-size:.58rem;font-weight:800;letter-spacing:.06em;line-height:1.15;cursor:pointer}
 .sv-all i{font-size:1.15rem}
