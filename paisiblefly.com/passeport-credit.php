@@ -66,6 +66,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
     }
     $data['email'] = $email;
+    require_once __DIR__ . '/includes/pf-dial-widget.php';
+    try {
+        $data['telephone'] = pf_dial_normalize($data, 'telephone');
+    } catch (RuntimeException $e) {
+        echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
     $loc = (string) ($data['localisation'] ?? '');
     $price = PfPasseportCreditStore::priceFor('credit', $loc);
     $data['prix_service'] = $price;
@@ -739,6 +746,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             .form-body { padding: 16px 12px 20px; }
         }
     </style>
+<?php require_once __DIR__ . '/includes/pf-dial-widget.php'; pf_dial_css(); ?>
 </head>
 <body class="<?= ($pfInIframe || $pfWorkEmbed) ? 'in-iframe' : '' ?><?= $pfWorkEmbed ? ' is-work-embed' : '' ?>">
 <?php
@@ -1091,7 +1099,7 @@ if ($pfWorkEmbed && $pfCreditAgent !== '') {
                     </div>
                     <div class="input-group">
                         <label for="telephone" class="required">Téléphone</label>
-                        <input type="tel" id="telephone" name="telephone" placeholder="+243 84 444 4486" required>
+                        <?php pf_dial_field('telephone', 'telephone', array('required' => true)); ?>
                     </div>
                     <div class="input-group">
                         <label for="pays-residence" class="required">Pays de résidence</label>
@@ -1294,6 +1302,7 @@ document.addEventListener('DOMContentLoaded', function () {
             inp.style.borderColor = ok ? '' : 'var(--danger)';
             if (!ok) valid = false;
         });
+        if (step.querySelector('[data-pf-dial]') && window.pfDialOk && !window.pfDialOk(true)) valid = false;
         if (idx === 0) {
             const email = document.getElementById('email');
             const ce = document.getElementById('confirm-email');
@@ -1778,5 +1787,6 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 <script src="/assets/js/pf-visitors.js?v=20260802v" defer></script>
+<?php pf_dial_script(); ?>
 </body>
 </html>

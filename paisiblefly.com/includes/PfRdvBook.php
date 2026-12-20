@@ -315,6 +315,22 @@ class PfRdvBook
         $nom = trim((string) ($input['nom'] ?? ''));
         $email = strtolower(trim((string) ($input['email'] ?? '')));
         $telephone = trim((string) ($input['telephone'] ?? ''));
+        $dial = trim((string) ($input['dial'] ?? ''));
+        $dialIso = strtoupper(trim((string) ($input['dial_iso'] ?? '')));
+        if ($dial !== '' && $dialIso !== '') {
+            $dialLib = __DIR__ . '/PfDialCodes.php';
+            if (is_file($dialLib)) {
+                require_once $dialLib;
+            }
+            if (!class_exists('PfDialCodes', false)) {
+                return ['success' => false, 'message' => 'Choisissez l’indicatif du pays dans la liste.'];
+            }
+            try {
+                $telephone = PfDialCodes::phone($telephone, $dial, $dialIso);
+            } catch (RuntimeException $e) {
+                return ['success' => false, 'message' => $e->getMessage()];
+            }
+        }
         $objet = trim((string) ($input['objet'] ?? ''));
         $objetAutre = trim((string) ($input['objet_autre'] ?? ''));
         $dateRdv = trim((string) ($input['date_rdv'] ?? ''));

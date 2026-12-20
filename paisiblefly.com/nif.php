@@ -66,6 +66,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $province = $autre;
         }
     }
+    require_once __DIR__ . '/includes/pf-dial-widget.php';
+    try {
+        $telephone = pf_dial_normalize($_POST, 'Telephone');
+    } catch (RuntimeException $e) {
+        $fail($e->getMessage());
+    }
     $paid = (string) ($_POST['frais_paye'] ?? '') === '1';
     $payload = [
         'nom' => $nom,
@@ -73,7 +79,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         'prenom' => $prenom,
         'sexe' => trim((string) ($_POST['Sexe'] ?? '')),
         'email' => $email,
-        'telephone' => trim((string) ($_POST['Telephone'] ?? '')),
+        'telephone' => $telephone,
         'lieu_naissance' => trim((string) ($_POST['LieuNaissance'] ?? '')),
         'date_naissance' => trim((string) ($_POST['DateNaissance'] ?? '')),
         'etat_civil' => trim((string) ($_POST['EtatCivil'] ?? '')),
@@ -790,8 +796,12 @@ if ($pfWorkEmbed && $pfAgentCode !== '') {
             <input type="email" name="Email" value="" required autocomplete="email" inputmode="email" />
           </div>
           <div class="field">
-            <label>Téléphone <span class="req">*</span></label>
-            <input type="tel" name="Telephone" value="" required autocomplete="tel" inputmode="tel" />
+            <label for="Telephone">Téléphone <span class="req">*</span></label>
+            <?php
+            require_once __DIR__ . '/includes/pf-dial-widget.php';
+            pf_dial_css();
+            pf_dial_field('Telephone', 'Telephone', array('required' => true));
+            ?>
           </div>
           <div class="field">
             <label>Lieu de naissance <span class="req">*</span></label>
@@ -1157,6 +1167,7 @@ window.addEventListener('DOMContentLoaded', function () {
         if (typeof form.reportValidity === 'function') form.reportValidity();
         return;
       }
+      if (window.pfDialOk && !window.pfDialOk(true)) return;
       openPayModal();
     });
   }
@@ -1203,5 +1214,7 @@ document.addEventListener('DOMContentLoaded', function () {
     reader.readAsDataURL(file);
   });
 });
-</script></body>
+</script>
+<?php pf_dial_script(); ?>
+</body>
 </html>

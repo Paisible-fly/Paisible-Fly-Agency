@@ -54,7 +54,13 @@ function pf_passeport_standard_handle_submit(array $post, ?array $files = null):
     $postNom = $f('post-nom');
     $prenom = $f('prenom');
     $email = $f('email');
-    $telephone = $f('telephone');
+    try {
+        require_once __DIR__ . '/pf-dial-widget.php';
+        $telephonePlain = pf_dial_normalize($post, 'telephone');
+    } catch (RuntimeException $e) {
+        return ['success' => false, 'message' => $e->getMessage()];
+    }
+    $telephone = $telephonePlain;
     $nif = $f('nif');
     $requestType = $f('request-type');
     $docType = $f('doc-type');
@@ -89,7 +95,7 @@ function pf_passeport_standard_handle_submit(array $post, ?array $files = null):
     ];
     $payloadAll = [];
     foreach ($keys as $k) {
-        $payloadAll[$k] = $raw($k);
+        $payloadAll[$k] = ($k === 'telephone') ? $telephonePlain : $raw($k);
     }
     if (($payloadAll['contact-email'] ?? '') === '') {
         $payloadAll['contact-email'] = $emailRaw;
@@ -199,7 +205,7 @@ function pf_passeport_standard_handle_submit(array $post, ?array $files = null):
         'adresse-residence' => 'Adresse',
     ];
     foreach ($labels as $k => $lab) {
-        $agencyRows .= $row($lab, $f($k));
+        $agencyRows .= $row($lab, $k === 'telephone' ? htmlspecialchars($telephonePlain, ENT_QUOTES, 'UTF-8') : $f($k));
     }
 
     $agencyBody = '<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;background:#f1f5f9;padding:24px;">'

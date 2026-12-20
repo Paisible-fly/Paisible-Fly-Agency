@@ -268,6 +268,7 @@ $pfShowHours = !$pfSuccess && $pfError === '';
       .address,.rule,.code-info p{font-size:12px}
     }
   </style>
+<?php require_once __DIR__ . '/includes/pf-dial-widget.php'; pf_dial_css(); ?>
 </head>
 <body class="<?= $pfInIframe ? 'in-iframe' : '' ?><?= $pfSuccess ? ' is-success' : ($pfShowHours ? ' is-hours' : '') ?>">
 <?php if ($pfShowHours) { ?>
@@ -370,8 +371,12 @@ $pfShowHours = !$pfSuccess && $pfError === '';
             <span class="err-hint" id="emailErr">Cette adresse e-mail n’est pas valide. Corrigez-la avant d’envoyer.</span>
           </div>
           <div class="field">
-            <label><i class="fa fa-phone" style="color:#f57c00"></i> Téléphone <span class="req">*</span></label>
-            <input type="tel" name="telephone" id="telephone" required autocomplete="tel" placeholder="+243 …" value="<?= htmlspecialchars($pfOld['telephone'], ENT_QUOTES, 'UTF-8') ?>"<?= ($pfWorkEmbed && $pfOld['telephone'] !== '') ? ' readonly' : '' ?>>
+            <label for="telephone"><i class="fa fa-phone" style="color:#f57c00"></i> Téléphone <span class="req">*</span></label>
+            <?php pf_dial_field('telephone', 'telephone', array(
+                'required' => true,
+                'value' => $pfOld['telephone'],
+                'readonly' => ($pfWorkEmbed && $pfOld['telephone'] !== ''),
+            )); ?>
             <span class="err-hint" id="telErr">Le téléphone est obligatoire (numéro valide).</span>
           </div>
           <?php if ($pfWorkEmbed) { ?>
@@ -804,12 +809,12 @@ document.getElementById('rdvForm').addEventListener('submit', function (e) {
     objetOk = !!(objetAutre && String(objetAutre.value || '').trim());
   }
   var nomOk = nomEl && String(nomEl.value || '').trim().length >= 2;
-  var telOk = telEl && isValidPhone(telEl.value);
+  var telOk = window.pfDialOk ? window.pfDialOk(true) : (telEl && isValidPhone(telEl.value));
   var email = emailEl ? emailEl.value : '';
   var mailOk = isValidEmail(email);
   setFieldErr('objetErr', !objetOk);
   setFieldErr('nomErr', !nomOk);
-  setFieldErr('telErr', !telOk);
+  setFieldErr('telErr', window.pfDialOk ? false : !telOk);
   if (!objetOk) {
     e.preventDefault();
     if (objetSel && objetSel.value === 'autre' && objetAutre) objetAutre.focus();
@@ -977,5 +982,6 @@ if (dupClose) {
 })();
 </script>
 <script src="/assets/js/pf-visitors.js?v=20260802v" defer></script>
+<?php pf_dial_script(); ?>
 </body>
 </html>

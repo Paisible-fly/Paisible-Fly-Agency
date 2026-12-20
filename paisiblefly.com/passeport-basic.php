@@ -739,6 +739,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !empty($_POST)) {
             .form-body { padding: 16px 12px 20px; }
         }
     </style>
+<?php require_once __DIR__ . '/includes/pf-dial-widget.php'; pf_dial_css(); ?>
 </head>
 <body class="<?= $pfInIframe ? 'in-iframe' : '' ?>">
 
@@ -1086,7 +1087,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !empty($_POST)) {
                     </div>
                     <div class="input-group">
                         <label for="telephone" class="required">Téléphone</label>
-                        <input type="tel" id="telephone" name="telephone" placeholder="+243 84 444 4486" required>
+                        <?php pf_dial_field('telephone', 'telephone', array('required' => true)); ?>
                     </div>
                     <div class="input-group">
                         <label for="pays-residence" class="required">Pays de résidence</label>
@@ -1289,6 +1290,7 @@ document.addEventListener('DOMContentLoaded', function () {
             inp.style.borderColor = ok ? '' : 'var(--danger)';
             if (!ok) valid = false;
         });
+        if (step.querySelector('[data-pf-dial]') && window.pfDialOk && !window.pfDialOk(true)) valid = false;
         if (idx === 0) {
             const email = document.getElementById('email');
             const ce = document.getElementById('confirm-email');
@@ -1773,5 +1775,6 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 <?php require __DIR__ . '/includes/pf-visitors-snippet.php'; ?>
+<?php pf_dial_script(); ?>
 </body>
 </html>
