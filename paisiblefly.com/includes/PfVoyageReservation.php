@@ -588,24 +588,20 @@ class PfVoyageReservation
     public static function handle(array $post, array $files): array
     {
         $nom = trim((string) ($post['nom'] ?? ''));
-        $telephone = trim((string) ($post['telephone'] ?? ''));
         $dial = trim((string) ($post['dial'] ?? '+243'));
+        $iso = strtoupper(trim((string) ($post['dial_iso'] ?? 'CD')));
         $local = trim((string) ($post['telephone_local'] ?? ''));
-        if ($local !== '' || $telephone === '') {
-            if (is_file(__DIR__ . '/PfEspaceUsers.php')) {
-                require_once __DIR__ . '/PfEspaceUsers.php';
-            }
-            if (class_exists('PfEspaceUsers', false)) {
-                $telephone = PfEspaceUsers::composePhone($local !== '' ? $local : $telephone, $dial !== '' ? $dial : '+243');
-            } else {
-                $d = preg_replace('/[^\d+]/', '', $dial);
-                if ($d === '' || strpos($d, '+') !== 0) {
-                    $d = '+243';
-                }
-                $num = preg_replace('/\D/', '', $local !== '' ? $local : $telephone);
-                $num = ltrim((string) $num, '0');
-                $telephone = $num === '' ? '' : ($d . $num);
-            }
+        $rawTel = $local !== '' ? $local : trim((string) ($post['telephone'] ?? ''));
+        if (!class_exists('PfDialCodes', false) && is_file(__DIR__ . '/PfDialCodes.php')) {
+            require_once __DIR__ . '/PfDialCodes.php';
+        }
+        if (!class_exists('PfDialCodes', false)) {
+            throw new InvalidArgumentException('Choisissez l’indicatif du pays dans la liste.');
+        }
+        try {
+            $telephone = PfDialCodes::phone($rawTel, $dial !== '' ? $dial : '+243', $iso !== '' ? $iso : 'CD');
+        } catch (RuntimeException $e) {
+            throw new InvalidArgumentException($e->getMessage());
         }
         $email = strtolower(trim((string) ($post['email'] ?? '')));
         $adresse = trim((string) ($post['adresse'] ?? ''));

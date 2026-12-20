@@ -70,6 +70,7 @@ if (!$pfInIframe && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
 
 $success = false;
 $error = false;
+$errorText = '';
 $reservationId = '';
 $dlToken = '';
 
@@ -93,6 +94,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
         }
     } catch (Throwable $e) {
         $error = true;
+        if ($e instanceof InvalidArgumentException || $e instanceof RuntimeException) {
+            $errorText = $e->getMessage();
+        }
     }
 }
 
@@ -103,6 +107,17 @@ $v = static function (string $k): string {
 $dests = PfVoyageReservation::destinations();
 $offres = PfVoyageReservation::keynaOffers();
 $codeInit = $v('reservation_code') !== '' ? $v('reservation_code') : PfVoyageReservation::generateCode();
+$pfDials = array();
+foreach (PfDialCodes::all() as $c) {
+    if (!is_array($c)) {
+        continue;
+    }
+    $n = PfDialCodes::national((string) ($c['iso'] ?? ''));
+    $c['min'] = $n['min'];
+    $c['max'] = $n['max'];
+    $c['drop0'] = $n['drop0'];
+    $pfDials[] = $c;
+}
 $cp = (string) ($_POST['pays'] ?? '');
 $visas = ['Visiteur', 'Maladie', 'Etudes', 'Tourisme', 'Immigration', 'Regroupement familliale'];
 $fraisPayload = PfVoyageReservation::dossierFeesPayload();
@@ -352,6 +367,9 @@ if (!is_string($fraisJson)) {
       display: inline-block; vertical-align: middle; box-shadow: 0 0 0 1px rgba(0,0,0,.08);
     }
     .dial-list img { flex: 0 0 22px; }
+    .tel-note { margin: 6px 0 0; color: #64748b; font-size: 0.75rem; line-height: 1.4; }
+    .tel-note.is-bad { color: #b91c1c; font-weight: 700; }
+    #tel-num.is-bad { border-color: #f87171; }
   </style>
 </head>
 <body class="<?= !empty($success) ? 'pf-thanks-body px-4' : 'py-3 px-4' ?><?= !empty($pfWorkEmbed) ? ' is-work-embed' : '' ?>">
@@ -369,7 +387,7 @@ if (!empty($pfWorkEmbed) && $pfVoyAgent !== '' && empty($success)) {
 
   <?php if ($error): ?>
   <div class="mb-6 p-4 border-l-4 border-red-400 bg-red-50 bg-opacity-90 text-red-700 text-sm rounded animate-slide-in">
-    Une erreur est survenue. Vérifiez les champs, puis réessayez.
+    <?= $errorText !== '' ? htmlspecialchars($errorText, ENT_QUOTES, 'UTF-8') : 'Une erreur est survenue. Vérifiez les champs, puis réessayez.' ?>
   </div>
   <?php endif; ?>
 
@@ -532,12 +550,12 @@ if (!empty($pfWorkEmbed) && $pfVoyAgent !== '' && empty($success)) {
                 </div>
               </div>
               <input type="tel" name="telephone_local" id="tel-num" class="tel-num field px-3 py-2.5 border border-gray-300 text-sm"
-                value="<?= $v('telephone_local') ?>" placeholder="Numéro sans indicatif" inputmode="tel" autocomplete="tel-national" required>
+                value="<?= $v('telephone_local') ?>" placeholder="996372328" inputmode="numeric" autocomplete="tel-national" maxlength="18" required>
               <input type="hidden" name="dial" id="su-dial" value="<?= htmlspecialchars($v('dial') !== '' ? $v('dial') : '+243', ENT_QUOTES, 'UTF-8') ?>">
               <input type="hidden" name="dial_iso" id="dial-iso" value="<?= htmlspecialchars($v('dial_iso') !== '' ? $v('dial_iso') : 'CD', ENT_QUOTES, 'UTF-8') ?>">
               <input type="hidden" name="telephone" id="telephone" value="">
             </div>
-            <p id="telephoneError" class="err hidden">Obligatoire.</p>
+            <p class="tel-note" id="telephoneError">RD Congo : 9 chiffres, sans le 0 et sans +243. Exemple : 996372328.</p>
           </div>
           <div>
             <label class="lbl">E-mail <span class="text-red-500">*</span></label>
@@ -985,7 +1003,7 @@ if (!empty($pfWorkEmbed) && $pfVoyAgent !== '' && empty($success)) {
 
   var destFlags = <?= json_encode(array_column($dests, 'iso', 'name'), JSON_UNESCAPED_UNICODE) ?>;
   var PF_FRAIS = <?= $fraisJson ?>;
-  var DIALS = <?= json_encode(PfDialCodes::all(), JSON_UNESCAPED_UNICODE) ?>;
+  var DIALS = <?= json_encode($pfDials, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?: '[]' ?>;
 
   (function dialPicker() {
     var btn = document.getElementById('dial-btn');
@@ -994,28 +1012,75 @@ if (!empty($pfWorkEmbed) && $pfVoyAgent !== '' && empty($success)) {
     var search = document.getElementById('dial-search');
     var hid = document.getElementById('su-dial');
     var isoHid = document.getElementById('dial-iso');
-    if (!btn || !pop || !list || !hid) return;
+    var tel = document.getElementById('tel-num');
+    var note = document.getElementById('telephoneError');
+    if (!btn || !pop || !list || !hid || !tel) return;
+    var dials = Array.isArray(DIALS) && DIALS.length ? DIALS : [{ iso: 'CD', dial: '+243', name: 'RD Congo', min: 9, max: 9, drop0: true }];
+    var current = dials[0];
+    dials.forEach(function (c) {
+      if (c.iso === (btn.getAttribute('data-iso') || 'CD')) current = c;
+    });
     function flagUrl(iso) {
       return 'https://flagcdn.com/w40/' + String(iso || 'cd').toLowerCase() + '.png';
     }
+    function noteFor(c, bad) {
+      var n = c.min === c.max ? (c.min + ' chiffres') : (c.min + ' à ' + c.max + ' chiffres');
+      var zero = c.drop0 ? ('sans le 0 et sans ' + c.dial) : ('sans ' + c.dial);
+      var sample = c.iso === 'CD' ? ' Exemple : 996372328.' : '';
+      if (note) {
+        note.textContent = c.name + ' : ' + n + ', ' + zero + '.' + sample;
+        note.classList.toggle('is-bad', !!bad);
+      }
+    }
+    function cleanTel() {
+      var v = String(tel.value || '').replace(/\D/g, '');
+      var dialDigits = String(current.dial || '').replace(/\D/g, '');
+      if (current.drop0) v = v.replace(/^0+/, '');
+      if (dialDigits && v.indexOf(dialDigits) === 0) {
+        var rest = v.slice(dialDigits.length);
+        if (current.drop0) rest = rest.replace(/^0+/, '');
+        if (rest.length >= current.min) v = rest;
+      }
+      if (v.length > current.max) v = v.slice(0, current.max);
+      if (tel.value !== v) tel.value = v;
+    }
+    function apply(c) {
+      current = c;
+      hid.value = c.dial;
+      if (isoHid) isoHid.value = c.iso;
+      btn.setAttribute('data-iso', c.iso);
+      document.getElementById('dial-flag').innerHTML = '<img class="dial-flag" src="' + flagUrl(c.iso) + '" width="22" height="15" alt="">';
+      document.getElementById('dial-code').textContent = c.dial;
+      tel.placeholder = c.iso === 'CD' ? '996372328' : '';
+      cleanTel();
+      noteFor(c, false);
+      tel.classList.remove('is-bad');
+      tel.style.borderColor = '#d1d5db';
+    }
+    window.rvTelOk = function (strict) {
+      cleanTel();
+      var len = String(tel.value || '').length;
+      var ok = len >= current.min && len <= current.max;
+      var show = !ok && (strict || len > 0);
+      tel.classList.toggle('is-bad', show);
+      tel.style.borderColor = show ? '#f87171' : '#d1d5db';
+      noteFor(current, show);
+      return ok;
+    };
     function render(q) {
       q = (q || '').toLowerCase().trim();
       list.innerHTML = '';
-      DIALS.forEach(function (c) {
+      dials.forEach(function (c) {
         var hay = (c.name + ' ' + c.dial + ' ' + c.iso).toLowerCase();
         if (q && hay.indexOf(q) === -1) return;
         var b = document.createElement('button');
         b.type = 'button';
         b.setAttribute('role', 'option');
-        if (hid.value === c.dial && (btn.getAttribute('data-iso') || 'CD') === c.iso) b.className = 'is-on';
+        if (current.iso === c.iso) b.className = 'is-on';
         b.innerHTML = '<img src="' + flagUrl(c.iso) + '" width="22" height="15" alt="">'
           + '<span>' + c.name + '</span><span class="d">' + c.dial + '</span>';
         b.addEventListener('click', function () {
-          hid.value = c.dial;
-          if (isoHid) isoHid.value = c.iso;
-          btn.setAttribute('data-iso', c.iso);
-          document.getElementById('dial-flag').innerHTML = '<img class="dial-flag" src="' + flagUrl(c.iso) + '" width="22" height="15" alt="">';
-          document.getElementById('dial-code').textContent = c.dial;
+          apply(c);
           pop.classList.remove('open');
           btn.setAttribute('aria-expanded', 'false');
           pfH();
@@ -1024,15 +1089,30 @@ if (!empty($pfWorkEmbed) && $pfVoyAgent !== '' && empty($success)) {
       });
     }
     if (!btn.getAttribute('data-iso')) btn.setAttribute('data-iso', 'CD');
+    apply(current);
     render('');
     btn.addEventListener('click', function (e) {
       e.preventDefault();
+      e.stopPropagation();
       var on = pop.classList.toggle('open');
       btn.setAttribute('aria-expanded', on ? 'true' : 'false');
       if (on) { search.value = ''; render(''); search.focus(); }
       pfH();
     });
-    search.addEventListener('input', function () { render(search.value); });
+    if (search) {
+      search.addEventListener('input', function () { render(search.value); });
+      search.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+    }
+    tel.addEventListener('input', function () {
+      cleanTel();
+      if (!tel.value) {
+        tel.classList.remove('is-bad');
+        tel.style.borderColor = '#d1d5db';
+        noteFor(current, false);
+        return;
+      }
+      window.rvTelOk(false);
+    });
     document.addEventListener('click', function (e) {
       if (!pop.classList.contains('open')) return;
       if (pop.contains(e.target) || btn.contains(e.target)) return;
@@ -1439,7 +1519,7 @@ if (!empty($pfWorkEmbed) && $pfVoyAgent !== '' && empty($success)) {
       if (box) box.classList.add('field-miss');
       valid = false;
     }
-    ['nom','tel-num','email','adresse','dateNaissance','passeport','typeVisa','typeVoyage','pay_frais','pay_acompte','pay_totalite'].forEach(function (id) {
+    ['nom','email','adresse','dateNaissance','passeport','typeVisa','typeVoyage','pay_frais','pay_acompte','pay_totalite'].forEach(function (id) {
       var el = document.getElementById(id);
       var errId = id === 'tel-num' ? 'telephoneError' : (id.indexOf('pay_') === 0 ? 'payError' : (id + 'Error'));
       var err = document.getElementById(errId);
@@ -1510,6 +1590,9 @@ if (!empty($pfWorkEmbed) && $pfVoyAgent !== '' && empty($success)) {
     if (pf && feeNeed === false && pf.value !== 'non_signale') {
       pf.value = 'non_signale';
     }
+    if (typeof window.rvTelOk === 'function' && !window.rvTelOk(true)) {
+      valid = false;
+    }
     if (!valid) {
       e.preventDefault();
       var ovBad = document.getElementById('pf-load');
@@ -1524,7 +1607,7 @@ if (!empty($pfWorkEmbed) && $pfVoyAgent !== '' && empty($success)) {
     var hidTel = document.getElementById('telephone');
     if (loc && hidTel) {
       var d = (dialEl && dialEl.value) ? String(dialEl.value) : '+243';
-      var n = String(loc.value || '').replace(/\D/g, '').replace(/^0+/, '');
+      var n = String(loc.value || '').replace(/\D/g, '');
       hidTel.value = n ? (d + n) : '';
     }
     var ov = document.getElementById('pf-load');

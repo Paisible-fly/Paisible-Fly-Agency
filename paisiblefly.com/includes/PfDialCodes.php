@@ -113,4 +113,64 @@ class PfDialCodes
             'trunk' => (string) ($row[3] ?? ''),
         );
     }
+
+    /**
+     * Numéro international. RDC : 9 chiffres, sans 0 et sans +243, exemple 996372328.
+     */
+    public static function phone(string $raw, string $dial, string $iso): string
+    {
+        $iso = strtoupper(trim($iso));
+        $dial = trim($dial);
+        if ($dial === '') {
+            $dial = '+243';
+        }
+        if ($iso === '') {
+            $iso = 'CD';
+        }
+        $rule = array('min' => 9, 'max' => 9, 'drop0' => true, 'trunk' => '');
+        $name = 'RD Congo';
+        $known = false;
+        foreach (self::all() as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            if (strtoupper((string) ($row['iso'] ?? '')) === $iso && (string) ($row['dial'] ?? '') === $dial) {
+                $known = true;
+                $name = (string) ($row['name'] ?? $name);
+                $rule = self::national($iso);
+                break;
+            }
+        }
+        if (!$known) {
+            throw new RuntimeException('Choisissez l’indicatif du pays dans la liste.');
+        }
+        $digits = preg_replace('/\D+/', '', $raw) ?? '';
+        $dialDigits = preg_replace('/\D+/', '', $dial) ?? '';
+        $min = (int) $rule['min'];
+        $max = (int) $rule['max'];
+        if (!empty($rule['drop0'])) {
+            $digits = ltrim($digits, '0');
+        }
+        if ($dialDigits !== '' && strpos($digits, $dialDigits) === 0) {
+            $rest = substr($digits, strlen($dialDigits));
+            if (!empty($rule['drop0'])) {
+                $rest = ltrim($rest, '0');
+            }
+            if (strlen($rest) >= $min && strlen($rest) <= $max) {
+                $digits = $rest;
+            }
+        }
+        $len = strlen($digits);
+        $span = $min === $max ? ($min . ' chiffres') : ($min . ' à ' . $max . ' chiffres');
+        $zero = !empty($rule['drop0']) ? 'sans le 0 et sans ' . $dial : 'sans ' . $dial;
+        if ($digits === '' || !preg_match('/^\d+$/', $digits) || $len < $min || $len > $max) {
+            $sample = $iso === 'CD' ? ' Exemple : 996372328.' : '';
+            throw new RuntimeException('Pour ' . $name . ', écrivez exactement ' . $span . ', ' . $zero . '.' . $sample);
+        }
+        $trunk = (string) ($rule['trunk'] ?? '');
+        if ($trunk !== '' && strpos($digits, $trunk) !== 0) {
+            $digits = $trunk . $digits;
+        }
+        return '+' . $dialDigits . $digits;
+    }
 }
