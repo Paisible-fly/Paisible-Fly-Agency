@@ -2600,7 +2600,7 @@ class PfWhatsAppMeta
      *
      * @return array{ok:bool,error:string,phone_number_id:string}
      */
-    public static function sendPassportConfirm(string $to, string $body, string $url, string $code): array
+    public static function sendPassportConfirm(string $to, string $body, string $url, string $code, string $nom = ''): array
     {
         $to = preg_replace('/\D+/', '', $to) ?: '';
         if (strpos($to, '00') === 0) {
@@ -2682,6 +2682,37 @@ class PfWhatsAppMeta
             ));
             self::logKeyna('passport_card_ok to=' . $to . ' code=' . $code . ' mode=' . $shape['mode']);
             return array('ok' => true, 'error' => '', 'phone_number_id' => $phoneId);
+        }
+        if (!self::isReengageError($lastErr)) {
+            $text = $body;
+            if ($url !== '' && stripos($text, $url) === false) {
+                $text .= "\n\n" . $url;
+            }
+            $plain = self::sendText($to, $text, null, $phoneId);
+            if (!empty($plain['ok'])) {
+                self::logKeyna('passport_text_ok to=' . $to . ' code=' . $code);
+                return array('ok' => true, 'error' => '', 'phone_number_id' => $phoneId);
+            }
+            $plainErr = trim((string) ($plain['error'] ?? ''));
+            if ($plainErr !== '') {
+                $lastErr = $plainErr;
+            }
+        }
+        $nom = trim(preg_replace('/\s+/u', ' ', $nom) ?? $nom);
+        $lines = array($phoneId);
+        if (!in_array('1318075988064309', $lines, true)) {
+            $lines[] = '1318075988064309';
+        }
+        foreach ($lines as $line) {
+            $accuse = self::sendAccuseReception($to, $line, $token, $nom, $code);
+            if (!empty($accuse['ok'])) {
+                self::logKeyna('passport_tpl_ok to=' . $to . ' code=' . $code . ' line=' . $line);
+                return array('ok' => true, 'error' => '', 'phone_number_id' => $line);
+            }
+            $tplErr = trim((string) ($accuse['error'] ?? ''));
+            if ($tplErr !== '') {
+                $lastErr = $tplErr;
+            }
         }
         return array('ok' => false, 'error' => $lastErr, 'phone_number_id' => $phoneId);
     }

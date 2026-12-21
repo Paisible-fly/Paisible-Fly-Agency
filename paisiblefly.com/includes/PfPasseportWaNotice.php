@@ -24,7 +24,7 @@ class PfPasseportWaNotice
         }
         $body = self::message($nom, $type, $price, $nif, $code);
         $url = 'https://paisiblefly.com/checking?code=' . rawurlencode($code);
-        PfWhatsAppMeta::sendPassportConfirm($phone, $body, $url, $code);
+        PfWhatsAppMeta::sendPassportConfirm($phone, $body, $url, $code, $nom);
     }
 
     private static function message(string $nom, string $type, string $price, string $nif, string $code): string
