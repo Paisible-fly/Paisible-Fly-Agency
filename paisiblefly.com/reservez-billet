@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Départ avec Paisible Fly</title>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <style>
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;min-height:100vh;background-image:url('data:image/jpeg;base64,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');background-size:cover;background-position:center;background-attachment:fixed;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px}
+    form#frm{width:100%;max-width:780px;background:rgba(0,0,0,.55);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:20px;border:1px solid rgba(255,255,255,.2);box-shadow:0 25px 60px rgba(0,0,0,.5);overflow:hidden;animation:fadeIn .8s ease-out}
+    @keyframes fadeIn{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
+    .fhd{padding:32px 28px 24px;text-align:center;border-bottom:1px solid rgba(255,255,255,.1)}
+    .ico{font-size:52px;display:block;margin-bottom:12px;filter:drop-shadow(0 0 12px rgba(245,158,11,.55));animation:bounce 3s infinite ease-in-out}
+    @keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+    h1{font-size:28px;font-weight:700;color:#fff}
+    .sub{color:rgba(253,230,138,.85);font-size:14px;margin-top:4px}
+    .fbdy{padding:24px 28px 32px}
+    .g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 20px}
+    .lbl{display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#f59e0b;margin-top:20px;margin-bottom:6px}
+    input,select,textarea{width:100%;padding:12px 16px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.1);backdrop-filter:blur(6px);color:#fff;font-size:14px;font-family:inherit;transition:border-color .2s,box-shadow .2s}
+    input::placeholder,textarea::placeholder{color:rgba(255,255,255,.4)}
+    input:focus,select:focus,textarea:focus{outline:none;border-color:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.25)}
+    select option{background:#1a1a2e;color:#fff}
+    select:disabled{opacity:.45}
+    textarea{resize:vertical}
+    .ibox{margin-top:12px;background:rgba(245,158,11,.12);border-left:4px solid #f59e0b;border-radius:10px;padding:12px 16px;font-size:13px;color:#fff;display:none}
+    .ibox.on{display:block}
+    .ibox h4{color:#f59e0b;font-size:13px;font-weight:700;margin-bottom:8px}
+    .ibox ul{padding-left:18px}
+    .ibox ul li{margin-bottom:4px;color:rgba(255,255,255,.7)}
+    .ibox ul li strong{color:#fff}
+    .btn-s{width:100%;margin-top:30px;padding:15px;background:linear-gradient(135deg,#f59e0b,#f97316);color:#fff;font-size:15px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;border:none;border-radius:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;transition:transform .2s,box-shadow .2s}
+    .btn-s:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(249,115,22,.45)}
+    #pgm{display:none;width:100%;max-width:700px;animation:fadeIn .6s ease-out}
+    .mcard{background:rgba(0,0,0,.70);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:20px;border:1px solid rgba(255,255,255,.2);overflow:hidden;box-shadow:0 25px 60px rgba(0,0,0,.55)}
+    .mhd{background:linear-gradient(135deg,rgba(245,158,11,.80),rgba(249,115,22,.80));padding:32px 24px;text-align:center}
+    .mhd .bico{font-size:52px;display:block;margin-bottom:10px}
+    .mhd h2{font-size:26px;font-weight:700;color:#fff}
+    .mhd p{color:rgba(255,237,213,.9);font-size:14px;margin-top:4px}
+    .mbdy{padding:24px 28px}
+    .rtit{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:#f59e0b;margin-bottom:16px}
+    .row{display:flex;gap:12px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.1);font-size:13px}
+    .row:last-child{border-bottom:none}
+    .rl{color:#f59e0b;font-weight:600;min-width:170px;font-size:11px;text-transform:uppercase;letter-spacing:.5px;flex-shrink:0}
+    .rv{color:rgba(255,255,255,.9);word-break:break-word}
+    .mftr{margin-top:16px;background:rgba(245,158,11,.1);border-left:4px solid #f59e0b;border-radius:10px;padding:14px 16px;font-size:13px;color:rgba(255,255,255,.7)}
+    .mftr strong{color:#fff}
+    .brow{display:flex;gap:12px;margin-top:20px;flex-wrap:wrap}
+    .bbk,.bpdf{flex:1;min-width:180px;padding:13px 20px;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:transform .2s,box-shadow .2s;text-transform:uppercase;letter-spacing:.8px}
+    .bbk{background:rgba(255,255,255,.1);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.3);color:#fff}
+    .bbk:hover{background:rgba(255,255,255,.2)}
+    .bpdf{background:linear-gradient(135deg,#f59e0b,#f97316);border:none;color:#fff}
+    .bpdf:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(249,115,22,.45)}
+    .bpdf:disabled{opacity:.6;cursor:wait;transform:none}
+    @media(max-width:600px){body{padding:20px 12px}.fbdy,.mbdy{padding:20px 18px 28px}h1{font-size:22px}.brow{flex-direction:column}.rl{min-width:130px}}
+    .swal2-popup{background:#1a1a2e!important;color:#fff!important}
+    .swal2-title{color:#fff!important}
+    .swal2-html-container{color:rgba(255,255,255,.8)!important}
+  </style>
+</head>
+<body>
+
+<form id="frm" action="https://formsubmit.co/forms@paisiblefly.com" method="POST">
+  <input type="hidden" name="_subject"  value="Réservation Billet"/>
+  <input type="hidden" name="_captcha"  value="false"/>
+  <input type="hidden" name="_template" value="table"/>
+  <div class="fhd">
+    <span class="ico">✈</span>
+    <h1>Départ avec Paisible Fly</h1>
+    <p class="sub">Réservez ou achetez votre billet d'avion en toute sérénité</p>
+  </div>
+  <div class="fbdy">
+    <div class="g2">
+      <div><label class="lbl">Nom</label><input type="text" name="nom" required placeholder="Ex: Lundvall"/></div>
+      <div><label class="lbl">Post-nom</label><input type="text" name="deuxieme_nom" required placeholder="Ex: Mazela"/></div>
+      <div><label class="lbl">Prénom</label><input type="text" name="prenom" required placeholder="Ex: Keyna"/></div>
+      <div><label class="lbl">Date de naissance</label><input type="date" name="date_naissance" required/></div>
+    </div>
+    <div class="g2">
+      <div>
+        <label class="lbl">Sexe</label>
+        <select name="sexe" required>
+          <option value="">-- Sélectionner --</option>
+          <option>Masculin</option><option>Féminin</option>
+        </select>
+      </div>
+      <div><label class="lbl">Nationalité</label><input type="text" name="nationalite" required placeholder="Ex: Congolaise"/></div>
+    </div>
+    <label class="lbl">Email</label>
+    <input type="email" name="email" required placeholder="votre@email.com"/>
+    <label class="lbl">Téléphone</label>
+    <input type="tel" name="telephone" required placeholder="+243 ..."/>
+    <label class="lbl">Adresse</label>
+    <input type="text" name="adresse" required placeholder="Ville, Quartier, Avenue..."/>
+    <div class="g2">
+      <div><label class="lbl">Date de départ</label><input type="date" name="date_depart" required/></div>
+      <div><label class="lbl">Date de retour</label><input type="date" name="date_retour" required/></div>
+    </div>
+    <label class="lbl">Compagnie internationale</label>
+    <select name="compagnie_internationale" id="intl" onchange="dL(this)">
+      <option value="">-- Sélectionner --</option>
+      <option>Qatar Airways</option><option>Kenya Airways</option><option>Ethiopian Airlines</option>
+      <option>Brussels Airlines</option><option>Air Maroc</option><option>Air France</option><option>Turkish Airlines</option>
+    </select>
+    <label class="lbl">Compagnie locale</label>
+    <select name="compagnie_locale" id="loc" onchange="dI(this)">
+      <option value="">-- Sélectionner --</option>
+      <option>CAA</option><option>Congo Airways</option><option>Air Congo</option><option>Air Fast Congo</option>
+    </select>
+    <label class="lbl">Achat ou Réservation</label>
+    <select name="achat" id="achat" required onchange="uA(this.value)">
+      <option value="">-- Sélectionner --</option>
+      <option value="reservation">Réservation</option>
+      <option value="achat">Achat direct</option>
+    </select>
+    <div id="bpx" class="ibox"></div>
+    <div id="spay" style="display:none">
+      <label class="lbl">Mode de paiement</label>
+      <select name="mode_paiement" id="pay" onchange="tM(this.value)">
+        <option value="">-- Sélectionner --</option>
+        <option>M-Pesa via UBA</option><option>Virement Bancaire</option>
+      </select>
+    </div>
+    <div id="bmp" class="ibox">
+      <h4>Instructions M-Pesa</h4>
+      <ul>
+        <li>Code : <strong>*1122#</strong> &gt; Services Financiers &gt; Banques &gt; UBA</li>
+        <li>Compte USD : <strong>015020407601</strong></li>
+        <li>Compte CDF : <strong>015010408059</strong></li>
+        <li>Frais : <strong>20$</strong></li>
+      </ul>
+    </div>
+    <label class="lbl">Votre demande / Destination</label>
+    <textarea name="demande" rows="3" required placeholder="Précisez la ville de destination ou vos besoins particuliers..."></textarea>
+    <button type="submit" class="btn-s">✈ Envoyer ma demande</button>
+  </div>
+</form>
+
+<div id="pgm">
+  <div class="mcard">
+    <div class="mhd">
+      <span class="bico">✈️</span>
+      <h2>Demande Envoyée !</h2>
+      <p>Nous avons bien reçu votre demande et vous contacterons très bientôt.</p>
+    </div>
+    <div class="mbdy">
+      <p class="rtit">Récapitulatif de votre demande</p>
+      <div id="recap"></div>
+      <div class="mftr"><strong>Paisible Fly</strong> — votre voyage en toute sérénité.<br/>Email : forms@paisiblefly.com</div>
+    </div>
+  </div>
+  <div class="brow">
+    <button class="bbk" onclick="retour()">← Retour au formulaire</button>
+    <button class="bpdf" id="btnpdf" onclick="savePDF()">💾 Enregistrer en PDF</button>
+  </div>
+</div>
+
+<script>
+  var fd={};
+  function dL(s){document.getElementById('loc').disabled=s.value!==''}
+  function dI(s){document.getElementById('intl').disabled=s.value!==''}
+  function uA(v){
+    var b=document.getElementById('bpx'),s=document.getElementById('spay'),m=document.getElementById('bmp');
+    if(v==='reservation'){b.innerHTML='✨ Réservation valable 24H (Ambassade) : <strong>20$</strong>';b.classList.add('on');s.style.display='block';}
+    else if(v==='achat'){b.innerHTML='📩 Vous recevrez le devis complet du billet par email.';b.classList.add('on');s.style.display='none';m.classList.remove('on');document.getElementById('pay').value='';}
+    else{b.classList.remove('on');s.style.display='none';m.classList.remove('on');}
+  }
+  function tM(v){document.getElementById('bmp').classList.toggle('on',v.includes('M-Pesa'))}
+
+  document.getElementById('frm').addEventListener('submit',function(e){
+    e.preventDefault();var f=this;
+    var fm=new FormData(f);
+    fd={};fm.forEach(function(v,k){fd[k]=v;});
+    Swal.fire({title:'Envoi en cours...',background:'#1a1a2e',color:'#f1f5f9',allowOutsideClick:false,didOpen:function(){Swal.showLoading();}});
+    fetch(f.action,{method:'POST',body:fm,headers:{Accept:'application/json'}})
+      .then(function(r){
+        if(r.ok){
+          var co=fd.compagnie_internationale||fd.compagnie_locale||'—';
+          var am={reservation:'Réservation (24H)',achat:'Achat direct'};
+          var rows=[['Nom complet',[fd.nom,fd.deuxieme_nom,fd.prenom].join(' ')],['Date de naissance',fd.date_naissance],['Sexe',fd.sexe],['Nationalité',fd.nationalite],['Email',fd.email],['Téléphone',fd.telephone],['Adresse',fd.adresse],['Date de départ',fd.date_depart],['Date de retour',fd.date_retour],['Compagnie',co],['Type de demande',am[fd.achat]||'—']];
+          if(fd.mode_paiement)rows.push(['Mode de paiement',fd.mode_paiement]);
+          rows.push(['Destination / Demande',fd.demande]);
+          document.getElementById('recap').innerHTML=rows.map(function(r){return'<div class="row"><span class="rl">'+r[0]+'</span><span class="rv">'+(r[1]||'—')+'</span></div>';}).join('');
+          Swal.close();
+          document.getElementById('frm').style.display='none';
+          document.getElementById('pgm').style.display='block';
+          window.scrollTo({top:0,behavior:'smooth'});
+        }else{Swal.fire({title:'Erreur',text:'Une erreur est survenue.',icon:'error',background:'#1a1a2e',color:'#fff'});}
+      })
+      .catch(function(){Swal.fire({title:'Erreur',text:'Connexion impossible.',icon:'error',background:'#1a1a2e',color:'#fff'});});
+  });
+
+  function savePDF(){
+    var btn=document.getElementById('btnpdf');
+    btn.disabled=true;btn.textContent='⏳ Génération...';
+    var el=document.getElementById('pgm').querySelector('.mcard');
+    html2canvas(el,{scale:2,useCORS:true,backgroundColor:'#0f0f1a'}).then(function(canvas){
+      var {jsPDF}=window.jspdf;
+      var w=canvas.width/2,h=canvas.height/2;
+      var pdf=new jsPDF({orientation:'portrait',unit:'px',format:[w,h]});
+      pdf.addImage(canvas.toDataURL('image/png'),'PNG',0,0,w,h);
+      var nom=fd.nom||'client';
+      pdf.save('Reservation_PaisibleFly_'+nom+'.pdf');
+      btn.disabled=false;btn.innerHTML='💾 Enregistrer en PDF';
+    });
+  }
+
+  function retour(){
+    document.getElementById('frm').reset();
+    document.getElementById('frm').style.display='';
+    document.getElementById('pgm').style.display='none';
+    document.getElementById('bpx').classList.remove('on');
+    document.getElementById('bmp').classList.remove('on');
+    document.getElementById('spay').style.display='none';
+    document.getElementById('intl').disabled=false;
+    document.getElementById('loc').disabled=false;
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+</script>
+</body>
+</html>

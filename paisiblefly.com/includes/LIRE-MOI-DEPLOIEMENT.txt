@@ -1,0 +1,10 @@
+﻿DEPLOIEMENT HOSTINGER
+=====================
+1. Extraire ce ZIP
+2. Uploader TOUT dans public_html/
+3. Formulaire: https://paisiblefly.com/formulaire-bourse.php
+4. Diagnostic: https://paisiblefly.com/diagnostic-bourse.php
+5. Supprimer diagnostic-bourse.php apres test
+
+PDF mis a jour: sans logo.png, sans entete-pdf2.jpg
+Logos b1-b4 meme taille, sans espace

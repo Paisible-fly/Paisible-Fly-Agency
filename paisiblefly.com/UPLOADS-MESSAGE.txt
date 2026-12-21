@@ -1,0 +1,11 @@
+UPLOAD dans public_html (racine) :
+
+1) admin.php
+2) msg-api.php     ← enregistre + lit les messages (OBLIGATOIRE)
+3) ouvrir.php
+4) verification-etudiant.php  (pour que l’étudiant voie le message)
+
+Puis Ctrl+F5.
+
+Test admin : ouvrir dossier → écrire message → ENREGISTRER LE MESSAGE
+Test étudiant : icône Message sur le tableau de bord

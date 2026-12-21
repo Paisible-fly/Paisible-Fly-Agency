@@ -1,0 +1,19 @@
+<?php
+/**
+ * Patch minimal à coller dans PfBourseCronRunner.php (sur Hostinger)
+ * juste APRÈS un envoi e-mail de rappel réussi :
+ *
+ *   if (is_file(__DIR__ . '/PfWaFormBridge.php')) {
+ *       require_once __DIR__ . '/PfWaFormBridge.php';
+ *       PfWaFormBridge::onPaymentReminderSent($dossier, $meta, 'payment', $cfg ?? null);
+ *   }
+ *
+ * Et dans le processeur d’approbation bourse (score ≥ 50) :
+ *
+ *   if (is_file(__DIR__ . '/PfWaFormBridge.php')) {
+ *       require_once __DIR__ . '/PfWaFormBridge.php';
+ *       PfWaFormBridge::onBourseApproved($dossier, $meta, $cfg ?? null);
+ *   }
+ *
+ * Le cron /api/cron-wa-bulk.php scanne aussi les meta approuvées non notifiées.
+ */

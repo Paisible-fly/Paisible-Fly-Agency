@@ -1,0 +1,52 @@
+# =============================================================================
+# Paisible Fly — .htaccess pour public_html/ (RACINE du site)
+# =============================================================================
+# URLs propres SANS .php pour toutes les pages, SAUF :
+#   - verification-etudiant.php  → doit rester avec .php
+#   - formulaire-bourse.php      → doit rester avec .php
+#
+# Exemples :
+#   /rendez-vous           → sert rendez-vous.php (URL propre)
+#   /rendez-vous.php       → redirige vers /rendez-vous
+#   /verification-etudiant.php  → reste tel quel (PAS de redirection)
+#   /formulaire-bourse.php      → reste tel quel (PAS de redirection)
+#   /verification-etudiant      → PAS réécrit (utilisez .php)
+#   /formulaire-bourse          → PAS réécrit (utilisez .php)
+#
+# INSTALLATION
+# 1. File Manager → public_html/
+# 2. Créez/éditez le fichier nommé exactement : .htaccess
+# 3. Collez TOUT le contenu ci-dessous (après ces commentaires #)
+# 4. Ne remplacez PAS les .htaccess de generated/, uploads/, candidatures/
+# =============================================================================
+
+DirectoryIndex index.php index.html
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /
+
+    # Ne pas toucher aux dossiers techniques / apps
+    RewriteRule ^(generated|uploads|candidatures|Candidatures|vendor|phpmailer|api|assets|includes|templates|connexion|formulaire-bourse)(/|$) - [L]
+
+    # --- EXCEPTIONS : laisser .php visible et obligatoire ---
+    # verification-etudiant.php et formulaire-bourse.php : aucun strip, aucun rewrite
+    RewriteRule ^(verification-etudiant|formulaire-bourse)\.php$ - [L]
+    RewriteRule ^(verification-etudiant|formulaire-bourse)/?$ - [L]
+
+    # Si on tape .../page.php → rediriger vers .../page (URL propre)
+    # SAUF verification-etudiant.php, formulaire-bourse.php et tout /api/
+    RewriteCond %{THE_REQUEST} \s/+(.+?)\.php[\s?] [NC]
+    RewriteCond %{THE_REQUEST} !/(verification-etudiant|formulaire-bourse)\.php[\s?] [NC]
+    RewriteCond %{THE_REQUEST} !\s/+api/ [NC]
+    RewriteRule ^ /%1 [R=301,L]
+
+    # Si /page n'existe pas, mais page.php existe → servir page.php (invisible)
+    # SAUF verification-etudiant et formulaire-bourse
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_URI} !^/(verification-etudiant|formulaire-bourse)(/|$) [NC]
+    RewriteCond %{REQUEST_FILENAME}.php -f
+    RewriteRule ^(.+)$ $1.php [L]
+</IfModule>

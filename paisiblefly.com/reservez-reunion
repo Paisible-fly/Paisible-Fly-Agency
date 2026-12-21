@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Réserver une Reunion en distance</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0f0f1e 0%, #1a1a2e 50%, #16213e 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            color: #e0e0e0;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1000px;
+            background: #1a1a2e;
+            border-radius: 25px;
+            box-shadow: 0 25px 80px rgba(0, 0, 0, 0.6), inset 0 1px 1px rgba(255, 255, 255, 0.1);
+            overflow: hidden;
+            animation: slideIn 0.6s ease-out;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(40px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .header {
+            background: linear-gradient(135deg, #0f3460 0%, #16213e 50%, #1a1a2e 100%);
+            padding: 50px 40px;
+            text-align: center;
+            color: #ffffff;
+            border-bottom: 2px solid #00d4ff;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .header::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: radial-gradient(circle at 20% 50%, rgba(0, 212, 255, 0.1) 0%, transparent 50%);
+            pointer-events: none;
+        }
+
+        .header h1 {
+            font-size: 2.8em;
+            font-weight: 800;
+            margin-bottom: 15px;
+            letter-spacing: -1px;
+            text-shadow: 0 4px 20px rgba(0, 212, 255, 0.3);
+            position: relative;
+            z-index: 1;
+            background: linear-gradient(135deg, #00d4ff 0%, #00f7ff 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .header p {
+            font-size: 1.2em;
+            opacity: 0.85;
+            font-weight: 300;
+            letter-spacing: 0.8px;
+            position: relative;
+            z-index: 1;
+            color: #b0b0b0;
+        }
+
+        .header-icon {
+            font-size: 3.5em;
+            margin-bottom: 15px;
+            animation: float 3s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% {
+                transform: translateY(0px);
+            }
+            50% {
+                transform: translateY(-10px);
+            }
+        }
+
+        .calendar-wrapper {
+            padding: 45px;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            position: relative;
+        }
+
+        .calendar-wrapper::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(0, 212, 255, 0.5), transparent);
+        }
+
+        #my-cal-inline-reunion-vocal {
+            width: 100%;
+            height: auto;
+            min-height: 650px;
+            border-radius: 18px;
+            overflow: hidden;
+            background: #0f0f1e;
+            box-shadow: 0 10px 40px rgba(0, 212, 255, 0.15), inset 0 1px 1px rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(0, 212, 255, 0.2);
+        }
+
+        .footer {
+            background: linear-gradient(135deg, #0f1f2e 0%, #1a1a2e 100%);
+            padding: 30px;
+            text-align: center;
+            color: #a0a0a0;
+            border-top: 1px solid rgba(0, 212, 255, 0.2);
+            position: relative;
+        }
+
+        .footer::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(0, 212, 255, 0.5), transparent);
+        }
+
+        .footer p {
+            font-size: 0.95em;
+            line-height: 1.8;
+            position: relative;
+            z-index: 1;
+        }
+
+        .info-box {
+            display: flex;
+            gap: 18px;
+            margin-bottom: 35px;
+            padding: 25px;
+            background: linear-gradient(135deg, rgba(0, 212, 255, 0.08) 0%, rgba(0, 100, 150, 0.05) 100%);
+            border-left: 4px solid #00d4ff;
+            border-radius: 12px;
+            animation: fadeIn 0.7s ease-out 0.2s both;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(0, 212, 255, 0.15);
+            transition: all 0.3s ease;
+        }
+
+        .info-box:hover {
+            background: linear-gradient(135deg, rgba(0, 212, 255, 0.15) 0%, rgba(0, 100, 150, 0.1) 100%);
+            border-left-color: #00f7ff;
+            box-shadow: 0 5px 20px rgba(0, 212, 255, 0.2);
+            transform: translateX(5px);
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(15px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .info-box svg {
+            flex-shrink: 0;
+            width: 28px;
+            height: 28px;
+            color: #00d4ff;
+            filter: drop-shadow(0 0 8px rgba(0, 212, 255, 0.4));
+        }
+
+        .info-box p {
+            color: #d0d0d0;
+            font-size: 1em;
+            line-height: 1.6;
+            font-weight: 300;
+        }
+
+        .features {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        .feature-item {
+            padding: 15px;
+            background: rgba(0, 212, 255, 0.05);
+            border: 1px solid rgba(0, 212, 255, 0.1);
+            border-radius: 10px;
+            text-align: center;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+
+        .feature-item:hover {
+            background: rgba(0, 212, 255, 0.1);
+            border-color: rgba(0, 212, 255, 0.3);
+            transform: translateY(-3px);
+            box-shadow: 0 5px 15px rgba(0, 212, 255, 0.15);
+        }
+
+        .feature-item-icon {
+            font-size: 1.8em;
+            margin-bottom: 8px;
+        }
+
+        .feature-item-text {
+            font-size: 0.85em;
+            color: #b0b0b0;
+            font-weight: 500;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .header h1 {
+                font-size: 2em;
+            }
+
+            .header {
+                padding: 35px 25px;
+            }
+
+            .calendar-wrapper {
+                padding: 25px;
+            }
+
+            #my-cal-inline-reunion-vocal {
+                min-height: 500px;
+            }
+
+            .features {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Scrollbar personnalisée */
+        ::-webkit-scrollbar {
+            width: 10px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #0f0f1e;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: linear-gradient(180deg, #00d4ff, #00f7ff);
+            border-radius: 5px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: linear-gradient(180deg, #00f7ff, #00d4ff);
+        }
+
+        /* Animation de pulsation */
+        @keyframes pulse {
+            0%, 100% {
+                box-shadow: 0 0 0 0 rgba(0, 212, 255, 0.4);
+            }
+            50% {
+                box-shadow: 0 0 0 10px rgba(0, 212, 255, 0);
+            }
+        }
+
+        .pulse {
+            animation: pulse 2s infinite;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="header-icon">📅</div>
+            <h1>Réserver une Reunion en distance</h1>
+            <p>Sélectionnez le créneau qui vous convient</p>
+        </div>
+
+        <div class="calendar-wrapper">
+            <div class="info-box">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="12 6 12 12 16 14"></polyline>
+                </svg>
+                <p>💬 Entretien en visioconférence personnalisé. Réservez votre créneau pour une discussion en détail avec notre équipe dédiée.</p>
+            </div>
+
+            <div class="features">
+                <div class="feature-item">
+                    <div class="feature-item-icon">🔒</div>
+                    <div class="feature-item-text">Sécurisé</div>
+                </div>
+                <div class="feature-item">
+                    <div class="feature-item-icon">✓</div>
+                    <div class="feature-item-text">Confirmation Email</div>
+                </div>
+                <div class="feature-item">
+                    <div class="feature-item-icon">📞</div>
+                    <div class="feature-item-text">Support 24/7</div>
+                </div>
+                <div class="feature-item">
+                    <div class="feature-item-icon">⚡</div>
+                    <div class="feature-item-text">Instantané</div>
+                </div>
+            </div>
+
+            <div id="my-cal-inline-reunion-vocal"></div>
+        </div>
+
+        <div class="footer">
+            <p>✓ Rendez-vous confirmé par email | 📞 Support disponible | 🔒 Vos données sont 100% sécurisées</p>
+        </div>
+    </div>
+
+    <!-- Cal Embed Script -->
+    <script type="text/javascript">
+        (function (C, A, L) {
+            let p = function (a, ar) { a.q.push(ar); };
+            let d = C.document;
+            C.Cal = C.Cal || function () {
+                let cal = C.Cal;
+                let ar = arguments;
+                if (!cal.loaded) {
+                    cal.ns = {};
+                    cal.q = cal.q || [];
+                    d.head.appendChild(d.createElement("script")).src = A;
+                    cal.loaded = true;
+                }
+                if (ar[0] === L) {
+                    const api = function () { p(api, arguments); };
+                    const namespace = ar[1];
+                    api.q = api.q || [];
+                    if (typeof namespace === "string") {
+                        cal.ns[namespace] = cal.ns[namespace] || api;
+                        p(cal.ns[namespace], ar);
+                        p(cal, ["initNamespace", namespace]);
+                    } else p(cal, ar);
+                    return;
+                }
+                p(cal, ar);
+            };
+        })(window, "https://app.cal.com/embed/embed.js", "init");
+
+        Cal("init", "reunion-vocal", { origin: "https://app.cal.com" });
+
+        Cal.ns["reunion-vocal"]("inline", {
+            elementOrSelector: "#my-cal-inline-reunion-vocal",
+            config: { layout: "month_view", useSlotsViewOnSmallScreen: "true" },
+            calLink: "paisiblefly/reunion-vocal",
+        });
+
+        Cal.ns["reunion-vocal"]("ui", { hideEventTypeDetails: false, layout: "month_view" });
+    </script>
+
+    <!-- Script personnalisé pour améliorations supplémentaires -->
+    <script>
+        // Ajouter des effets et interactions personnalisés
+        window.addEventListener('load', function() {
+            console.log('🌙 Calendrier de réunion en distance chargé avec succès');
+            
+            // Animation de l'info-box au survol
+            const infoBox = document.querySelector('.info-box');
+            if (infoBox) {
+                infoBox.addEventListener('mouseenter', function() {
+                    this.style.transform = 'translateX(5px)';
+                });
+                infoBox.addEventListener('mouseleave', function() {
+                    this.style.transform = 'translateX(0)';
+                });
+            }
+
+            // Animation des feature items
+            const featureItems = document.querySelectorAll('.feature-item');
+            featureItems.forEach((item, index) => {
+                item.style.animation = `fadeIn 0.7s ease-out ${0.3 + (index * 0.1)}s both`;
+            });
+
+            // Ajouter le pulsing au premier élément
+            if (featureItems.length > 0) {
+                featureItems[0].classList.add('pulse');
+            }
+        });
+
+        // Détecter les préférences de thème
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+        console.log('Mode sombre détecté:', prefersDark.matches ? 'Oui' : 'Non');
+    </script>
+</body>
+</html>
