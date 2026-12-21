@@ -601,9 +601,11 @@ class PfRdvBook
             }
         }
 
-        /* WhatsApp : accusé de réception + PDF confirmation */
+        /* WhatsApp : confirmation du site, sinon accusé générique */
         try {
-            if (is_file($root . '/includes/PfWaNotify.php')) {
+            if ($source === 'site_rendez_vous' && $telephone !== '') {
+                self::sendSiteConfirm($telephone, $nom, $code, $dateRdv, $heureRdv);
+            } elseif (is_file($root . '/includes/PfWaNotify.php')) {
                 require_once $root . '/includes/PfWaNotify.php';
                 if (class_exists('PfWaNotify', false) && $telephone !== '') {
                     PfWaNotify::notifyFormAck(
@@ -733,5 +735,64 @@ class PfRdvBook
             . '<a style="' . $btn . 'background:#b91c1c;" href="' . htmlspecialchars($cancel, ENT_QUOTES, 'UTF-8') . '">Annuler rendez-vous</a></p>'
             . '<p>Paisible Fly - Agency</p></div>';
         return array('subject' => $subject, 'html' => $html, 'alt' => $text . "\nVérifier : " . $check . "\nAnnuler : " . $cancel);
+    }
+
+    private static function sendSiteConfirm(string $telephone, string $nom, string $code, string $dateRdv, string $heureRdv): void
+    {
+        $meta = dirname(__DIR__) . '/includes/PfWhatsAppMeta.php';
+        if (!is_file($meta)) {
+            return;
+        }
+        require_once $meta;
+        if (!class_exists('PfWhatsAppMeta', false) || !method_exists('PfWhatsAppMeta', 'sendRdvConfirm')) {
+            return;
+        }
+        $body = self::siteConfirmText($nom, $code, $dateRdv, $heureRdv);
+        $sent = PfWhatsAppMeta::sendRdvConfirm($telephone, $body);
+        if (empty($sent['ok'])) {
+            self::log('[WA RDV CONFIRM] ' . $code . ' ' . (string) ($sent['error'] ?? ''));
+        }
+    }
+
+    private static function siteConfirmText(string $nom, string $code, string $dateRdv, string $heureRdv): string
+    {
+        $prenom = trim($nom);
+        if (preg_match('/^(\S+)/u', $prenom, $m)) {
+            $prenom = $m[1];
+        }
+        if ($prenom === '') {
+            $prenom = 'client';
+        }
+        if (function_exists('mb_convert_case')) {
+            $prenom = mb_convert_case($prenom, MB_CASE_TITLE, 'UTF-8');
+        }
+        $tz = new DateTimeZone('Africa/Kinshasa');
+        $heureRdv = trim($heureRdv);
+        if (!preg_match('/^(\d{1,2}):(\d{2})/', $heureRdv, $hm)) {
+            $hm = array('', '9', '00');
+        }
+        $stamp = trim($dateRdv) . ' ' . sprintf('%02d:%02d', (int) $hm[1], (int) $hm[2]);
+        $when = DateTime::createFromFormat('Y-m-d H:i', $stamp, $tz);
+        $days = array('dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi');
+        if ($when instanceof DateTime) {
+            $day = $days[(int) $when->format('w')];
+            $day = function_exists('mb_convert_case') ? mb_convert_case($day, MB_CASE_TITLE, 'UTF-8') : ucfirst($day);
+            $clock = (int) $when->format('G') . 'h' . $when->format('i');
+            $label = $day . ' ' . $when->format('d/m/Y') . ' à ' . $clock;
+            $today = (new DateTime('now', $tz))->format('Y-m-d') === $when->format('Y-m-d');
+            $slot = $today ? ('aujourd’hui le ' . $label) : $label;
+        } else {
+            $slot = trim($dateRdv . ' à ' . $heureRdv);
+        }
+        $lines = array(
+            'Cher monsieur, chère madame ' . $prenom . ', nous accusons réception de votre rendez-vous pour ' . $slot . '. Votre rendez-vous est enregistré sous le code ' . $code . '. Merci de vous présenter 30 minutes avant.',
+            'Bonjour ' . $prenom . ', monsieur ou madame, votre rendez-vous pour ' . $slot . ' est bien reçu. Il est enregistré sous le code ' . $code . '. Merci de vous présenter 30 minutes à l’avance.',
+            'Cher monsieur ou chère madame ' . $prenom . ', nous confirmons la réception du rendez-vous prévu ' . $slot . '. Le code de ce rendez-vous est ' . $code . '. Présentez-vous 30 minutes avant l’heure.',
+            'Madame, monsieur ' . $prenom . ', nous avons enregistré votre rendez-vous pour ' . $slot . '. Conservez le code ' . $code . '. Merci d’arriver 30 minutes en avance.',
+            'Cher ' . $prenom . ', monsieur ou madame, nous accusons réception du rendez-vous pour ' . $slot . '. Référence enregistrée : ' . $code . '. Merci de vous présenter 30 minutes avant.',
+            'Bonjour cher ' . $prenom . ', le rendez-vous demandé pour ' . $slot . ' est confirmé sous le code ' . $code . '. Merci de vous présenter 30 minutes avant l’horaire.',
+        );
+        $pick = abs((int) crc32($code . '|' . $prenom)) % count($lines);
+        return $lines[$pick];
     }
 }

@@ -2613,6 +2613,52 @@ class PfWhatsAppMeta
     }
 
     /**
+     * Confirmation d’un rendez-vous pris sur le site : titre en tête, même ligne que l’admin.
+     *
+     * @return array{ok:bool,error:string,phone_number_id:string}
+     */
+    public static function sendRdvConfirm(string $to, string $body): array
+    {
+        $to = preg_replace('/\D+/', '', $to) ?: '';
+        if (strpos($to, '00') === 0) {
+            $to = substr($to, 2);
+        }
+        if (strlen($to) === 10 && isset($to[0]) && $to[0] === '0') {
+            $to = '243' . substr($to, 1);
+        } elseif (strlen($to) === 9) {
+            $to = '243' . $to;
+        }
+        $body = trim($body);
+        if ($to === '' || $body === '') {
+            return array('ok' => false, 'error' => 'missing', 'phone_number_id' => '');
+        }
+        $route = self::outboundRoute($to);
+        if (($route['to'] ?? '') !== '') {
+            $to = (string) $route['to'];
+        }
+        $token = (string) ($route['token'] ?? '');
+        $phoneId = (string) ($route['phone_id'] ?? '');
+        if ($token === '' || $phoneId === '') {
+            return array('ok' => false, 'error' => 'token', 'phone_number_id' => $phoneId);
+        }
+        $title = 'Confirmation Rendez-Vous';
+        $plain = $body;
+        if (stripos($plain, $title) !== 0) {
+            $plain = '*' . $title . "*\n\n" . $plain;
+        }
+        $sent = self::sendText($to, $plain, null, $phoneId);
+        if (!empty($sent['ok'])) {
+            self::logKeyna('rdv_confirm_ok to=' . $to . ' line=' . $phoneId);
+            return array('ok' => true, 'error' => '', 'phone_number_id' => $phoneId);
+        }
+        return array(
+            'ok' => false,
+            'error' => trim((string) ($sent['error'] ?? 'rdv_confirm')),
+            'phone_number_id' => $phoneId,
+        );
+    }
+
+    /**
      * Confirmation passeport : un seul bloc, texte et bouton de vérification.
      *
      * @return array{ok:bool,error:string,phone_number_id:string}
