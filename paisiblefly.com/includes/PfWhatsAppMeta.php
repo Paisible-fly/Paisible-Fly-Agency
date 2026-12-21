@@ -2718,6 +2718,77 @@ class PfWhatsAppMeta
     }
 
     /**
+     * Rappel offre d’emploi : même ligne que l’admin WhatsApp, texte et bouton dans un seul bloc.
+     *
+     * @return array{ok:bool,error:string,phone_number_id:string}
+     */
+    public static function sendJobsReminder(string $to, string $body, string $prenom, string $code): array
+    {
+        $to = preg_replace('/\D+/', '', $to) ?: '';
+        if (strpos($to, '00') === 0) {
+            $to = substr($to, 2);
+        }
+        if (strlen($to) === 10 && isset($to[0]) && $to[0] === '0') {
+            $to = '243' . substr($to, 1);
+        } elseif (strlen($to) === 9) {
+            $to = '243' . $to;
+        }
+        $body = trim($body);
+        $code = strtoupper(trim($code));
+        $prenom = trim(preg_replace('/\s+/u', ' ', $prenom) ?? $prenom);
+        if ($prenom === '') {
+            $prenom = 'candidat';
+        }
+        if ($to === '' || $body === '' || !preg_match('/^OE-\d{3}-\d{3}$/', $code)) {
+            return array('ok' => false, 'error' => 'missing', 'phone_number_id' => '');
+        }
+        $route = self::outboundRoute($to);
+        if (($route['to'] ?? '') !== '') {
+            $to = (string) $route['to'];
+        }
+        $token = (string) ($route['token'] ?? '');
+        $phoneId = (string) ($route['phone_id'] ?? '');
+        if ($token === '' || $phoneId === '') {
+            return array('ok' => false, 'error' => 'token', 'phone_number_id' => $phoneId);
+        }
+        $url = 'https://paisiblefly.com/rendez-vous';
+        $sent = self::sendCtaUrl($to, $body, 'Prendre rendez-vous', $url, $phoneId, $token, '');
+        if (!empty($sent['ok'])) {
+            self::logKeyna('jobs_rappel_ok to=' . $to . ' code=' . $code . ' line=' . $phoneId);
+            return array('ok' => true, 'error' => '', 'phone_number_id' => $phoneId);
+        }
+        $lastErr = trim((string) ($sent['error'] ?? 'jobs_rappel'));
+        if (!self::isReengageError($lastErr)) {
+            $plain = self::sendText($to, $body . "\n\n" . $url, null, $phoneId);
+            if (!empty($plain['ok'])) {
+                self::logKeyna('jobs_rappel_text_ok to=' . $to . ' code=' . $code);
+                return array('ok' => true, 'error' => '', 'phone_number_id' => $phoneId);
+            }
+            $plainErr = trim((string) ($plain['error'] ?? ''));
+            if ($plainErr !== '') {
+                $lastErr = $plainErr;
+            }
+        }
+        $lines = array($phoneId);
+        if (!in_array('1318075988064309', $lines, true)) {
+            $lines[] = '1318075988064309';
+        }
+        foreach ($lines as $line) {
+            $accuse = self::sendAccuseReception($to, $line, $token, $prenom, $code);
+            if (!empty($accuse['ok'])) {
+                self::logKeyna('jobs_rappel_tpl_ok to=' . $to . ' code=' . $code . ' line=' . $line);
+                return array('ok' => true, 'error' => '', 'phone_number_id' => $line);
+            }
+            $tplErr = trim((string) ($accuse['error'] ?? ''));
+            if ($tplErr !== '') {
+                $lastErr = $tplErr;
+            }
+        }
+        self::logKeyna('jobs_rappel_fail to=' . $to . ' code=' . $code . ' ' . $lastErr);
+        return array('ok' => false, 'error' => $lastErr, 'phone_number_id' => $phoneId);
+    }
+
+    /**
      * Avis d’offre aux agents : un seul bloc image + texte + bouton réponse.
      * Même route que les autres envois automatiques (conversation connue, sinon la ligne d’agence).
      *

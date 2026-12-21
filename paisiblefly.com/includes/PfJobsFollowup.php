@@ -195,6 +195,16 @@ class PfJobsFollowup
         if (!is_dir($dir)) {
             return $out;
         }
+        $wa = dirname(__DIR__) . '/includes/PfWhatsAppMeta.php';
+        if (!is_file($wa)) {
+            $out['errors'][] = 'WhatsApp absent';
+            return $out;
+        }
+        require_once $wa;
+        if (!class_exists('PfWhatsAppMeta', false) || !method_exists('PfWhatsAppMeta', 'sendJobsReminder')) {
+            $out['errors'][] = 'WhatsApp absent';
+            return $out;
+        }
         $seen = array();
         foreach (self::jobFiles($dir) as $file) {
             $data = json_decode((string) @file_get_contents($file), true);
@@ -203,37 +213,32 @@ class PfJobsFollowup
             }
             $payload = is_array($data['payload'] ?? null) ? $data['payload'] : array();
             $oe = strtoupper(trim((string) ($data['offre_code'] ?? $payload['offre_code'] ?? '')));
-            $code = preg_match('/^OE-\d{3}-\d{3}$/', $oe) ? $oe : strtoupper(trim((string) ($data['code'] ?? '')));
-            if ($code === '' || isset($seen[$code])) {
+            $code = preg_match('/^OE-\d{3}-\d{3}$/', $oe) ? $oe : '';
+            if ($code === '' || isset($seen[$code]) || !self::onApprovedList($data)) {
                 continue;
             }
             $seen[$code] = true;
-            $st = strtolower(trim((string) ($data['status'] ?? '')));
-            if (in_array($st, array('rejete', 'rejeté', 'refuse', 'refusé', 'rejected', 'non_retenu', 'non-retenu'), true)) {
+            $nom = trim((string) ($payload['nom_complet'] ?? $data['nom_complet'] ?? $data['nom'] ?? ''));
+            $prenom = self::firstName($nom);
+            $phone = trim((string) ($payload['whatsapp'] ?? $data['whatsapp'] ?? $payload['telephone'] ?? $data['telephone'] ?? ''));
+            if ($phone === '') {
+                $out['errors'][] = $code . ' : numéro absent';
                 continue;
             }
             $raw = (string) ($data['created_at'] ?? '');
-            $ts = $raw !== '' ? strtotime($raw) : false;
-            if ($ts === false) {
-                $d = trim((string) ($payload['date_candidature'] ?? ''));
-                $ts = $d !== '' ? strtotime(str_replace('/', '-', $d)) : false;
+            if ($raw === '') {
+                $raw = trim((string) ($payload['date_candidature'] ?? ''));
             }
-            if ($ts === false || (time() - $ts) < 86400) {
-                continue;
-            }
-            $nom = trim((string) ($payload['nom_complet'] ?? $data['nom_complet'] ?? $data['nom'] ?? ''));
-            $email = strtolower(trim((string) ($payload['email'] ?? $data['email'] ?? '')));
-            if ($nom === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                $out['errors'][] = $code . ' : adresse absente';
-                continue;
-            }
-            $variant = abs((int) crc32(strtolower($email . '|' . $code . '|' . $nom)));
-            if (!self::sendRappelMail($email, $nom, $code, $variant)) {
+            $date = self::dateFr($raw);
+            $variant = abs((int) crc32($code . '|' . $prenom));
+            $body = self::rappelWhatsAppText($prenom, $code, $date, $variant);
+            $sent = PfWhatsAppMeta::sendJobsReminder($phone, $body, $prenom, $code);
+            if (empty($sent['ok'])) {
                 $out['errors'][] = $code;
                 continue;
             }
             $out['mailed']++;
-            $data['rappel_mail_at'] = date('c');
+            $data['rappel_wa_at'] = date('c');
             $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
             if (is_string($json)) {
                 @file_put_contents($file, $json, LOCK_EX);
@@ -247,6 +252,65 @@ class PfJobsFollowup
             }
         }
         return $out;
+    }
+
+    /** Même liste que le bloc « Traitement Terminé et Approuvé ». */
+    private static function onApprovedList(array $data): bool
+    {
+        $st = strtolower(trim((string) ($data['status'] ?? '')));
+        if (in_array($st, array('rejete', 'rejeté', 'refuse', 'refusé', 'rejected', 'non_retenu', 'non-retenu'), true)) {
+            return false;
+        }
+        $lock = (string) ($data['admin_bloc_lock'] ?? '');
+        if (!empty($data['agent_valide']) || $lock === 'finale') {
+            return false;
+        }
+        if ($lock === 'approuve') {
+            return true;
+        }
+        $raw = (string) ($data['created_at'] ?? '');
+        $ts = $raw !== '' ? strtotime($raw) : false;
+        if ($ts === false) {
+            $pl = is_array($data['payload'] ?? null) ? $data['payload'] : array();
+            $d = trim((string) ($pl['date_candidature'] ?? ''));
+            $ts = $d !== '' ? strtotime(str_replace('/', '-', $d)) : false;
+        }
+        return $ts !== false && (time() - $ts) >= 86400;
+    }
+
+    private static function firstName(string $nom): string
+    {
+        $nom = trim(preg_replace('/\s+/u', ' ', $nom) ?? $nom);
+        if ($nom === '') {
+            return 'candidat';
+        }
+        $parts = preg_split('/\s+/u', $nom) ?: array();
+        $last = trim((string) end($parts));
+        if ($last === '') {
+            $last = $nom;
+        }
+        if (function_exists('mb_convert_case')) {
+            return mb_convert_case($last, MB_CASE_TITLE, 'UTF-8');
+        }
+        return ucfirst($last);
+    }
+
+    public static function rappelWhatsAppText(string $prenom, string $code, string $date, int $variant): string
+    {
+        $prenom = trim($prenom) !== '' ? trim($prenom) : 'candidat';
+        $code = trim($code);
+        $date = trim($date) !== '' ? trim($date) : date('d/m/Y');
+        $lines = array(
+            'Bonjour cher candidat ' . $prenom . ', enregistré sous le numéro d’offre d’emploi ' . $code . ', nous venons vous rappeler votre candidature déposée le ' . $date . '. Vous devez passer au bureau avec votre dossier physique pour l’entretien. Prenez rendez-vous avec le bouton ci-dessous afin de vous présenter dans nos locaux.',
+            'Bonjour ' . $prenom . ', votre dossier ' . $code . ', déposé le ' . $date . ', attend votre passage au bureau. Apportez le dossier physique pour l’entretien. Le bouton ci-dessous ouvre la prise de rendez-vous avant votre venue dans nos locaux.',
+            'Cher candidat ' . $prenom . ', nous rappelons la candidature ' . $code . ' déposée le ' . $date . '. Merci de venir au bureau avec votre dossier papier pour passer l’entretien. Réservez ce passage grâce au bouton ci-dessous.',
+            'Bonjour cher ' . $prenom . ', le numéro ' . $code . ' correspond à votre dépôt du ' . $date . '. L’entretien a lieu au bureau, dossier physique en main. Utilisez le bouton pour fixer le rendez-vous et vous présenter dans nos locaux.',
+            $prenom . ', bonjour. Vous êtes inscrit sous l’offre d’emploi ' . $code . ', déposée le ' . $date . '. Nous vous attendons au bureau avec le dossier physique pour l’entretien. Le bouton sert à prendre ce rendez-vous.',
+            'Bonjour ' . $prenom . ', un rappel pour la candidature ' . $code . ' déposée le ' . $date . '. Venez au bureau muni de votre dossier physique afin de passer l’entretien. Choisissez l’horaire avec le bouton ci-dessous.',
+            'Cher ' . $prenom . ', la candidature enregistrée sous ' . $code . ' le ' . $date . ' nécessite votre présence au bureau. Apportez le dossier physique pour l’entretien. Le rendez-vous se prend avec le bouton en bas de ce message.',
+            'Bonjour cher candidat ' . $prenom . '. Depuis le ' . $date . ', votre offre d’emploi porte le numéro ' . $code . '. Passez au bureau avec le dossier papier pour l’entretien, après avoir réservé votre visite grâce au bouton.',
+        );
+        return $lines[abs($variant) % count($lines)];
     }
 
     /** Envoie les mails arrivés à échéance (24 h après la soumission from-jobs). */
