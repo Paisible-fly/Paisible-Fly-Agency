@@ -194,11 +194,23 @@ class PfRdvBook
 
     public static function generateCode(): string
     {
-        $index = self::loadCodeIndex();
+        $taken = self::loadCodeIndex();
+        $dirs = array(self::apptDir(), dirname(__DIR__) . '/generated/appointments');
+        foreach ($dirs as $dir) {
+            if (!is_dir($dir)) {
+                continue;
+            }
+            foreach (glob($dir . '/RDV-*.json') ?: array() as $file) {
+                $base = strtoupper((string) pathinfo($file, PATHINFO_FILENAME));
+                if (preg_match('/^RDV-\d{3}-\d{3}$/', $base)) {
+                    $taken[$base] = $base;
+                }
+            }
+        }
         for ($i = 0; $i < 80; $i++) {
             $n = random_int(0, 999999);
             $code = sprintf('RDV-%03d-%03d', intdiv($n, 1000), $n % 1000);
-            if (isset($index[$code])) {
+            if (isset($taken[$code])) {
                 continue;
             }
             return $code;
@@ -778,21 +790,25 @@ class PfRdvBook
             $day = $days[(int) $when->format('w')];
             $day = function_exists('mb_convert_case') ? mb_convert_case($day, MB_CASE_TITLE, 'UTF-8') : ucfirst($day);
             $clock = (int) $when->format('G') . 'h' . $when->format('i');
-            $label = $day . ' ' . $when->format('d/m/Y') . ' à ' . $clock;
+            $dateLabel = $when->format('d/m/Y');
             $today = (new DateTime('now', $tz))->format('Y-m-d') === $when->format('Y-m-d');
-            $slot = $today ? ('aujourd’hui le ' . $label) : $label;
+            $slot = $today
+                ? ('aujourd’hui le ' . $dateLabel . ' à ' . $clock)
+                : ($day . ' ' . $dateLabel . ' à ' . $clock);
         } else {
             $slot = trim($dateRdv . ' à ' . $heureRdv);
         }
+        $address = 'Av. Lokolela, n°110, Immeuble Voici l’Homme, 2ème niveau, sur Prince Kasa-Vubu, non loin du pont Ngabi et du Stade des Martyrs, dans la commune de Kinshasa';
         $lines = array(
-            'Cher monsieur, chère madame ' . $prenom . ', nous accusons réception de votre rendez-vous pour ' . $slot . '. Votre rendez-vous est enregistré sous le code ' . $code . '. Merci de vous présenter 30 minutes avant.',
-            'Bonjour ' . $prenom . ', monsieur ou madame, votre rendez-vous pour ' . $slot . ' est bien reçu. Il est enregistré sous le code ' . $code . '. Merci de vous présenter 30 minutes à l’avance.',
-            'Cher monsieur ou chère madame ' . $prenom . ', nous confirmons la réception du rendez-vous prévu ' . $slot . '. Le code de ce rendez-vous est ' . $code . '. Présentez-vous 30 minutes avant l’heure.',
-            'Madame, monsieur ' . $prenom . ', nous avons enregistré votre rendez-vous pour ' . $slot . '. Conservez le code ' . $code . '. Merci d’arriver 30 minutes en avance.',
-            'Cher ' . $prenom . ', monsieur ou madame, nous accusons réception du rendez-vous pour ' . $slot . '. Référence enregistrée : ' . $code . '. Merci de vous présenter 30 minutes avant.',
-            'Bonjour cher ' . $prenom . ', le rendez-vous demandé pour ' . $slot . ' est confirmé sous le code ' . $code . '. Merci de vous présenter 30 minutes avant l’horaire.',
+            'Cher monsieur, chère madame ' . $prenom . ', nous accusons réception de votre rendez-vous pour ' . $slot . '. Votre rendez-vous est enregistré sous le code ' . $code . ', merci de vous présenter 30 min avant. Notre adresse : ' . $address . '.',
+            'Bonjour ' . $prenom . ', monsieur ou madame. Nous avons bien reçu votre rendez-vous pour ' . $slot . '. Il est enregistré sous le code ' . $code . '. Merci d’arriver 30 minutes à l’avance. Adresse du bureau : ' . $address . '.',
+            'Cher monsieur ou chère madame ' . $prenom . ', accusé de réception pour le rendez-vous du ' . $slot . '. Code enregistré : ' . $code . '. Présentez-vous 30 minutes avant l’heure. Nous vous recevons au ' . $address . '.',
+            'Madame, monsieur ' . $prenom . ', votre rendez-vous pour ' . $slot . ' est confirmé sous le code ' . $code . '. Merci de vous présenter 30 min avant. Notre adresse : ' . $address . '.',
+            'Cher ' . $prenom . ', monsieur ou madame, nous accusons réception du rendez-vous prévu ' . $slot . '. Conservez le code ' . $code . ' et arrivez 30 minutes en avance. Bureau : ' . $address . '.',
+            'Bonjour cher ' . $prenom . ', le rendez-vous demandé pour ' . $slot . ' porte le code ' . $code . '. Merci de vous présenter 30 minutes avant l’horaire. Notre adresse : ' . $address . '.',
         );
         $pick = abs((int) crc32($code . '|' . $prenom)) % count($lines);
-        return $lines[$pick];
+        $mark = strtoupper(substr(hash('crc32b', $code . '|' . $prenom), 0, 4));
+        return $lines[$pick] . ' Suivi ' . $mark . '.';
     }
 }

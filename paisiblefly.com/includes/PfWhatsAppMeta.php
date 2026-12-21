@@ -2623,6 +2623,9 @@ class PfWhatsAppMeta
         if (strpos($to, '00') === 0) {
             $to = substr($to, 2);
         }
+        if (preg_match('/^2430(\d{9})$/', $to, $fold)) {
+            $to = '243' . $fold[1];
+        }
         if (strlen($to) === 10 && isset($to[0]) && $to[0] === '0') {
             $to = '243' . substr($to, 1);
         } elseif (strlen($to) === 9) {
@@ -2636,24 +2639,72 @@ class PfWhatsAppMeta
         if (($route['to'] ?? '') !== '') {
             $to = (string) $route['to'];
         }
-        $token = (string) ($route['token'] ?? '');
-        $phoneId = (string) ($route['phone_id'] ?? '');
+        $token = trim((string) ($route['token'] ?? ''));
+        $phoneId = trim((string) ($route['phone_id'] ?? ''));
+        $envToken = getenv('WHATSAPP_TOKEN');
+        $envPhone = getenv('WHATSAPP_PHONE_NUMBER_ID');
+        if ($token === '' && is_string($envToken) && trim($envToken) !== '') {
+            $token = trim($envToken);
+        }
+        if ($phoneId === '' && is_string($envPhone) && trim($envPhone) !== '') {
+            $phoneId = trim($envPhone);
+        }
         if ($token === '' || $phoneId === '') {
             return array('ok' => false, 'error' => 'token', 'phone_number_id' => $phoneId);
         }
         $title = 'Confirmation Rendez-Vous';
-        $plain = $body;
-        if (stripos($plain, $title) !== 0) {
-            $plain = '*' . $title . "*\n\n" . $plain;
-        }
-        $sent = self::sendText($to, $plain, null, $phoneId);
-        if (!empty($sent['ok'])) {
+        $callPage = 'https://paisiblefly.com/appeler-agence';
+        $label = 'Appelez l\'agence';
+        $urls = array('tel:+243844444486', $callPage);
+        $lastErr = 'rdv_confirm';
+        foreach ($urls as $url) {
+            try {
+                $res = self::graphPost('/' . $phoneId . '/messages', array(
+                    'messaging_product' => 'whatsapp',
+                    'recipient_type' => 'individual',
+                    'to' => $to,
+                    'type' => 'interactive',
+                    'interactive' => array(
+                        'type' => 'cta_url',
+                        'header' => array('type' => 'text', 'text' => $title),
+                        'body' => array('text' => $body),
+                        'action' => array(
+                            'name' => 'cta_url',
+                            'parameters' => array(
+                                'display_text' => $label,
+                                'url' => $url,
+                            ),
+                        ),
+                    ),
+                ), $token);
+            } catch (Throwable $e) {
+                $lastErr = $e->getMessage();
+                self::logKeyna('rdv_confirm_fail url=' . $url . ' ' . $lastErr);
+                continue;
+            }
+            if (empty($res['messages'][0]['id'])) {
+                continue;
+            }
+            self::storeMessage($to, self::lineLabel($phoneId), $title . "\n\n" . $body, 'out', array(), array(
+                'phone_number_id' => $phoneId,
+                'line_display' => self::lineLabel($phoneId),
+                'id' => (string) ($res['messages'][0]['id'] ?? ''),
+                'actor' => 'ai',
+                'buttons' => array(array('label' => $label, 'url' => $url)),
+            ));
             self::logKeyna('rdv_confirm_ok to=' . $to . ' line=' . $phoneId);
             return array('ok' => true, 'error' => '', 'phone_number_id' => $phoneId);
         }
+        $plain = '*' . $title . "*\n\n" . $body . "\n\nAppelez l'agence : +243 84 444 4486";
+        $sent = self::sendText($to, $plain, null, $phoneId);
+        if (!empty($sent['ok'])) {
+            self::logKeyna('rdv_confirm_text_ok to=' . $to . ' line=' . $phoneId);
+            return array('ok' => true, 'error' => '', 'phone_number_id' => $phoneId);
+        }
+        $textErr = trim((string) ($sent['error'] ?? ''));
         return array(
             'ok' => false,
-            'error' => trim((string) ($sent['error'] ?? 'rdv_confirm')),
+            'error' => $textErr !== '' ? $textErr : $lastErr,
             'phone_number_id' => $phoneId,
         );
     }
