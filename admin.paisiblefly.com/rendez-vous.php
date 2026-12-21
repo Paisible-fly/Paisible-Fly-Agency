@@ -298,6 +298,9 @@ function pf_rv_row(array $data): array
         'rescheduled' => !empty($data['rescheduled_at'])
             || strtolower(trim((string) ($data['status'] ?? ''))) === 'rescheduled',
         'no_show_at' => (string) ($data['no_show_at'] ?? ''),
+        'rappel_ecoule' => (string) ($data['rappel_rdv_ecoule_at'] ?? ''),
+        'rappel_ecoule_wa' => (string) ($data['rappel_rdv_ecoule_wa'] ?? ''),
+        'rappel_ecoule_mail' => (string) ($data['rappel_rdv_ecoule_mail'] ?? ''),
     );
 }
 
@@ -686,6 +689,16 @@ if (is_file($rdvNotice)) {
         }
     }
 }
+$rdvElapsed = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/') . '/includes/PfRdvElapsedNotice.php';
+if (is_file($rdvElapsed)) {
+    require_once $rdvElapsed;
+    if (class_exists('PfRdvElapsedNotice', false)) {
+        try {
+            PfRdvElapsedNotice::run(false);
+        } catch (Throwable $eElapsed) {
+        }
+    }
+}
 
 $pageTitle = 'Rendez-vous';
 $pageNav = 'rdv';
@@ -911,6 +924,7 @@ require __DIR__ . '/layout/header.php';
             <div class="rdv-info-row"><span class="k">E-mail</span><span class="v" id="rdv-fiche-email">—</span></div>
             <div class="rdv-info-row"><span class="k">Numéro de téléphone</span><span class="v" id="rdv-fiche-tel">—</span></div>
             <div class="rdv-info-row"><span class="k">Message</span><span class="v" id="rdv-fiche-message">—</span></div>
+            <div class="rdv-info-row" id="rdv-fiche-relance-row" hidden><span class="k">Relance heure écoulée</span><span class="v" id="rdv-fiche-relance">—</span></div>
           </div>
           <aside class="rdv-count" id="rdv-count" aria-live="polite">
             <p class="rdv-count-label">Temps restant</p>
@@ -1277,6 +1291,22 @@ window.PF_RDV_BOOT = <?= $rdvJson ?>;
     $('rdv-fiche-email').textContent = row.email || '—';
     $('rdv-fiche-tel').textContent = row.telephone || '—';
     $('rdv-fiche-message').textContent = row.message || '—';
+    var relRow = $('rdv-fiche-relance-row');
+    var rel = $('rdv-fiche-relance');
+    if (relRow && rel) {
+      var at = String(row.rappel_ecoule || '').trim();
+      if (!at) {
+        relRow.hidden = true;
+      } else {
+        var bits = [];
+        if (row.rappel_ecoule_wa === 'ok') bits.push('WhatsApp envoyé');
+        else if (row.rappel_ecoule_wa && row.rappel_ecoule_wa !== 'absent') bits.push('WhatsApp non parti');
+        if (row.rappel_ecoule_mail === 'ok') bits.push('e-mail envoyé');
+        else if (row.rappel_ecoule_mail && row.rappel_ecoule_mail !== 'absent') bits.push('e-mail non parti');
+        rel.textContent = (bits.join(' · ') || 'Enregistrée') + ' · ' + at.replace('T', ' ').slice(0, 16);
+        relRow.hidden = false;
+      }
+    }
     startCount(row);
     var st=String(row.status||'').toLowerCase();
     var cancelled = st==='cancelled' || !!row.cancelled_at;

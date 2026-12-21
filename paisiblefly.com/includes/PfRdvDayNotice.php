@@ -105,7 +105,7 @@ class PfRdvDayNotice
         $body = self::message($code, $nom, $objet);
         $report = 'https://paisiblefly.com/reporter-rendez-vous?code=' . rawurlencode($code);
         $cancel = 'https://paisiblefly.com/annulation-rendez-vous?code=' . rawurlencode($code);
-        $sent = PfWhatsAppMeta::sendRdvDayCard($phone, $body, $report, $cancel, $code);
+        $sent = PfWhatsAppMeta::sendRdvDayCard($phone, $body, $report, $cancel, $code, $nom);
         if (empty($sent['ok'])) {
             return 'fail';
         }

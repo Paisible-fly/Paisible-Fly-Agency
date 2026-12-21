@@ -2494,7 +2494,7 @@ class PfWhatsAppMeta
      *
      * @return array{ok:bool,error:string,phone_number_id:string}
      */
-    public static function sendRdvDayCard(string $to, string $body, string $reportUrl, string $cancelUrl, string $code): array
+    public static function sendRdvDayCard(string $to, string $body, string $reportUrl, string $cancelUrl, string $code, string $nom = ''): array
     {
         $to = preg_replace('/\D+/', '', $to) ?: '';
         if (strpos($to, '00') === 0) {
@@ -2591,6 +2591,23 @@ class PfWhatsAppMeta
             ));
             self::logKeyna('rdv_card_ok to=' . $to . ' code=' . $code . ' mode=' . $shape['mode']);
             return array('ok' => true, 'error' => '', 'phone_number_id' => $phoneId);
+        }
+        if (self::isReengageError($lastErr) || $lastErr === 'rdv_card') {
+            $who = trim(preg_replace('/\s+/u', ' ', $nom) ?? $nom);
+            if ($who === '') {
+                $who = 'client';
+            }
+            $lines = array($phoneId);
+            if (!in_array('1318075988064309', $lines, true)) {
+                $lines[] = '1318075988064309';
+            }
+            foreach ($lines as $line) {
+                $accuse = self::sendAccuseReception($to, $line, $token, $who, $code);
+                if (!empty($accuse['ok'])) {
+                    self::logKeyna('rdv_card_tpl_ok to=' . $to . ' code=' . $code . ' line=' . $line);
+                    return array('ok' => true, 'error' => '', 'phone_number_id' => $line);
+                }
+            }
         }
         return array('ok' => false, 'error' => $lastErr, 'phone_number_id' => $phoneId);
     }
