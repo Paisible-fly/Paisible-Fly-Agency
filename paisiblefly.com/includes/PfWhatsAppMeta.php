@@ -1669,9 +1669,22 @@ class PfWhatsAppMeta
             || strpos($low, 'missing permissions') !== false;
     }
 
-    /** Enregistre la ligne Cloud (PIN 6 chiffres) puis Keyna peut envoyer. */
+    /** Enregistre la ligne Cloud, au plus une fois par jour (Meta bloque après trop d’essais). */
     private static function registerCloudLine(string $phoneId, string $token, array $store): bool
     {
+        $phoneId = preg_replace('/\D+/', '', $phoneId) ?: '';
+        if ($phoneId === '' || $token === '') {
+            return false;
+        }
+        $stamp = dirname(__DIR__) . '/generated/wa-register-' . $phoneId . '.txt';
+        if (is_file($stamp) && (time() - (int) @filemtime($stamp)) < 86400) {
+            return false;
+        }
+        $dir = dirname($stamp);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        @file_put_contents($stamp, date('c'));
         $pin = preg_replace('/\D+/', '', (string) ($store['cloud_pin'] ?? '')) ?: '';
         if (strlen($pin) !== 6) {
             $pin = '000000';
@@ -3625,8 +3638,7 @@ class PfWhatsAppMeta
                 return array('ok' => false, 'error' => 'lock_busy');
             }
         }
-        /* 3 points animés WhatsApp pendant que Keyna prépare la réponse. */
-        self::sendTypingIndicator($phoneId, $messageId);
+        /* Le « lu » n’est envoyé qu’au moment de la réponse, pas avant. */
         $dropStale = static function () use ($phone, $messageId, $text): bool {
             if (self::answeringLatestInbound($phone, $messageId, $text)) {
                 return false;
@@ -3752,6 +3764,25 @@ class PfWhatsAppMeta
         }
         $reply = '';
         $isAdmin = false;
+        $gate = array('done' => false);
+        $safetyPhone = $phone;
+        $safetyLine = $phoneId;
+        register_shutdown_function(static function () use ($safetyPhone, $safetyLine, &$gate): void {
+            if (!empty($gate['done']) || $safetyPhone === '' || $safetyLine === '') {
+                return;
+            }
+            $gate['done'] = true;
+            try {
+                self::sendText(
+                    $safetyPhone,
+                    'Bonjour, je suis Keyna de Paisible Fly. J’ai bien reçu votre message.',
+                    null,
+                    $safetyLine
+                );
+            } catch (Throwable $eSafe) {
+                self::logKeyna('keyna_safety_fail ' . $safetyPhone . ' ' . $eSafe->getMessage());
+            }
+        });
         $inboundVoice = (bool) preg_match('/^\[(média\s+)?audio\]/iu', trim($text))
             || (bool) preg_match('/^\[(?:message vocal|note vocale)\]/iu', trim($text));
 
@@ -4123,6 +4154,7 @@ class PfWhatsAppMeta
                 if (!empty($plainSent['ok'])) {
                     self::logKeyna('keyna_plain_ok to=' . $phone . ' line=' . $sendFrom);
                     $sent = array('ok' => true, 'error' => '');
+                    $gate['done'] = true;
                 } else {
                     $sent = $plainSent;
                 }
@@ -4138,6 +4170,7 @@ class PfWhatsAppMeta
             self::logKeyna('keyna_send_fail ' . $phone . ' ' . (string) ($sent['error'] ?? ''));
             return array('ok' => false, 'error' => (string) ($sent['error'] ?? 'Envoi Keyna refusé.'));
         }
+        $gate['done'] = true;
 
         /* Affiches / adresse (show_image) après le texte + boutons. */
         if (!$isAdmin) {
@@ -9624,10 +9657,39 @@ class PfWhatsAppMeta
     public static function keepLinesAlive(): void
     {
         try {
-            self::ensurePageWebhook(self::loadStore());
+            $store = self::loadStore();
+            self::ensurePageWebhook($store);
+            self::connectPageLine($store);
         } catch (Throwable $e) {
             self::logKeyna('keep_alive ' . $e->getMessage());
         }
+    }
+
+    /** Le +1 206-336-3900 est encore en mode ancien (pas Cloud API) : un seul essai d’inscription par jour. */
+    private static function connectPageLine(array $store): void
+    {
+        $token = trim((string) ($store['access_token'] ?? ''));
+        $token = preg_replace('/^Bearer\s+/i', '', $token) ?? $token;
+        $token = preg_replace('/\s+/', '', $token) ?? $token;
+        $phoneId = '991454144062564';
+        if ($token === '') {
+            return;
+        }
+        try {
+            $one = self::graphGet('/' . $phoneId, array(
+                'fields' => 'platform_type,status',
+            ), $token);
+        } catch (Throwable $e) {
+            self::logKeyna('page_line_status ' . $e->getMessage());
+            return;
+        }
+        $platform = strtoupper(trim((string) ($one['platform_type'] ?? '')));
+        $status = strtoupper(trim((string) ($one['status'] ?? '')));
+        if ($platform === 'CLOUD_API' && $status === 'CONNECTED') {
+            return;
+        }
+        self::logKeyna('page_line_connect platform=' . $platform . ' status=' . $status);
+        self::registerCloudLine($phoneId, $token, $store);
     }
 
     /** Abonne le webhook au compte du numéro de la page, une fois par heure. */
