@@ -4112,10 +4112,22 @@ class PfWhatsAppMeta
         } catch (Throwable $eSend) {
             self::logKeyna('keyna_deliver_throw ' . $phone . ' ' . $eSend->getMessage());
             $sent = array('ok' => false, 'error' => $eSend->getMessage());
+        }
+        if (empty($sent['ok'])) {
+            $fallbackText = trim($plainReply) !== '' ? $plainReply : $reply;
+            if ($fallbackText === '') {
+                $fallbackText = 'Bonjour, je suis Keyna de Paisible Fly. Comment puis-je vous aider ?';
+            }
             try {
-                self::sendText($phone, $plainReply !== '' ? $plainReply : 'Bonjour, je suis Keyna de Paisible Fly. Comment puis-je vous aider ?', $cfg, $sendFrom);
-                $sent = array('ok' => true, 'error' => 'partial_text');
+                $plainSent = self::sendText($phone, $fallbackText, $cfg, $sendFrom);
+                if (!empty($plainSent['ok'])) {
+                    self::logKeyna('keyna_plain_ok to=' . $phone . ' line=' . $sendFrom);
+                    $sent = array('ok' => true, 'error' => '');
+                } else {
+                    $sent = $plainSent;
+                }
             } catch (Throwable $eTxt) {
+                self::logKeyna('keyna_plain_fail ' . $phone . ' ' . $eTxt->getMessage());
             }
         }
         self::releaseReplyLock($phone);
@@ -9608,6 +9620,16 @@ class PfWhatsAppMeta
         }
     }
 
+    /** Réabonne les deux lignes WhatsApp. Le cron l’appelle même sans nouveau message. */
+    public static function keepLinesAlive(): void
+    {
+        try {
+            self::ensurePageWebhook(self::loadStore());
+        } catch (Throwable $e) {
+            self::logKeyna('keep_alive ' . $e->getMessage());
+        }
+    }
+
     /** Abonne le webhook au compte du numéro de la page, une fois par heure. */
     private static function ensurePageWebhook(array $s): void
     {
@@ -9641,6 +9663,7 @@ class PfWhatsAppMeta
             $url = 'https://graph.facebook.com/' . self::GRAPH_VER . '/' . rawurlencode($wabaId) . '/subscribed_apps';
             self::httpForm($url, 'access_token=' . rawurlencode($token));
         } catch (Throwable $e) {
+            self::logKeyna('subscribe_fail waba=' . $wabaId . ' ' . $e->getMessage());
         }
     }
 

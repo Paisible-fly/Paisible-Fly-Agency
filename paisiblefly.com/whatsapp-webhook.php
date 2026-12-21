@@ -102,18 +102,28 @@ if (($object === 'page' || $object === 'instagram') && is_file($root . '/include
     exit;
 }
 
-$hookError = '';
-try {
-    @set_time_limit(120);
-    PfWhatsAppMeta::handleWebhook($payload, $cfg);
-} catch (Throwable $e) {
-    $hookError = $e->getMessage();
-    $log = $root . '/generated/whatsapp-meta-keyna.log';
-    @file_put_contents($log, date('c') . ' webhook ' . $hookError . "\n", FILE_APPEND);
-}
-
+/* Accusé immédiat : Meta coupe le webhook des deux numéros si la réponse de Keyna tarde. */
 if (!headers_sent()) {
     header('Content-Type: application/json; charset=utf-8');
     http_response_code(200);
 }
-echo json_encode(array('success' => true, 'keyna' => $hookError === ''), JSON_UNESCAPED_UNICODE);
+echo '{"success":true,"keyna":true}';
+if (function_exists('fastcgi_finish_request')) {
+    @fastcgi_finish_request();
+} elseif (function_exists('litespeed_finish_request')) {
+    @litespeed_finish_request();
+} else {
+    @ob_end_flush();
+    @flush();
+}
+@ignore_user_abort(true);
+@set_time_limit(120);
+
+try {
+    PfWhatsAppMeta::keepLinesAlive();
+    PfWhatsAppMeta::handleWebhook($payload, $cfg);
+} catch (Throwable $e) {
+    $log = $root . '/generated/whatsapp-meta-keyna.log';
+    @file_put_contents($log, date('c') . ' webhook ' . $e->getMessage() . "\n", FILE_APPEND);
+}
+exit;

@@ -21,8 +21,12 @@ if (!$cli && $key !== 'PF2026') {
 
 require_once __DIR__ . '/includes/PfRdvDayNotice.php';
 require_once __DIR__ . '/includes/PfRdvElapsedNotice.php';
+require_once __DIR__ . '/includes/PfWhatsAppMeta.php';
 header('Content-Type: application/json; charset=utf-8');
 try {
+    if (class_exists('PfWhatsAppMeta', false)) {
+        PfWhatsAppMeta::keepLinesAlive();
+    }
     $report = PfRdvDayNotice::run(true);
     $elapsed = PfRdvElapsedNotice::run(true);
     echo json_encode(array('success' => true, 'rdv' => $report, 'ecoule' => $elapsed), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
