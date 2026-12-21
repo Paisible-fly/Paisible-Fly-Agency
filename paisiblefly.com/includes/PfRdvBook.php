@@ -760,9 +760,9 @@ class PfRdvBook
             return;
         }
         $body = self::siteConfirmText($nom, $code, $dateRdv, $heureRdv);
-        $sent = PfWhatsAppMeta::sendRdvConfirm($telephone, $body);
+        $sent = PfWhatsAppMeta::sendRdvConfirm($telephone, $body, $code, $nom);
         if (empty($sent['ok'])) {
-            self::log('[WA RDV CONFIRM] ' . $code . ' ' . (string) ($sent['error'] ?? ''));
+            self::log('[WA RDV CONFIRM] ' . $code . ' tel=' . preg_replace('/\D+/', '', $telephone) . ' ' . (string) ($sent['error'] ?? ''));
         }
     }
 
