@@ -712,7 +712,7 @@ if ($pfTvAjax === 'rdv_slots' || ($pfTvAjax === 'rdv_book' && strtoupper((string
     echo json_encode($booked, JSON_UNESCAPED_UNICODE);
     exit;
 }
-if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' || $pfTvAjax === 'bloc' || $pfTvAjax === 'frais' || $pfTvAjax === 'fiche' || $pfTvAjax === 'presence') {
+if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' || $pfTvAjax === 'bloc' || $pfTvAjax === 'frais' || $pfTvAjax === 'fiche' || $pfTvAjax === 'presence' || $pfTvAjax === 'pays') {
     $code = strtoupper(trim((string) ($_GET['code'] ?? $_POST['code'] ?? '')));
     $row = pf_tv_read($code);
     $dir = pf_tv_dir();
@@ -773,6 +773,31 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
         $row['auth_texte'] = trim((string) ($_POST['texte'] ?? ''));
         $row['allow_reply'] = (string) ($_POST['allow_reply'] ?? '') === '1';
         $row['allow_file'] = (string) ($_POST['allow_file'] ?? '') === '1';
+        $json = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        if ($json !== false) {
+            file_put_contents($dir . '/' . $code . '.json', $json, LOCK_EX);
+        }
+    }
+    if ($pfTvAjax === 'pays' && strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) === 'POST') {
+        $eligibleNow = pf_tv_eligible(is_array($row['payload'] ?? null) ? $row['payload'] : array());
+        $want = pf_tv_canon(trim((string) ($_POST['pays'] ?? '')), $eligibleNow);
+        $stamp = pf_tv_stamp($row);
+        $ready = $stamp > 0 && (time() - $stamp) >= 86400 && in_array(pf_tv_bloc($row), array('approuve', 'non_presente'), true);
+        $current = pf_tv_canon(trim((string) ($row['pays_attribue'] ?? '')), $eligibleNow);
+        if (!$ready || $current === '') {
+            header('Content-Type: application/json; charset=utf-8');
+            header('Cache-Control: no-store');
+            echo json_encode(array('success' => false, 'message' => 'Le pays attribué n’est pas encore disponible.'), JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        if ($want === '') {
+            header('Content-Type: application/json; charset=utf-8');
+            header('Cache-Control: no-store');
+            echo json_encode(array('success' => false, 'message' => 'Choisissez un pays de la Tombola Visa.'), JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        $row['pays_attribue'] = $want;
+        $row['pays_attribue_at'] = date('Y-m-d H:i:s');
         $json = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
         if ($json !== false) {
             file_put_contents($dir . '/' . $code . '.json', $json, LOCK_EX);
@@ -1075,6 +1100,8 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
             'dest_flag' => ($showDest && $pays !== '') ? pf_tv_flag_iso($pays) : '',
             'dest_pct' => ($pays !== '' && isset($weights[$pays])) ? (int) $weights[$pays] : 0,
             'show_dest' => $showDest,
+            'pays_change_ok' => $showDest && $pays !== '' && pf_tv_stamp($row) > 0 && (time() - pf_tv_stamp($row)) >= 86400,
+            'pays_options' => array_keys(pf_tv_weights()),
             'profil' => implode(' · ', $profilBits),
             'bloc' => $bloc,
             'type' => trim((string) ($pl['type_label'] ?? '')),
@@ -1245,6 +1272,16 @@ require __DIR__ . '/layout/header.php';
 @keyframes tv-spin{to{transform:rotate(360deg)}}
 .tv-pay-btn.is-on{background:#16a34a}
 .tv-pay-btn.is-locked{opacity:.55;cursor:not-allowed}
+.tv-st-btn.is-locked{opacity:.55;cursor:not-allowed}
+#tv-pays-pop{position:fixed;inset:0;z-index:92;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(8,16,48,.45)}
+#tv-pays-pop.is-on{display:flex}
+.tv-pays-card{width:min(460px,100%);background:#fff;border-radius:18px;padding:18px 16px 16px;box-shadow:0 18px 44px rgba(11,61,110,.28)}
+.tv-pays-card h3{margin:0 0 .35rem;color:#0b3d6e}
+.tv-pays-card p{margin:0 0 .8rem;color:#475569;font-weight:700;font-size:.86rem}
+.tv-pays-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+.tv-pays-list button{display:flex;align-items:center;gap:.45rem;border:1px solid #e2e8f0;background:#f8fafc;border-radius:.8rem;padding:.55rem .65rem;font:inherit;font-weight:800;color:#0b3d6e;cursor:pointer;text-align:left}
+.tv-pays-list button.is-on{background:#0b3d6e;color:#fff;border-color:#0b3d6e}
+.tv-pays-list img{width:22px;height:16px;object-fit:cover;border-radius:2px}
 #pf-load.pf-ld-overlay{display:none}
 #pf-load.pf-ld-overlay.is-on{display:flex}
 .tv-mail-ok,.tv-mail-bad,.tv-mail-note{margin:0 0 .85rem;padding:.75rem .9rem;border-radius:.8rem;font-weight:700;line-height:1.4}
@@ -1549,7 +1586,7 @@ require __DIR__ . '/layout/header.php';
       + '<button type="button" class="tv-auth-save" id="tv-auth-save"><i class="fa-solid fa-paper-plane"></i> ENREGISTRER LE MESSAGE</button>'
       + '<p class="tv-auth-status" id="tv-auth-status">Dossier prêt.</p></div></div></div>'
       + '<div class="tv-st-btns">'
-      + stBtn('traitement', 'Dossier en cours')
+      + '<button type="button" class="tv-st-btn' + (d.pays_change_ok ? '' : ' is-locked') + '" id="tv-pays-btn" data-ready="' + (d.pays_change_ok ? '1' : '0') + '">Changer le pays</button>'
       + stBtn('refuse', 'Dossier Refus')
       + '<button type="button" class="tv-st-btn' + (d.fiche_paid ? ' is-on' : '') + '" id="tv-fiche-btn" data-code="' + esc(d.code) + '" data-paid="' + (d.fiche_paid ? '1' : '0') + '"' + (d.fiche_paid ? ' disabled' : '') + '>Frais de fiche</button>'
       + stBtn('approuve', 'Dossier Approuvé')
@@ -1712,6 +1749,77 @@ require __DIR__ . '/layout/header.php';
           if (load) load.classList.remove('is-on');
         });
       };
+    };
+    var paysBtn = document.getElementById('tv-pays-btn');
+    if (paysBtn) paysBtn.onclick = function () {
+      if (paysBtn.getAttribute('data-ready') !== '1') return;
+      var popPays = document.getElementById('tv-pays-pop');
+      var listPays = document.getElementById('tv-pays-list');
+      if (!popPays || !listPays) return;
+      var flags = { 'Suisse': 'ch', 'Égypte': 'eg', 'Algérie': 'dz', 'Russie': 'ru', 'Maroc': 'ma', 'Corée du Sud': 'kr', 'Brésil': 'br', 'Japon': 'jp', 'Turquie': 'tr', 'Canada': 'ca' };
+      var options = Array.isArray(d.pays_options) ? d.pays_options : [];
+      listPays.innerHTML = options.map(function (name) {
+        var iso = flags[name] || '';
+        var on = String(d.destination || '') === name ? ' is-on' : '';
+        return '<button type="button" class="' + on.trim() + '" data-pays="' + esc(name) + '">'
+          + (iso ? '<img src="https://flagcdn.com/w40/' + iso + '.png" alt="">' : '')
+          + esc(name) + '</button>';
+      }).join('');
+      popPays.classList.add('is-on');
+      listPays.querySelectorAll('[data-pays]').forEach(function (choice) {
+        choice.onclick = function () {
+          var nextPays = choice.getAttribute('data-pays') || '';
+          popPays.classList.remove('is-on');
+          var load = document.getElementById('pf-load');
+          var loadText = load ? load.querySelector('.pf-ld-text') : null;
+          var prevText = loadText ? loadText.textContent : '';
+          var started = Date.now();
+          if (load) {
+            if (loadText) loadText.textContent = 'Changement du pays…';
+            load.setAttribute('aria-label', 'Changement du pays…');
+            load.classList.add('is-on');
+          }
+          var fd = new FormData();
+          fd.append('ajax', 'pays');
+          fd.append('code', d.code || '');
+          fd.append('pays', nextPays);
+          var req = fetch('/tombola-visa.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function (r) { return r.json(); });
+          var wait = new Promise(function (resolve) {
+            setTimeout(resolve, Math.max(0, 5000 - (Date.now() - started)));
+          });
+          Promise.all([req, wait]).then(function (pack) {
+            if (loadText && prevText) loadText.textContent = prevText;
+            if (load) {
+              if (prevText) load.setAttribute('aria-label', prevText);
+              load.classList.remove('is-on');
+            }
+            var res = pack[0];
+            if (res && res.success && res.dossier) renderDetail(res.dossier);
+            var donePop = document.getElementById('tv-pay-pop');
+            var doneMsg = document.getElementById('tv-pay-msg');
+            var doneActions = donePop ? donePop.querySelector('.tv-pay-actions') : null;
+            var doneBtn = document.getElementById('tv-pay-done');
+            if (donePop && doneMsg) {
+              doneMsg.textContent = (res && res.success)
+                ? ('Le pays attribué du dossier ' + (d.code || '') + ' est maintenant ' + nextPays + '.')
+                : ((res && res.message) || 'Le pays n’a pas pu être changé.');
+              if (doneActions) doneActions.hidden = true;
+              if (doneBtn) {
+                doneBtn.hidden = false;
+                doneBtn.textContent = 'Fermer';
+              }
+              donePop.classList.add('is-on');
+            }
+          }).catch(function () {
+            if (loadText && prevText) loadText.textContent = prevText;
+            if (load) {
+              if (prevText) load.setAttribute('aria-label', prevText);
+              load.classList.remove('is-on');
+            }
+          });
+        };
+      });
     };
     detail.querySelectorAll('[data-bloc]').forEach(function (btn) {
       btn.onclick = function () {
@@ -2107,6 +2215,13 @@ require __DIR__ . '/layout/header.php';
     </div>
   </div>
 </div>
+<div id="tv-pays-pop" role="dialog" aria-modal="true" aria-labelledby="tv-pays-title">
+  <div class="tv-pays-card">
+    <h3 id="tv-pays-title">Changer le pays</h3>
+    <p>Choisissez le pays attribué parmi les 10 pays de la Tombola Visa.</p>
+    <div class="tv-pays-list" id="tv-pays-list"></div>
+  </div>
+</div>
 <div id="tv-pay-pop" role="dialog" aria-modal="true" aria-labelledby="tv-pay-msg">
   <div class="tv-pay-card">
     <p id="tv-pay-msg"></p>
@@ -2127,6 +2242,13 @@ require __DIR__ . '/layout/header.php';
   if (no && pop) no.addEventListener('click', closePay);
   var done = document.getElementById('tv-pay-done');
   if (done) done.addEventListener('click', closePay);
+  if (pop) pop.addEventListener('click', function (e) {
+    if (e.target === pop) closePay();
+  });
+  var paysPop = document.getElementById('tv-pays-pop');
+  if (paysPop) paysPop.addEventListener('click', function (e) {
+    if (e.target === paysPop) paysPop.classList.remove('is-on');
+  });
 })();
 </script>
 <script>
@@ -2311,6 +2433,9 @@ require __DIR__ . '/layout/header.php';
 })();
 </script>
 <?php
+if (function_exists('pf_loader_css')) {
+    echo '<style>' . pf_loader_css() . '</style>';
+}
 if (function_exists('pf_loader_markup')) {
     echo pf_loader_markup(array('id' => 'pf-load', 'text' => 'Confirmation du paiement…'));
 }
