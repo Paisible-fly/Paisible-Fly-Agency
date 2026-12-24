@@ -1962,10 +1962,50 @@ require __DIR__ . '/layout/header.php';
             if (currentKey === fromBloc || currentKey === nextBloc) paintList();
           }
           renderDetail(res.dossier);
-        } else if (!turningOn) {
+          if (turningOn) {
+            var okPop = document.getElementById('tv-pay-pop');
+            var okMsg = document.getElementById('tv-pay-msg');
+            var okActions = okPop ? okPop.querySelector('.tv-pay-actions') : null;
+            var okDone = document.getElementById('tv-pay-done');
+            if (okPop && okMsg) {
+              var mailState = String(res.dossier.presence_mail || '');
+              var mailDetail = String(res.dossier.presence_mail_detail || '').trim();
+              var okText = 'La présence du dossier ' + code + ' est confirmée.';
+              if (mailState === 'failed') {
+                okText += ' ' + (mailDetail || 'L’e-mail n’a pas pu être envoyé.');
+              } else if (mailDetail) {
+                okText += ' ' + mailDetail;
+              } else {
+                okText += ' Le document a été envoyé.';
+              }
+              okMsg.textContent = okText;
+              if (okActions) okActions.hidden = true;
+              if (okDone) {
+                okDone.hidden = false;
+                okDone.textContent = 'Fermer';
+              }
+              okPop.classList.add('is-on');
+            }
+          }
+        } else {
           btn.classList.remove('is-busy');
           btn.disabled = false;
           btn.textContent = label;
+          if (turningOn) {
+            var failPop = document.getElementById('tv-pay-pop');
+            var failMsg = document.getElementById('tv-pay-msg');
+            var failActions = failPop ? failPop.querySelector('.tv-pay-actions') : null;
+            var failDone = document.getElementById('tv-pay-done');
+            if (failPop && failMsg) {
+              failMsg.textContent = (res && res.message) || 'La présence n’a pas pu être confirmée.';
+              if (failActions) failActions.hidden = true;
+              if (failDone) {
+                failDone.hidden = false;
+                failDone.textContent = 'Fermer';
+              }
+              failPop.classList.add('is-on');
+            }
+          }
         }
       }).catch(function () {
         if (loadText && prevText) loadText.textContent = prevText;
@@ -1976,6 +2016,21 @@ require __DIR__ . '/layout/header.php';
         btn.classList.remove('is-busy');
         btn.disabled = false;
         btn.textContent = label;
+        if (turningOn) {
+          var errPop = document.getElementById('tv-pay-pop');
+          var errMsg = document.getElementById('tv-pay-msg');
+          var errActions = errPop ? errPop.querySelector('.tv-pay-actions') : null;
+          var errDone = document.getElementById('tv-pay-done');
+          if (errPop && errMsg) {
+            errMsg.textContent = 'La présence n’a pas pu être confirmée.';
+            if (errActions) errActions.hidden = true;
+            if (errDone) {
+              errDone.hidden = false;
+              errDone.textContent = 'Fermer';
+            }
+            errPop.classList.add('is-on');
+          }
+        }
       });
     });
   }
