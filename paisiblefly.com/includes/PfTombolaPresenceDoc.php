@@ -288,46 +288,97 @@ class PfTombolaPresenceDoc
         if ($feeLine === '') {
             $feeLine = 'Montant communiqué par l’agence';
         }
-        $docs = array(
+        $suisse = self::fold($c['country']) === 'suisse';
+        $docs = $suisse ? self::suisseDocs() : array(
             'Passeport en cours de validité (6 mois minimum)',
             'Bulletin de paie des 3 derniers mois',
             'Lettre de congé signée par l’employeur',
             'Contrat de travail et attestation de service si nécessaire',
             'Relevé bancaire des 3 ou 6 derniers mois',
         );
+        $docSize = $suisse ? '7.1pt' : '10.5pt';
+        $docLead = $suisse ? '1.16' : '1.45';
+        $docPad = $suisse ? '0px' : '3px';
         $docHtml = '';
         foreach ($docs as $doc) {
-            $docHtml .= '<tr><td width="16" valign="top" style="color:#0b3d6e;font-size:12pt;font-weight:bold;">•</td>'
-                . '<td style="font-size:10.5pt;color:#1e293b;line-height:1.45;padding-bottom:3px;">'
+            $docHtml .= '<tr><td width="12" valign="top" style="color:#0b3d6e;font-size:' . $docSize . ';font-weight:bold;">•</td>'
+                . '<td style="font-size:' . $docSize . ';color:#1e293b;line-height:' . $docLead . ';padding-bottom:' . $docPad . ';">'
                 . htmlspecialchars($doc, ENT_QUOTES, 'UTF-8') . '</td></tr>';
         }
+        $minorHtml = '';
+        if ($suisse) {
+            $minorHtml = '<p style="font-family:dejavusans,sans-serif;font-size:8.2pt;font-weight:bold;color:#0b3d6e;margin:2px 0 1px;">Cas particuliers (mineurs)</p>'
+                . '<table cellpadding="0" cellspacing="0" border="0" width="100%">';
+            foreach (self::suisseMinorDocs() as $doc) {
+                $minorHtml .= '<tr><td width="12" valign="top" style="color:#0b3d6e;font-size:7.1pt;font-weight:bold;">•</td>'
+                    . '<td style="font-size:7.1pt;color:#1e293b;line-height:1.16;padding-bottom:0px;">'
+                    . htmlspecialchars($doc, ENT_QUOTES, 'UTF-8') . '</td></tr>';
+            }
+            $minorHtml .= '</table>'
+                . '<p style="font-family:dejavusans,sans-serif;font-size:7.3pt;color:#1e293b;line-height:1.22;margin:2px 0 1px;">'
+                . 'La personne qui n’a pas ces documents, à l’exclusion du relevé bancaire, doit payer <strong>150 $</strong> pour ses documents.'
+                . '</p>';
+        }
         $h = 'font-family:dejavusans,sans-serif;';
+        $titleSize = $suisse ? '12pt' : '15pt';
+        $bodySize = $suisse ? '7.6pt' : '10.5pt';
+        $nameSize = $suisse ? '11pt' : '16pt';
+        $headSize = $suisse ? '8.5pt' : '11pt';
+        $feeSize = $suisse ? '7.6pt' : '10.5pt';
+        $boxPad = $suisse ? '3' : '8';
         return '<table cellpadding="0" cellspacing="0" border="0" width="100%"><tr>'
-            . '<td width="50%" style="' . $h . 'font-size:12pt;font-weight:bold;color:#0b3d6e;">Jeu Concours</td>'
-            . '<td width="50%" align="right" style="' . $h . 'font-size:12pt;font-weight:bold;color:#0b3d6e;">2ème Édition</td>'
+            . '<td width="50%" style="' . $h . 'font-size:' . ($suisse ? '10pt' : '12pt') . ';font-weight:bold;color:#0b3d6e;">Jeu Concours</td>'
+            . '<td width="50%" align="right" style="' . $h . 'font-size:' . ($suisse ? '10pt' : '12pt') . ';font-weight:bold;color:#0b3d6e;">2ème Édition</td>'
             . '</tr></table>'
-            . '<p style="' . $h . 'text-align:center;font-size:15pt;font-weight:bold;color:#0b3d6e;letter-spacing:1.5px;margin:8px 0 4px;">T O M B O L A &nbsp;-&nbsp; V I S A</p>'
-            . '<p style="' . $h . 'font-size:10.5pt;color:#1e293b;line-height:1.5;text-align:justify;margin:8px 0;">'
-            . 'Cher candidat<br><span style="font-size:16pt;font-weight:bold;color:#0b3d6e;">' . $name . '</span>, '
+            . '<p style="' . $h . 'text-align:center;font-size:' . $titleSize . ';font-weight:bold;color:#0b3d6e;letter-spacing:1.2px;margin:' . ($suisse ? '2px 0 1px' : '8px 0 4px') . ';">T O M B O L A &nbsp;-&nbsp; V I S A</p>'
+            . '<p style="' . $h . 'font-size:' . $bodySize . ';color:#1e293b;line-height:' . ($suisse ? '1.22' : '1.5') . ';text-align:justify;margin:' . ($suisse ? '2px 0' : '8px 0') . ';">'
+            . 'Cher candidat<br><span style="font-size:' . $nameSize . ';font-weight:bold;color:#0b3d6e;">' . $name . '</span>, '
             . 'ce document est un document officiel de l’agence <strong>Paisible Fly</strong> qui prouve votre admissibilité au jeu concours, enregistré sous le numéro <strong>' . $code . '</strong> depuis le <strong>' . $date . '</strong> <strong>' . $year . '</strong>. '
             . 'À cet effet, nous vous communiquons les détails concernant le pays sélectionné.'
             . '</p>'
-            . '<table cellpadding="8" cellspacing="0" border="0" width="100%" style="background-color:#f8fafc;border:1px solid #dbe4f0;">'
+            . '<table cellpadding="' . $boxPad . '" cellspacing="0" border="0" width="100%" style="background-color:#f8fafc;border:1px solid #dbe4f0;">'
             . '<tr><td width="46" valign="middle">' . $flag . '</td>'
-            . '<td valign="middle" style="' . $h . 'font-size:10.5pt;color:#1e293b;">'
+            . '<td valign="middle" style="' . $h . 'font-size:' . $bodySize . ';color:#1e293b;">'
             . '<strong style="color:#0b3d6e;">Pays attribué :</strong> <strong>' . $country . '</strong><br>'
             . '<strong style="color:#0b3d6e;">Code enregistré :</strong> <strong>' . $code . '</strong>'
             . '</td></tr></table>'
-            . '<p style="' . $h . 'font-size:11pt;font-weight:bold;color:#0b3d6e;margin:8px 0 2px;">Documents</p>'
-            . '<table cellpadding="1" cellspacing="0" border="0" width="100%">' . $docHtml . '</table>'
-            . '<p style="' . $h . 'font-size:11pt;font-weight:bold;color:#0b3d6e;margin:6px 0 2px;">Frais demandés</p>'
-            . '<p style="' . $h . 'font-size:10.5pt;color:#1e293b;line-height:1.5;margin:0 0 4px;"><strong>Frais d’ouverture de dossier :</strong> <strong>100 $</strong>, exigibles à l’agence avant de débuter vos démarches (obligatoire).</p>'
-            . '<p style="' . $h . 'font-size:10.5pt;color:#1e293b;line-height:1.5;margin:0;"><strong>Frais de visa :</strong> <strong>' . $feeLine . '</strong></p>'
-            . '<p style="' . $h . 'font-size:11pt;font-weight:bold;color:#9a3412;margin:6px 0 2px;">Date limite</p>'
-            . '<table cellpadding="8" cellspacing="0" border="0" width="100%" style="background-color:#fff7ed;border:1px solid #fdba74;">'
-            . '<tr><td style="' . $h . 'font-size:10.5pt;color:#7c2d12;line-height:1.5;">'
+            . '<p style="' . $h . 'font-size:' . $headSize . ';font-weight:bold;color:#0b3d6e;margin:' . ($suisse ? '3px 0 1px' : '8px 0 2px') . ';">Documents' . ($suisse ? ' de base (tous les demandeurs)' : '') . '</p>'
+            . '<table cellpadding="0" cellspacing="0" border="0" width="100%">' . $docHtml . '</table>'
+            . $minorHtml
+            . '<p style="' . $h . 'font-size:' . $headSize . ';font-weight:bold;color:#0b3d6e;margin:' . ($suisse ? '2px 0 1px' : '6px 0 2px') . ';">Frais demandés</p>'
+            . '<p style="' . $h . 'font-size:' . $feeSize . ';color:#1e293b;line-height:' . ($suisse ? '1.22' : '1.5') . ';margin:0 0 1px;"><strong>Frais d’ouverture de dossier :</strong> <strong>100 $</strong>, exigibles à l’agence avant de débuter vos démarches (obligatoire).</p>'
+            . '<p style="' . $h . 'font-size:' . $feeSize . ';color:#1e293b;line-height:' . ($suisse ? '1.22' : '1.5') . ';margin:0;"><strong>Frais de visa :</strong> <strong>' . $feeLine . '</strong></p>'
+            . '<p style="' . $h . 'font-size:' . $headSize . ';font-weight:bold;color:#9a3412;margin:' . ($suisse ? '2px 0 1px' : '6px 0 2px') . ';">Date limite</p>'
+            . '<table cellpadding="' . ($suisse ? '3' : '8') . '" cellspacing="0" border="0" width="100%" style="background-color:#fff7ed;border:1px solid #fdba74;">'
+            . '<tr><td style="' . $h . 'font-size:' . $feeSize . ';color:#7c2d12;line-height:' . ($suisse ? '1.22' : '1.5') . ';">'
             . 'La date limite pour repasser à l’agence afin de commencer vos démarches est fixée à <strong>14 jours</strong>. Vous devez donc vous présenter au bureau avant l’expiration de ce délai de 14 jours. Si vous ne vous présentez pas dans ce délai, votre sélection sera <strong>complètement annulée</strong> et, pour recommencer, vous devrez participer à nouveau au jeu.'
             . '</td></tr></table>';
+    }
+
+    /** @return list<string> */
+    private static function suisseDocs(): array
+    {
+        return array(
+            'Formulaire de demande de visa Schengen : rempli en ligne, c’est l’agence qui va le faire avec vous.',
+            'Formulaire « Données familiales » : formulaire complémentaire demandé par l’Ambassade à Kinshasa, vous allez le remplir à l’ambassade.',
+            'Passeport biométrique : signé, valable encore au moins 3 mois après la date prévue de sortie de l’espace Schengen, avec au moins 2 pages vierges, accompagné de photocopies (pages d’identité, visas antérieurs, etc.).',
+            'Photo d’identité : récente, format passeport sur fond neutre (à joindre selon les consignes, sans agrafer).',
+            'Réservation de billet d’avion aller-retour : c’est l’agence qui va le faire, pas le client.',
+            'Assurance maladie de voyage Schengen : couverture minimale de 30 000 €, valable pour l’ensemble de l’espace Schengen (Suisse incluse) sur toute la durée du séjour, généralement avec une marge supplémentaire selon les directives consulaires.',
+            'Titre de séjour / statut en RDC : pour les ressortissants étrangers résidant en RDC (ou en République du Congo selon le cas).',
+            'État civil : selon la situation (par ex. acte/certificat de mariage pour les personnes mariées).',
+            'Relevé bancaire : à fournir par le demandeur.',
+        );
+    }
+
+    /** @return list<string> */
+    private static function suisseMinorDocs(): array
+    {
+        return array(
+            'Copie intégrale de l’acte de naissance.',
+            'Autorisation de sortie signée par les parents (avec copies de leurs pièces d’identité / passeports et signatures sur le formulaire selon les règles de l’Ambassade).',
+            'Justificatifs financiers, professionnels et scolaires des parents.',
+        );
     }
 
     private static function flagImg(string $iso): string
@@ -497,9 +548,9 @@ class PfTombolaPresencePdf extends TCPDF
     public function Footer(): void
     {
         $this->tcpdflink = false;
-        $size = 26.0;
+        $size = 22.0;
         $x = 210 - 12 - $size;
-        $y = 297 - 8 - $size;
+        $y = 297 - 7 - $size;
         $this->SetDrawColor(226, 232, 240);
         $this->SetLineWidth(0.3);
         $this->Line(12, $y - 2, 198, $y - 2);
