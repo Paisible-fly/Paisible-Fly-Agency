@@ -2386,6 +2386,10 @@ if ($user && (string) ($_POST['ajax'] ?? '') === 'message_reply') {
             $last = $item;
         }
     }
+    $prev = is_array($row['agent_msg_reply'] ?? null) ? $row['agent_msg_reply'] : array();
+    $prevText = trim((string) ($prev['message'] ?? ''));
+    $prevFile = basename((string) ($prev['fichier'] ?? ''));
+    $prevNom = trim((string) ($prev['nom'] ?? ''));
     if (pf_work_msg_replied($row)) {
         echo json_encode(array('success' => false, 'message' => 'Ce ticket a déjà été traité, impossible de répondre à nouveau.', 'already_replied' => true), JSON_UNESCAPED_UNICODE);
         exit;
@@ -2395,6 +2399,14 @@ if ($user && (string) ($_POST['ajax'] ?? '') === 'message_reply') {
     $savedLabel = '';
     $wantsFile = !empty($last['envoi_fichier']);
     $wantsText = !empty($last['reponse']);
+    if ($wantsText && $prevText !== '' && $text !== '') {
+        echo json_encode(array('success' => false, 'message' => 'Votre message a déjà été envoyé.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if ($wantsFile && $prevFile !== '' && isset($_FILES['fichier']) && (int) ($_FILES['fichier']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+        echo json_encode(array('success' => false, 'message' => 'Votre fichier a déjà été envoyé.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
     $uploadError = isset($_FILES['fichier']) ? (int) ($_FILES['fichier']['error'] ?? UPLOAD_ERR_NO_FILE) : UPLOAD_ERR_NO_FILE;
     if ($uploadError !== UPLOAD_ERR_NO_FILE) {
         if (!$wantsFile) {
@@ -2438,17 +2450,24 @@ if ($user && (string) ($_POST['ajax'] ?? '') === 'message_reply') {
         echo json_encode(array('success' => false, 'message' => 'La réponse n’est pas ouverte.'), JSON_UNESCAPED_UNICODE);
         exit;
     }
+    $replyText = $text !== '' ? $text : $prevText;
+    $replyFile = $savedName !== '' ? $savedName : $prevFile;
+    $replyNom = $savedLabel !== '' ? $savedLabel : $prevNom;
+    $complete = (!$wantsText || $replyText !== '') && (!$wantsFile || $replyFile !== '');
     $row['agent_msg_reply'] = array(
-        'message' => $text,
-        'fichier' => $savedName,
-        'nom' => $savedLabel,
+        'message' => $replyText,
+        'fichier' => $replyFile,
+        'nom' => $replyNom,
         'at' => date('c'),
     );
-    $row['agent_msg_replied'] = true;
+    $row['agent_msg_replied'] = $complete;
     $row['agent_msg_opened'] = true;
     @file_put_contents($path, json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX);
     $done = $savedName !== '' ? 'Fichier envoyé.' : 'Message envoyé.';
-    echo json_encode(array('success' => true, 'message' => $done, 'already_replied' => true), JSON_UNESCAPED_UNICODE);
+    if (!$complete) {
+        $done .= $wantsFile && $replyFile === '' ? ' Envoyez aussi le fichier demandé.' : ' Envoyez aussi votre message.';
+    }
+    echo json_encode(array('success' => true, 'message' => $done, 'already_replied' => $complete), JSON_UNESCAPED_UNICODE);
     exit;
 }
 if ($user && (string) ($_POST['ajax'] ?? '') === 'message_open') {
@@ -2498,6 +2517,7 @@ if ($user && (string) ($_GET['ajax'] ?? '') === 'messages') {
         'success' => true,
         'messages' => pf_work_messages($user),
         'already_replied' => is_array($row) && pf_work_msg_replied($row),
+        'reply' => is_array($row) && is_array($row['agent_msg_reply'] ?? null) ? $row['agent_msg_reply'] : null,
         'opened' => is_array($row) && !empty($row['agent_msg_opened']),
     ), JSON_UNESCAPED_UNICODE);
     exit;
@@ -4700,7 +4720,7 @@ if (!$pfMsgBureau) {
         return { lastId: paintNotifs(bellItems()), rdvN: 0 };
       });
     }
-    function paintMessages(items, already) {
+    function paintMessages(items, already, reply) {
       items = (items || []).filter(function (it) { return (it.from || 'agence') !== 'agent'; });
       if (items.length > 1) items = items.slice(-1);
       var has = items.length > 0;
@@ -4738,7 +4758,7 @@ if (!$pfMsgBureau) {
       items.forEach(function (it) {
         if ((it.from || 'agence') !== 'agent') gate = it;
       });
-      var reply = document.getElementById('esp-msg-reply');
+      var replyForm = document.getElementById('esp-msg-reply');
       var up = document.getElementById('esp-msg-upload');
       var done = document.getElementById('esp-msg-done');
       var sub = document.querySelector('.esp-msg-sub');
@@ -4751,8 +4771,10 @@ if (!$pfMsgBureau) {
         else if (canFile) sub.textContent = 'Lisez le message et envoyez le fichier demandé.';
         else sub.textContent = 'L’autorisation de réponse est désactivée, lisez simplement.';
       }
-      if (reply) reply.hidden = !canWrite || !!already;
-      if (up) up.hidden = !canFile || !!already;
+      var sentText = !!(reply && String(reply.message || '').trim());
+      var sentFile = !!(reply && String(reply.fichier || '').trim());
+      if (replyForm) replyForm.hidden = !canWrite || !!already || sentText;
+      if (up) up.hidden = !canFile || !!already || sentFile;
       if (done) done.classList.toggle('is-on', !!(already && has));
       var last = has ? String(items[items.length - 1].at || items.length) : '';
       var seen = '';
@@ -4763,8 +4785,8 @@ if (!$pfMsgBureau) {
     function loadMessages() {
       return fetch('/?ajax=messages', { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
-        .then(function (j) { return paintMessages(j && j.messages, !!(j && j.already_replied)); })
-        .catch(function () { return paintMessages([], false); });
+        .then(function (j) { return paintMessages(j && j.messages, !!(j && j.already_replied), j && j.reply); })
+        .catch(function () { return paintMessages([], false, null); });
     }
     function openMsg() {
       if (!msgModal) return;
