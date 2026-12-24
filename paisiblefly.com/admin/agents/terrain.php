@@ -1142,6 +1142,24 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['ajax'] ??
     $row['agent_msg_opened'] = false;
     $row['agent_msg_reply'] = '';
     @file_put_contents($path, json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX);
+    $msgNotifId = 'msg:' . $code . ':' . date('YmdHis');
+    try {
+        pf_sub_require('includes/PfWorkNotif.php');
+    } catch (Throwable $e) {
+    }
+    if (class_exists('PfWorkNotif', false)) {
+        try {
+            PfWorkNotif::push(
+                $code,
+                'Nouveau message',
+                'Vous avez un nouveau message de la part de l\'Agence Paisible Fly vérifiez votre icône de message.',
+                $msgNotifId
+            );
+            $row['work_msg_notifs'] = array($msgNotifId);
+            @file_put_contents($path, json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX);
+        } catch (Throwable $e) {
+        }
+    }
     $pl = is_array($row['payload'] ?? null) ? $row['payload'] : array();
     $nom = trim((string) ($pl['nom_complet'] ?? ''));
     $email = trim((string) ($pl['email'] ?? ''));
