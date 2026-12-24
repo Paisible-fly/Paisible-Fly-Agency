@@ -68,6 +68,9 @@ class PfTombolaPresenceDoc
             throw new RuntimeException('Aucune adresse e-mail valide sur ce dossier.');
         }
         $country = trim((string) ($row['pays_attribue'] ?? ''));
+        if ($country !== '' && self::fold($country) === 'dubai') {
+            $country = 'Japon';
+        }
         if ($country === '') {
             throw new RuntimeException('Pays attribué introuvable pour ce dossier.');
         }
@@ -139,7 +142,7 @@ class PfTombolaPresenceDoc
             'maroc' => 'ma',
             'coree du sud' => 'kr',
             'bresil' => 'br',
-            'dubai' => 'ae',
+            'dubai' => 'jp',
             'turquie' => 'tr',
             'canada' => 'ca',
             'japon' => 'jp',
