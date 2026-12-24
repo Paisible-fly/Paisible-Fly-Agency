@@ -453,6 +453,10 @@ class PfTombolaPresenceDoc
         if (strlen($iso) !== 2) {
             return '';
         }
+        $bundled = __DIR__ . '/tombola-flags/' . $iso . '.png';
+        if (is_file($bundled) && filesize($bundled) > 80) {
+            return $bundled;
+        }
         $dir = dirname(__DIR__) . '/generated/tombola/flags';
         if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
             return '';
