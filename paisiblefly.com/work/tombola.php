@@ -23,7 +23,7 @@ if (is_array($user)) {
         $agent = $code;
     }
 }
-$src = 'https://paisiblefly.com/tombola-visa/?embed=work&v=12';
+$src = 'https://paisiblefly.com/tombola-visa/?embed=work&v=13';
 if ($agent !== '') {
     $src .= '&agent=' . rawurlencode($agent);
 }

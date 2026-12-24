@@ -460,7 +460,7 @@ function pf_tv_weights(): array
         'Maroc',
         'Corée du Sud',
         'Brésil',
-        'Dubaï',
+        'Japon',
         'Turquie',
         'Canada',
     ) as $name) {

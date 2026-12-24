@@ -342,7 +342,7 @@ class PfTombola
             'Maroc',
             'Corée du Sud',
             'Brésil',
-            'Dubaï',
+            'Japon',
             'Turquie',
             'Canada',
         ] as $name) {

@@ -667,6 +667,7 @@ function pf_work_tombola_pays(string $pays): array
         'maroc' => array('Maroc', 'ma'),
         'coree du sud' => array('Corée du Sud', 'kr'),
         'dubai' => array('Dubaï', 'ae'),
+        'japon' => array('Japon', 'jp'),
         'malaisie' => array('Malaisie', 'my'),
         'turquie' => array('Turquie', 'tr'),
         'bresil' => array('Brésil', 'br'),
