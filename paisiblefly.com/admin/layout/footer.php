@@ -185,13 +185,15 @@
         list.innerHTML = '<div class="admin-notif-empty">Aucune notification</div>';
         return;
       }
+      function notifStamp(at) {
+        var raw = String(at || '').trim();
+        if (!raw) return 0;
+        var d = new Date(raw.indexOf(' ') !== -1 && raw.indexOf('T') === -1 ? raw.replace(' ', 'T') : raw);
+        if (isNaN(d.getTime()) && /^\d{4}-\d{2}-\d{2}$/.test(raw)) d = new Date(raw + 'T12:00:00');
+        return isNaN(d.getTime()) ? 0 : d.getTime();
+      }
       items = items.slice().sort(function (a, b) {
-        var ba = String((b && b.at) || '');
-        var aa = String((a && a.at) || '');
-        if (!ba && !aa) return 0;
-        if (!ba) return -1;
-        if (!aa) return 1;
-        return ba.localeCompare(aa);
+        return notifStamp(b && b.at) - notifStamp(a && a.at);
       });
       function whenLabel(at) {
         var raw = String(at || '');
@@ -253,6 +255,16 @@
       var soon = (j.soon || []).map(function (s) { return String(s.code || '') + ':' + String(s.minutes || ''); }).join(',');
       return String(j.today_key || '') + '|' + today + '|' + soon;
     }
+    function rdvSoonAt(id) {
+      var bag = {};
+      try { bag = JSON.parse(localStorage.getItem('pf_admin_rdv_soon_at') || '{}') || {}; } catch (e) { bag = {}; }
+      if (!bag || typeof bag !== 'object') bag = {};
+      if (!bag[id]) {
+        bag[id] = new Date().toISOString();
+        try { localStorage.setItem('pf_admin_rdv_soon_at', JSON.stringify(bag)); } catch (e) {}
+      }
+      return String(bag[id] || '');
+    }
     function rdvNotes(j) {
       var out = [];
       if (!j || !j.success) return out;
@@ -276,7 +288,7 @@
           unread: !seen && !readBag[jourId],
           action: 'ouvrir_rdv',
           ref: '',
-          at: String(j.today_key || '') + 'T23:59:59'
+          at: String(j.today_key || '') + 'T08:00:00'
         });
       }
       (j.soon || []).forEach(function (s) {
@@ -291,7 +303,7 @@
           unread: !seen && !readBag[soonId],
           action: 'ouvrir_rdv',
           ref: '',
-          at: String(j.today_key || '') + 'T' + String(s.heure || '00:00') + ':00'
+          at: rdvSoonAt(soonId)
         });
       });
       return out;
