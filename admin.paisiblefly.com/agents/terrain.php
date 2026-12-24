@@ -339,6 +339,64 @@ function pf_suivi_dossiers(): array
     return $out;
 }
 
+function pf_terrain_jobs_dir(): string
+{
+    return rtrim(str_replace('\\', '/', pf_sub_site_root()), '/') . '/generated/jobs';
+}
+
+function pf_terrain_message_path(string $file): string
+{
+    $file = basename($file);
+    if ($file === '' || !preg_match('/^[A-Za-z0-9._\-]+$/', $file)) {
+        return '';
+    }
+    $site = rtrim(str_replace('\\', '/', pf_sub_site_root()), '/');
+    $candidates = array(
+        $site . '/generated/jobs/messages/' . $file,
+        dirname($site) . '/work/generated/jobs/messages/' . $file,
+        dirname($site, 2) . '/work.paisiblefly.com/public_html/generated/jobs/messages/' . $file,
+        '/home/u764834466/domains/paisiblefly.com/public_html/generated/jobs/messages/' . $file,
+        '/home/u764834466/domains/work.paisiblefly.com/public_html/generated/jobs/messages/' . $file,
+    );
+    foreach ($candidates as $path) {
+        if (is_file($path)) {
+            return $path;
+        }
+    }
+    return '';
+}
+
+function pf_terrain_echange(array $row): array
+{
+    $message = '';
+    $publieFichier = '';
+    $publieNom = '';
+    $list = is_array($row['agent_messages'] ?? null) ? $row['agent_messages'] : array();
+    foreach ($list as $item) {
+        if (!is_array($item) || (string) ($item['from'] ?? 'agence') === 'agent') {
+            continue;
+        }
+        $message = trim((string) ($item['message'] ?? ''));
+        $publieFichier = basename((string) ($item['fichier'] ?? ''));
+        $publieNom = trim((string) ($item['nom'] ?? ''));
+    }
+    $reply = is_array($row['agent_msg_reply'] ?? null) ? $row['agent_msg_reply'] : array();
+    $reponse = trim((string) ($reply['message'] ?? ''));
+    $reponseFichier = basename((string) ($reply['fichier'] ?? ''));
+    $reponseNom = trim((string) ($reply['nom'] ?? ''));
+    return array(
+        'message' => $message,
+        'publie_fichier' => $publieFichier,
+        'publie_nom' => $publieNom !== '' ? $publieNom : $publieFichier,
+        'publie_ok' => $publieFichier !== '' && pf_terrain_message_path($publieFichier) !== '',
+        'reponse' => $reponse,
+        'reponse_fichier' => $reponseFichier,
+        'reponse_nom' => $reponseNom !== '' ? $reponseNom : $reponseFichier,
+        'reponse_at' => (string) ($reply['at'] ?? ''),
+        'reponse_ok' => $reponseFichier !== '' && pf_terrain_message_path($reponseFichier) !== '',
+    );
+}
+
 function pf_terrain_agents(): array
 {
     $out = array('lukunga' => array(), 'mont-amba' => array(), 'tshangu' => array(), 'funa' => array());
@@ -417,6 +475,7 @@ function pf_terrain_agents(): array
             'has_photo' => $has['photo'],
             'has_cv' => $has['cv'],
             'has_piece' => $has['piece'],
+            'echange' => pf_terrain_echange($row),
             'recettes' => pf_suivi_money((float) ($recettes[$code] ?? 0)),
             'jours' => $jours[$code] ?? array(),
             'dossiers' => (int) ($dossiers[$code]['total'] ?? 0),
@@ -1119,7 +1178,46 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['ajax'] ??
     echo json_encode(array(
         'success' => true,
         'message' => $note,
+        'echange' => pf_terrain_echange($row),
     ), JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if ((string) ($_GET['ajax'] ?? '') === 'agent_echange') {
+    header('Content-Type: application/json; charset=utf-8');
+    $code = strtoupper(trim((string) ($_GET['code'] ?? '')));
+    $path = pf_terrain_jobs_dir() . '/' . preg_replace('/[^A-Z0-9\-]/', '', $code) . '.json';
+    $row = is_file($path) ? json_decode((string) @file_get_contents($path), true) : null;
+    if (!is_array($row)) {
+        echo json_encode(array('success' => false, 'message' => 'Dossier introuvable.'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    echo json_encode(array('success' => true, 'echange' => pf_terrain_echange($row)), JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if ((string) ($_GET['ajax'] ?? '') === 'agent_fichier') {
+    $code = strtoupper(trim((string) ($_GET['code'] ?? '')));
+    $kind = (string) ($_GET['kind'] ?? '');
+    $pathJson = pf_terrain_jobs_dir() . '/' . preg_replace('/[^A-Z0-9\-]/', '', $code) . '.json';
+    $row = is_file($pathJson) ? json_decode((string) @file_get_contents($pathJson), true) : null;
+    if (!is_array($row) || !in_array($kind, array('publie', 'reponse'), true)) {
+        http_response_code(404);
+        exit;
+    }
+    $echange = pf_terrain_echange($row);
+    $file = $kind === 'publie' ? (string) $echange['publie_fichier'] : (string) $echange['reponse_fichier'];
+    $label = $kind === 'publie' ? (string) $echange['publie_nom'] : (string) $echange['reponse_nom'];
+    $path = pf_terrain_message_path($file);
+    if ($path === '') {
+        http_response_code(404);
+        exit;
+    }
+    $safeName = str_replace(array('"', "\r", "\n"), '', $label !== '' ? $label : $file);
+    header('Content-Type: application/octet-stream');
+    header('Content-Disposition: attachment; filename="' . $safeName . '"');
+    header('Content-Length: ' . (string) filesize($path));
+    readfile($path);
     exit;
 }
 
@@ -1387,6 +1485,25 @@ if (is_file($pfLoaderFile)) {
 #pf-load.pf-ld-overlay{display:none;z-index:100000}
 #pf-load.pf-ld-overlay.is-on{display:flex}
 @media(max-width:640px){.ag-ex-btns{grid-template-columns:1fr}}
+.ag-io-grid{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin-top:.95rem}
+.ag-io{background:#fff;border:1px solid #e2e8f0;border-radius:1rem;padding:.85rem .95rem;position:relative;overflow:hidden}
+.ag-io::before{content:'';position:absolute;left:0;right:0;top:0;height:3px}
+.ag-io.files::before{background:linear-gradient(90deg,#38bdf8,#7c3aed)}
+.ag-io.msgs::before{background:linear-gradient(90deg,#34d399,#0d9488)}
+.ag-io-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:.65rem}
+.ag-io h4{margin:0;color:#0b3d6e;font-size:.95rem}
+.ag-io.msgs h4{color:#065f46;margin:0 0 .65rem}
+.ag-io-dl{display:inline-flex;align-items:center;gap:.35rem;border-radius:999px;padding:.28rem .7rem;background:#e0f2fe;color:#0369a1;font-size:.68rem;font-weight:850;text-decoration:none}
+.ag-io-dl.is-off{background:#f1f5f9;color:#94a3b8;pointer-events:none}
+.ag-io .lab{margin:0 0 .25rem;font-size:.72rem;font-weight:800;color:#475569}
+.ag-io .muted{margin:0 0 .65rem;font-size:.82rem;color:#94a3b8;font-weight:650}
+.ag-io .muted:last-child{margin-bottom:0}
+.ag-io-preview{border:1px solid #d1fae5;border-radius:.75rem;padding:.65rem .75rem;background:#f8fafc;margin-bottom:.7rem}
+.ag-io-preview small{display:block;font-size:.68rem;font-weight:800;color:#94a3b8;margin-bottom:.2rem}
+.ag-io-preview p{margin:0;font-size:.86rem;color:#334155;font-weight:700;white-space:pre-wrap}
+.ag-io-proofs{margin:0 0 .65rem;padding:0;list-style:none}
+.ag-io-proofs a{color:#0369a1;font-size:.82rem;font-weight:750}
+@media(max-width:800px){.ag-io-grid{grid-template-columns:1fr}}
 @media(max-width:900px){.ag-blocs{grid-template-columns:1fr}}
 .ag-terrain.is-board{background:#e7e9f8;overflow:visible}
 .ag-terrain.is-board .ag-terrain-video,.ag-terrain.is-board .ag-terrain-shade{display:none}
@@ -1674,6 +1791,52 @@ if (function_exists('pf_loader_markup')) {
     return String(s || '').replace(/[&<>"']/g, function (c) {
       return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
     });
+  }
+  function fichierHref(code, kind) {
+    return '/agents/terrain.php?ajax=agent_fichier&code=' + encodeURIComponent(code) + '&kind=' + encodeURIComponent(kind);
+  }
+  function echangeHtml(d) {
+    var ex = d.echange || {};
+    var code = d.at || d.code || '';
+    var publie = String(ex.publie_fichier || '');
+    var recu = String(ex.reponse_fichier || '');
+    var dlOk = !!(ex.reponse_ok && recu);
+    var publieHtml = publie
+      ? (ex.publie_ok
+        ? '<p class="muted"><a href="' + fichierHref(code, 'publie') + '" download="' + esc(ex.publie_nom || publie) + '">' + esc(ex.publie_nom || publie) + '</a></p>'
+        : '<p class="muted">' + esc(ex.publie_nom || publie) + '</p>')
+      : '<p class="muted">Aucun</p>';
+    var recuHtml = recu
+      ? (ex.reponse_ok
+        ? '<ul class="ag-io-proofs"><li><a href="' + fichierHref(code, 'reponse') + '" download="' + esc(ex.reponse_nom || recu) + '">' + esc((ex.reponse_at ? String(ex.reponse_at).replace('T', ' ').slice(0, 16) + ' — ' : '') + (ex.reponse_nom || recu)) + '</a></li></ul>'
+        : '<p class="muted">' + esc(ex.reponse_nom || recu) + '</p>')
+      : '<p class="muted">Aucun fichier reçu</p>';
+    var adminMsg = String(ex.message || '').trim() || 'Aucun message';
+    var reponse = String(ex.reponse || '').trim() || 'Aucune';
+    return '<div class="ag-io-grid" id="ag-io">'
+      + '<div class="ag-io files"><div class="ag-io-head"><h4>Fichiers</h4>'
+      + '<a class="ag-io-dl' + (dlOk ? '' : ' is-off') + '" href="' + (dlOk ? fichierHref(code, 'reponse') : '#') + '"' + (dlOk ? ' download="' + esc(ex.reponse_nom || recu) + '"' : ' aria-disabled="true"') + '><i class="fa-solid fa-cloud-arrow-down"></i> TÉLÉCHARGER</a></div>'
+      + '<p class="lab">Documents publiés pour le demandeur</p>' + publieHtml
+      + '<p class="lab">Fichiers envoyés par le demandeur</p>' + recuHtml + '</div>'
+      + '<div class="ag-io msgs"><h4>Messages</h4><div class="ag-io-preview"><small>Message admin actuel</small><p>' + esc(adminMsg) + '</p></div>'
+      + '<p class="lab">Réponses reçues du demandeur</p><p class="muted">' + esc(reponse) + '</p></div></div>';
+  }
+  function paintEchange(d) {
+    var box = document.getElementById('ag-io');
+    if (!box) return;
+    box.outerHTML = echangeHtml(d);
+  }
+  function refreshEchange(d) {
+    var code = d.at || d.code || '';
+    if (!code) return;
+    fetch('/agents/terrain.php?ajax=agent_echange&code=' + encodeURIComponent(code), { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || !j.success || !j.echange) return;
+        d.echange = j.echange;
+        paintEchange(d);
+      })
+      .catch(function () {});
   }
   function paint(rows) {
     if (!rows.length) {
@@ -2277,8 +2440,10 @@ if (function_exists('pf_loader_markup')) {
       + '<button type="button" class="ag-ex-btn c4' + (d.contrat ? ' is-on' : '') + '" id="ag-contrat-btn"><i class="fa-solid fa-file-contract"></i> ' + esc(contratTexte(d)) + '</button>'
       + '<button type="button" class="ag-ex-btn c5"><i class="fa-solid fa-file-signature"></i> Exemple 5</button>'
       + '<button type="button" class="ag-ex-btn c6"><i class="fa-solid fa-receipt"></i> Exemple 6</button>'
-      + '</div>';
+      + '</div>'
+      + echangeHtml(d);
     detail.classList.add('is-on');
+    refreshEchange(d);
     var blocs = document.getElementById('ag-blocs');
     if (blocs) blocs.style.display = 'none';
     var file = document.getElementById('ag-fichier');
@@ -2300,7 +2465,13 @@ if (function_exists('pf_loader_markup')) {
           .then(function (r) { return r.json(); })
           .then(function (j) {
             if (note) note.textContent = (j && j.message) || (j && j.success ? 'Message enregistré et envoyé.' : 'Envoi impossible.');
-            if (j && j.success) form.reset();
+            if (j && j.success) {
+              form.reset();
+              if (j.echange) {
+                d.echange = j.echange;
+                paintEchange(d);
+              }
+            }
             if (fileName) fileName.textContent = '';
           })
           .catch(function () { if (note) note.textContent = 'Erreur réseau.'; });
