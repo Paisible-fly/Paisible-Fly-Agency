@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+  <rect width="640" height="400" rx="28" fill="#f4efe4"/>
+  <rect x="18" y="18" width="604" height="364" rx="20" fill="none" stroke="#c6a15b" stroke-width="4"/>
+  <text x="40" y="68" font-family="Georgia, serif" font-size="28" fill="#0b3d6e">RÉPUBLIQUE DÉMOCRATIQUE DU CONGO</text>
+  <text x="40" y="104" font-family="Arial, sans-serif" font-size="18" fill="#3f4c63">CARTE D'IDENTITÉ — SPÉCIMEN TUTORIEL</text>
+  <rect x="40" y="130" width="150" height="190" rx="12" fill="#d7c4a3"/>
+  <circle cx="115" cy="190" r="36" fill="#8d6b45"/>
+  <rect x="78" y="232" width="74" height="62" rx="28" fill="#8d6b45"/>
+  <text x="214" y="168" font-family="Arial, sans-serif" font-size="20" fill="#334155">Nom</text>
+  <text x="214" y="198" font-family="Arial, sans-serif" font-size="28" font-weight="700" fill="#0f172a">KABONGO</text>
+  <text x="214" y="236" font-family="Arial, sans-serif" font-size="20" fill="#334155">Post-nom</text>
+  <text x="214" y="266" font-family="Arial, sans-serif" font-size="28" font-weight="700" fill="#0f172a">ILUNGA</text>
+  <text x="214" y="304" font-family="Arial, sans-serif" font-size="20" fill="#334155">Prénom</text>
+  <text x="214" y="334" font-family="Arial, sans-serif" font-size="28" font-weight="700" fill="#0f172a">GRÂCE</text>
+  <text x="430" y="334" font-family="Arial, sans-serif" font-size="18" fill="#0b3d6e">N° CD-2048-119</text>
+</svg>
