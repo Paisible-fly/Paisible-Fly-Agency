@@ -1212,6 +1212,35 @@ function pf_agent_dossier_file(string $code): string
     return '';
 }
 
+function pf_work_notify_admin_reply(string $code): void
+{
+    $code = pf_norm_code($code);
+    if ($code === '' || !preg_match('/^(AT|AB)-\d{3}-\d{3}$/', $code)) {
+        return;
+    }
+    pf_work_boot();
+    $root = rtrim(str_replace('\\', '/', (string) ($GLOBALS['pf_work_site'] ?? '')), '/');
+    if ($root === '' || !is_file($root . '/includes/PfAdminNotif.php')) {
+        return;
+    }
+    try {
+        require_once $root . '/includes/PfAdminNotif.php';
+        if (!class_exists('PfAdminNotif', false)) {
+            return;
+        }
+        PfAdminNotif::push(array(
+            'id' => 'agent-reply:' . $code . ':' . date('YmdHis') . ':' . substr(md5((string) microtime(true)), 0, 6),
+            'type' => 'agent_reply',
+            'title' => 'Message agent',
+            'body' => 'Vous venez de recevoir un message pour l\'agent ' . $code,
+            'action' => 'ouvrir_work',
+            'ref' => $code,
+            'unread' => true,
+        ));
+    } catch (Throwable $e) {
+    }
+}
+
 function pf_work_notify_admin(string $code, string $nom, string $email): void
 {
     $code = pf_norm_code($code);
@@ -1360,17 +1389,22 @@ function pf_work_notifs(array $user): array
                 'at' => (string) $row['decision_mail_at'],
             );
         }
-        foreach (pf_work_messages($user) as $i => $item) {
-            $body = trim((string) ($item['message'] ?? ''));
-            if ($body === '' && (string) ($item['nom'] ?? '') !== '') {
-                $body = 'Fichier : ' . (string) $item['nom'];
+        $pushedMessage = false;
+        foreach (is_array($row['work_msg_notifs'] ?? null) ? $row['work_msg_notifs'] : array() as $noteId) {
+            if (is_string($noteId) && $noteId !== '') {
+                $pushedMessage = true;
+                break;
             }
-            $out[] = array(
-                'id' => 'msg-' . $i,
-                'title' => 'Message de l’agence',
-                'body' => $body !== '' ? $body : 'Nouveau message',
-                'at' => (string) ($item['at'] ?? ''),
-            );
+        }
+        if (!$pushedMessage) {
+            foreach (pf_work_messages($user) as $i => $item) {
+                $out[] = array(
+                    'id' => 'msg-' . $i,
+                    'title' => 'Nouveau message',
+                    'body' => 'Vous avez un nouveau message de la part de l\'Agence Paisible Fly vérifiez votre icône de message.',
+                    'at' => (string) ($item['at'] ?? ''),
+                );
+            }
         }
         foreach (is_array($row['parrain_notifs'] ?? null) ? $row['parrain_notifs'] : array() as $note) {
             if (!is_array($note)) {
@@ -1453,7 +1487,7 @@ function pf_work_notifs(array $user): array
             continue;
         }
         $itemId = (string) ($item['id'] ?? '');
-        if ($itemId === 'compte' || strpos($itemId, 'rdv:') === 0 || strpos($itemId, 'wn:') === 0 || strpos($itemId, 'tv-ok:') === 0 || strpos($itemId, 'tv-fiche:') === 0 || strpos($itemId, 'tv-presence:') === 0 || strpos($itemId, 'chef-off:') === 0 || strpos($itemId, 'chef-on:') === 0) {
+        if ($itemId === 'compte' || strpos($itemId, 'rdv:') === 0 || strpos($itemId, 'wn:') === 0 || strpos($itemId, 'msg:') === 0 || strpos($itemId, 'tv-ok:') === 0 || strpos($itemId, 'tv-fiche:') === 0 || strpos($itemId, 'tv-presence:') === 0 || strpos($itemId, 'chef-off:') === 0 || strpos($itemId, 'chef-on:') === 0) {
             $kept[] = $item;
             continue;
         }
@@ -2463,6 +2497,7 @@ if ($user && (string) ($_POST['ajax'] ?? '') === 'message_reply') {
     $row['agent_msg_replied'] = $complete;
     $row['agent_msg_opened'] = true;
     @file_put_contents($path, json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX);
+    pf_work_notify_admin_reply($code);
     $done = $savedName !== '' ? 'Fichier envoyé.' : 'Message envoyé.';
     if (!$complete) {
         $done .= $wantsFile && $replyFile === '' ? ' Envoyez aussi le fichier demandé.' : ' Envoyez aussi votre message.';
@@ -4641,7 +4676,7 @@ if (!$pfMsgBureau) {
     var accountSince = <?= json_encode((string) ($user['created_at'] ?? ''), JSON_UNESCAPED_UNICODE) ?>;
     function afterSignup(it) {
       var id = String((it && it.id) || '');
-      if (id === 'compte' || id.indexOf('rdv:') === 0 || id.indexOf('wn:') === 0 || id.indexOf('tv-ok:') === 0 || id.indexOf('tv-fiche:') === 0 || id.indexOf('tv-presence:') === 0 || id.indexOf('chef-off:') === 0 || id.indexOf('chef-on:') === 0) return true;
+      if (id === 'compte' || id.indexOf('rdv:') === 0 || id.indexOf('wn:') === 0 || id.indexOf('msg:') === 0 || id.indexOf('tv-ok:') === 0 || id.indexOf('tv-fiche:') === 0 || id.indexOf('tv-presence:') === 0 || id.indexOf('chef-off:') === 0 || id.indexOf('chef-on:') === 0) return true;
       if (!accountSince) return false;
       var limit = new Date(String(accountSince).replace(' ', 'T'));
       var at = new Date(String((it && it.at) || '').replace(' ', 'T'));
