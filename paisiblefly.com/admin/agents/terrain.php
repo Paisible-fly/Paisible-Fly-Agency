@@ -1464,6 +1464,7 @@ if (is_file($pfLoaderFile)) {
 .ag-ex-btn.c4.is-on{background:linear-gradient(135deg,#475569,#1e293b)}
 .ag-contrat-go{width:100%;margin-top:.55rem;border:0;border-radius:.8rem;padding:.72rem .6rem;font:inherit;font-weight:800;color:#fff;background:#0b3d6e;cursor:pointer}
 .ag-ex-btn.c5{background:linear-gradient(135deg,#0ea5e9,#0369a1)}
+.ag-ex-btn.c7{background:linear-gradient(135deg,#1d4ed8,#0b3d6e)}
 .ag-parrain{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:1.2rem;background:rgba(8,18,40,.48)}
 .ag-parrain.is-on{display:flex}
 .ag-parrain-card{position:relative;width:min(42rem,100%);max-height:min(78vh,640px);overflow:auto;background:#fff;border-radius:1.35rem;padding:1.15rem 1.15rem 1rem;box-shadow:0 28px 70px rgba(15,23,42,.28)}
@@ -1502,7 +1503,16 @@ if (is_file($pfLoaderFile)) {
 .ag-chef-actions .is-no{background:#64748b}
 #pf-load.pf-ld-overlay{display:none;z-index:100000}
 #pf-load.pf-ld-overlay.is-on{display:flex}
-@media(max-width:640px){.ag-ex-btns{grid-template-columns:1fr}}
+@media(max-width:640px){
+.ag-ex-btns{grid-template-columns:1fr}
+.ag-ex-btn.c1{order:1}
+.ag-ex-btn.c2{order:2}
+.ag-ex-btn.c3{order:3}
+.ag-ex-btn.c4{order:4}
+.ag-ex-btn.c7{order:5}
+.ag-ex-btn.c5{order:6}
+.ag-ex-btn.c6{order:7}
+}
 .ag-io-grid{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin-top:.95rem}
 .ag-io{background:#fff;border:1px solid #e2e8f0;border-radius:1rem;padding:.85rem .95rem;position:relative;overflow:hidden}
 .ag-io::before{content:'';position:absolute;left:0;right:0;top:0;height:3px}
@@ -2458,6 +2468,7 @@ if (function_exists('pf_loader_markup')) {
       + '<button type="button" class="ag-ex-btn c4' + (d.contrat ? ' is-on' : '') + '" id="ag-contrat-btn"><i class="fa-solid fa-file-contract"></i> ' + esc(contratTexte(d)) + '</button>'
       + '<button type="button" class="ag-ex-btn c5"><i class="fa-solid fa-file-signature"></i> Exemple 5</button>'
       + '<button type="button" class="ag-ex-btn c6"><i class="fa-solid fa-receipt"></i> Exemple 6</button>'
+      + '<button type="button" class="ag-ex-btn c7" id="ag-carte-btn"><i class="fa-solid fa-id-badge"></i> Carte de service</button>'
       + '</div>'
       + echangeHtml(d);
     detail.classList.add('is-on');
