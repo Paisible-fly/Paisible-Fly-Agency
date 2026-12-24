@@ -342,7 +342,7 @@ class PfTombola
             'Maroc',
             'Corée du Sud',
             'Brésil',
-            'Dubaï',
+            'Japon',
             'Turquie',
             'Canada',
         ] as $name) {
@@ -362,6 +362,50 @@ class PfTombola
         return array_keys(self::countryWeights());
     }
 
+    private static function currentCountry(string $pays): string
+    {
+        $pays = trim($pays);
+        if ($pays !== '' && self::fold($pays) === 'dubai') {
+            return 'Japon';
+        }
+        return $pays;
+    }
+
+    /** @param array<string,mixed> $row
+     *  @return array<string,mixed>
+     */
+    private static function withCurrentCountry(array $row): array
+    {
+        $before = trim((string) ($row['pays_attribue'] ?? ''));
+        $after = self::currentCountry($before);
+        if ($after !== $before) {
+            $row['pays_attribue'] = $after;
+        }
+        return $row;
+    }
+
+    public static function migrateDubaiToJapan(): void
+    {
+        $dir = self::baseDir();
+        if (!is_dir($dir)) {
+            return;
+        }
+        foreach (glob($dir . '/TV-*.json') ?: [] as $file) {
+            $raw = @file_get_contents($file);
+            $row = is_string($raw) ? json_decode($raw, true) : null;
+            if (!is_array($row)) {
+                continue;
+            }
+            $before = trim((string) ($row['pays_attribue'] ?? ''));
+            $after = self::currentCountry($before);
+            if ($after === $before) {
+                continue;
+            }
+            $row['pays_attribue'] = $after;
+            self::save($row);
+        }
+    }
+
     private static function isOui(string $value): bool
     {
         $value = self::fold($value);
@@ -376,6 +420,7 @@ class PfTombola
         $waiting = 0;
         $skipped = 0;
         $items = [];
+        self::migrateDubaiToJapan();
         $files = glob(self::baseDir() . '/TV-*.json') ?: [];
         foreach ($files as $file) {
             if ($sent + $skipped >= $limit) {
@@ -386,6 +431,7 @@ class PfTombola
             if (!is_array($row) || !array_key_exists('pays_attribue', $row)) {
                 continue;
             }
+            $row = self::withCurrentCountry($row);
             if (!empty($row['decision_envoyee'])) {
                 if (($row['status'] ?? '') === 'selectionne' && empty($row['sms_envoye']) && self::smsSelection($row)) {
                     $row['sms_envoye'] = true;
@@ -448,6 +494,10 @@ class PfTombola
     {
         try {
             self::syncContactsOnce();
+        } catch (Throwable $e) {
+        }
+        try {
+            self::migrateDubaiToJapan();
         } catch (Throwable $e) {
         }
         $dir = self::baseDir();
@@ -619,6 +669,7 @@ class PfTombola
     /** @param array<string,mixed> $row */
     private static function save(array $row): void
     {
+        $row = self::withCurrentCountry($row);
         $code = strtoupper(trim((string) ($row['code'] ?? '')));
         if (!preg_match('/^TV-\d{3}-\d{3}$/', $code)) {
             return;
@@ -1627,7 +1678,7 @@ class PfTombola
             'Pays visités' => (string) ($p['pays'] ?? ''),
             'Passeport' => (string) ($p['passeport'] ?? ''),
             'N° passeport' => (string) ($p['passeport_numero'] ?? ''),
-            'Pays attribué' => trim((string) ($row['pays_attribue'] ?? '')),
+            'Pays attribué' => self::currentCountry(trim((string) ($row['pays_attribue'] ?? ''))),
         ];
         $table = '';
         foreach ($lines as $lab => $val) {
@@ -1893,7 +1944,14 @@ class PfTombola
             return null;
         }
         $data = json_decode($raw, true);
-        return is_array($data) ? $data : null;
+        if (!is_array($data)) {
+            return null;
+        }
+        $next = self::withCurrentCountry($data);
+        if (trim((string) ($next['pays_attribue'] ?? '')) !== trim((string) ($data['pays_attribue'] ?? ''))) {
+            self::save($next);
+        }
+        return $next;
     }
 
     private static function baseDir(): string

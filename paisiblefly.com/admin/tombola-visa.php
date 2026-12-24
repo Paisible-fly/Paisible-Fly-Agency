@@ -279,6 +279,7 @@ function pf_tv_pack(): array
         'supprime' => array(),
         'approuve' => array(),
     );
+    pf_tv_migrate_dubai();
     foreach (glob($dir . '/TV-*.json') ?: array() as $file) {
         $row = json_decode((string) @file_get_contents($file), true);
         if (!is_array($row)) {
@@ -336,6 +337,48 @@ function pf_tv_dir(): string
     return rtrim(str_replace('\\', '/', pf_sub_site_root()), '/') . '/generated/tombola';
 }
 
+function pf_tv_current_country(string $pays): string
+{
+    $pays = trim($pays);
+    if ($pays !== '' && pf_tv_fold($pays) === 'dubai') {
+        return 'Japon';
+    }
+    return $pays;
+}
+
+function pf_tv_store(array $row, string $code): void
+{
+    $json = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+    if ($json !== false) {
+        file_put_contents(pf_tv_dir() . '/' . $code . '.json', $json, LOCK_EX);
+    }
+}
+
+function pf_tv_migrate_dubai(): void
+{
+    $dir = pf_tv_dir();
+    if ($dir === '' || !is_dir($dir)) {
+        return;
+    }
+    foreach (glob($dir . '/TV-*.json') ?: array() as $file) {
+        $row = json_decode((string) @file_get_contents($file), true);
+        if (!is_array($row)) {
+            continue;
+        }
+        $code = strtoupper(trim((string) ($row['code'] ?? pathinfo($file, PATHINFO_FILENAME))));
+        if (!preg_match('/^TV-\d{3}-\d{3}$/', $code)) {
+            continue;
+        }
+        $before = trim((string) ($row['pays_attribue'] ?? ''));
+        $after = pf_tv_current_country($before);
+        if ($after === $before) {
+            continue;
+        }
+        $row['pays_attribue'] = $after;
+        pf_tv_store($row, $code);
+    }
+}
+
 function pf_tv_read(string $code): ?array
 {
     $code = strtoupper(trim($code));
@@ -347,7 +390,16 @@ function pf_tv_read(string $code): ?array
         return null;
     }
     $row = json_decode((string) file_get_contents($file), true);
-    return is_array($row) ? $row : null;
+    if (!is_array($row)) {
+        return null;
+    }
+    $before = trim((string) ($row['pays_attribue'] ?? ''));
+    $after = pf_tv_current_country($before);
+    if ($after !== $before) {
+        $row['pays_attribue'] = $after;
+        pf_tv_store($row, $code);
+    }
+    return $row;
 }
 
 function pf_tv_fee_label(string $type): string
@@ -460,7 +512,7 @@ function pf_tv_weights(): array
         'Maroc',
         'Corée du Sud',
         'Brésil',
-        'Dubaï',
+        'Japon',
         'Turquie',
         'Canada',
     ) as $name) {
@@ -481,6 +533,7 @@ function pf_tv_eligible(array $pl): array
 
 function pf_tv_canon(string $pays, array $eligible): string
 {
+    $pays = pf_tv_current_country($pays);
     $fold = pf_tv_fold($pays);
     foreach ($eligible as $name) {
         if (pf_tv_fold($name) === $fold) {
@@ -500,7 +553,7 @@ function pf_tv_flag_iso(string $pays): string
         'maroc' => 'ma',
         'coree du sud' => 'kr',
         'bresil' => 'br',
-        'dubai' => 'ae',
+        'dubai' => 'jp',
         'turquie' => 'tr',
         'canada' => 'ca',
         'japon' => 'jp',

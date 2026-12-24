@@ -706,7 +706,7 @@ if (is_file($dialLib)) {
             <span><b>Algérie</b><img src="https://flagcdn.com/w80/dz.png" alt="Algérie"></span>
             <span><b>Suisse</b><img src="https://flagcdn.com/w80/ch.png" alt="Suisse"></span>
             <span><b>Russie</b><img src="https://flagcdn.com/w80/ru.png" alt="Russie"></span>
-            <span><b>Dubaï</b><img src="https://flagcdn.com/w80/ae.png" alt="Dubaï"></span>
+            <span><b>Japon</b><img src="https://flagcdn.com/w80/jp.png" alt="Japon"></span>
             <span><b>Maroc</b><img src="https://flagcdn.com/w80/ma.png" alt="Maroc"></span>
             <span><b>Egypte</b><img src="https://flagcdn.com/w80/eg.png" alt="Egypte"></span>
             <span><b>Brésil</b><img src="https://flagcdn.com/w80/br.png" alt="Brésil"></span>

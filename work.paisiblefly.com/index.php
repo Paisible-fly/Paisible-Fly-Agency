@@ -666,7 +666,8 @@ function pf_work_tombola_pays(string $pays): array
         'algerie' => array('Algérie', 'dz'),
         'maroc' => array('Maroc', 'ma'),
         'coree du sud' => array('Corée du Sud', 'kr'),
-        'dubai' => array('Dubaï', 'ae'),
+        'dubai' => array('Japon', 'jp'),
+        'japon' => array('Japon', 'jp'),
         'malaisie' => array('Malaisie', 'my'),
         'turquie' => array('Turquie', 'tr'),
         'bresil' => array('Brésil', 'br'),
@@ -954,6 +955,15 @@ function pf_work_tombola_dossiers(string $agent): array
         $data = is_string($raw) ? json_decode($raw, true) : null;
         if (!is_array($data)) {
             continue;
+        }
+        $paysNow = trim((string) ($data['pays_attribue'] ?? ''));
+        $paysFold = strtolower(strtr($paysNow, array('ï' => 'i', 'Ï' => 'i')));
+        if ($paysFold === 'dubai') {
+            $data['pays_attribue'] = 'Japon';
+            $saved = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+            if (is_string($saved)) {
+                @file_put_contents($file, $saved, LOCK_EX);
+            }
         }
         $owner = strtoupper(trim((string) ($data['agent_code'] ?? '')));
         $payload = is_array($data['payload'] ?? null) ? $data['payload'] : array();
