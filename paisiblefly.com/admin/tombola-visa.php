@@ -796,6 +796,12 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
             echo json_encode(array('success' => false, 'message' => 'Choisissez un pays de la Tombola Visa.'), JSON_UNESCAPED_UNICODE);
             exit;
         }
+        if ($want === $current) {
+            header('Content-Type: application/json; charset=utf-8');
+            header('Cache-Control: no-store');
+            echo json_encode(array('success' => false, 'message' => 'Ce pays est déjà choisi.'), JSON_UNESCAPED_UNICODE);
+            exit;
+        }
         $row['pays_attribue'] = $want;
         $row['pays_attribue_at'] = date('Y-m-d H:i:s');
         $json = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
@@ -1280,7 +1286,8 @@ require __DIR__ . '/layout/header.php';
 .tv-pays-card p{margin:0 0 .8rem;color:#475569;font-weight:700;font-size:.86rem}
 .tv-pays-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
 .tv-pays-list button{display:flex;align-items:center;gap:.45rem;border:1px solid #e2e8f0;background:#f8fafc;border-radius:.8rem;padding:.55rem .65rem;font:inherit;font-weight:800;color:#0b3d6e;cursor:pointer;text-align:left}
-.tv-pays-list button.is-on{background:#0b3d6e;color:#fff;border-color:#0b3d6e}
+.tv-pays-list button.is-on{background:#e2e8f0;color:#475569;border-color:#cbd5e1;cursor:not-allowed}
+.tv-pays-list button.is-on small{margin-left:auto;font-size:.68rem;font-weight:800;color:#64748b}
 .tv-pays-list img{width:22px;height:16px;object-fit:cover;border-radius:2px}
 #pf-load.pf-ld-overlay{display:none}
 #pf-load.pf-ld-overlay.is-on{display:flex}
@@ -1760,10 +1767,10 @@ require __DIR__ . '/layout/header.php';
       var options = Array.isArray(d.pays_options) ? d.pays_options : [];
       listPays.innerHTML = options.map(function (name) {
         var iso = flags[name] || '';
-        var on = String(d.destination || '') === name ? ' is-on' : '';
-        return '<button type="button" class="' + on.trim() + '" data-pays="' + esc(name) + '">'
+        var chosen = String(d.destination || '') === name;
+        return '<button type="button" class="' + (chosen ? 'is-on' : '') + '"' + (chosen ? ' disabled' : ' data-pays="' + esc(name) + '"') + '>'
           + (iso ? '<img src="https://flagcdn.com/w40/' + iso + '.png" alt="">' : '')
-          + esc(name) + '</button>';
+          + esc(name) + (chosen ? '<small>Déjà choisi</small>' : '') + '</button>';
       }).join('');
       popPays.classList.add('is-on');
       listPays.querySelectorAll('[data-pays]').forEach(function (choice) {
