@@ -355,7 +355,7 @@ class PfTombolaPresenceDoc
             . 'À cet effet, nous vous communiquons les détails concernant le pays sélectionné.'
             . '</p>'
             . '<table cellpadding="' . $boxPad . '" cellspacing="0" border="0" width="100%" style="background-color:#f8fafc;border:1px solid #dbe4f0;">'
-            . '<tr><td width="46" valign="middle">' . $flag . '</td>'
+            . '<tr><td width="56" valign="middle">' . $flag . '</td>'
             . '<td valign="middle" style="' . $h . 'font-size:' . $bodySize . ';color:#1e293b;">'
             . '<strong style="color:#0b3d6e;">Pays attribué :</strong> <strong>' . $country . '</strong><br>'
             . '<strong style="color:#0b3d6e;">Code enregistré :</strong> <strong>' . $code . '</strong>'
@@ -439,12 +439,14 @@ class PfTombolaPresenceDoc
     private static function flagImg(string $iso): string
     {
         $path = self::flagPath($iso);
-        if ($path === '') {
+        $bin = ($path !== '' && is_file($path)) ? (string) @file_get_contents($path) : '';
+        if ($bin === '' || strncmp($bin, "\x89PNG", 4) !== 0) {
             $label = htmlspecialchars(strtoupper($iso), ENT_QUOTES, 'UTF-8');
             return '<table cellpadding="4" cellspacing="0"><tr><td style="background-color:#0b3d6e;color:#ffffff;font-size:8pt;font-weight:bold;">' . ($label !== '' ? $label : 'PAYS') . '</td></tr></table>';
         }
-        $src = htmlspecialchars($path, ENT_QUOTES, 'UTF-8');
-        return '<img src="' . $src . '" width="36" height="24" alt="">';
+        // Data URI: TCPDF rewrite les chemins absolus dès que DOCUMENT_ROOT est défini, et le drapeau disparaît.
+        $src = 'data:image/png;base64,' . base64_encode($bin);
+        return '<img src="' . $src . '" width="46" height="30" alt="">';
     }
 
     private static function flagPath(string $iso): string
