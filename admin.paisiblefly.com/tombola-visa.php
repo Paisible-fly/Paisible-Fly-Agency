@@ -1086,6 +1086,17 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
         $pfTvMailState = 'failed';
         $pfTvMailDetail = trim((string) $row['presence_doc_error']);
     }
+    $pfTvPresenceDeadline = 0;
+    if (!empty($row['presence_ok']) || $bloc === 'approuve') {
+        $clockRaw = trim((string) ($row['presence_at'] ?? ''));
+        if ($clockRaw === '') {
+            $clockRaw = trim((string) ($row['approuve_at'] ?? ''));
+        }
+        $clockStart = $clockRaw !== '' ? strtotime($clockRaw) : false;
+        if ($clockStart) {
+            $pfTvPresenceDeadline = $clockStart + (14 * 86400);
+        }
+    }
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     echo json_encode(array(
@@ -1121,6 +1132,7 @@ if ($pfTvAjax === 'dossier' || $pfTvAjax === 'file' || $pfTvAjax === 'message' |
             'frais_paid' => $partPaid,
             'fiche_paid' => $fichePaid,
             'presence_ok' => !empty($row['presence_ok']),
+            'presence_deadline' => $pfTvPresenceDeadline,
             'presence_mail' => $pfTvMailState,
             'presence_mail_detail' => $pfTvMailDetail,
             'presence_doc_sent' => ($sentNice = trim((string) ($row['presence_doc_sent_at'] ?? ''))) !== '' && ($sentTsShow = strtotime($sentNice)) ? date('d/m/Y H:i', $sentTsShow) : '',
@@ -1277,6 +1289,14 @@ require __DIR__ . '/layout/header.php';
 .tv-st-btn .tv-spin,.tv-pay-btn .tv-spin{display:inline-block;width:16px;height:16px;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;animation:tv-spin .7s linear infinite;vertical-align:middle}
 @keyframes tv-spin{to{transform:rotate(360deg)}}
 .tv-pay-btn.is-on{background:#16a34a}
+.tv-flip{display:flex;gap:.7rem;align-items:flex-start;margin:.9rem 0 .15rem}
+.tv-flip-unit{width:78px;text-align:center}
+.tv-flip-card{position:relative;height:74px;border-radius:12px;background:#fff;box-shadow:0 8px 18px rgba(15,40,80,.12);display:flex;align-items:center;justify-content:center;font-size:2.05rem;font-weight:900;letter-spacing:.02em;font-variant-numeric:tabular-nums;color:#16a34a}
+.tv-flip-card::after{content:"";position:absolute;left:8px;right:8px;top:50%;height:1px;background:rgba(15,23,42,.14)}
+.tv-flip-unit small{display:block;margin-top:.32rem;font-size:.62rem;letter-spacing:.1em;color:#94a3b8;font-weight:800}
+.tv-flip.is-warn .tv-flip-card{color:#dc2626;animation:tv-flip-blink 1s steps(2,end) infinite}
+.tv-flip.is-end .tv-flip-card{color:#dc2626;animation:none}
+@keyframes tv-flip-blink{50%{opacity:.2}}
 .tv-pay-btn.is-locked{opacity:.55;cursor:not-allowed}
 .tv-st-btn.is-locked{opacity:.55;cursor:not-allowed}
 #tv-pays-pop{position:fixed;inset:0;z-index:92;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(8,16,48,.45)}
@@ -1479,6 +1499,7 @@ require __DIR__ . '/layout/header.php';
     modal.setAttribute('aria-hidden', 'true');
   }
   var currentKey = '';
+  var presenceClockTimer = null;
   var detail = document.getElementById('tv-detail');
   var blocs = document.getElementById('tv-blocs');
   function infoRow(k, v) {
@@ -1592,6 +1613,13 @@ require __DIR__ . '/layout/header.php';
       + '<p class="pp-doc-meta">JPG, PNG, GIF, TIFF, PDF — max 20 Mo / fichier</p></div></div>'
       + '<button type="button" class="tv-auth-save" id="tv-auth-save"><i class="fa-solid fa-paper-plane"></i> ENREGISTRER LE MESSAGE</button>'
       + '<p class="tv-auth-status" id="tv-auth-status">Dossier prêt.</p></div></div></div>'
+      + ((d.presence_ok || d.bloc === 'approuve') && d.presence_deadline
+        ? '<div class="tv-flip" id="tv-presence-clock" data-deadline="' + esc(String(d.presence_deadline)) + '">'
+          + '<div class="tv-flip-unit"><div class="tv-flip-card" data-unit="days">00</div><small>DAYS</small></div>'
+          + '<div class="tv-flip-unit"><div class="tv-flip-card" data-unit="hours">00</div><small>HOURS</small></div>'
+          + '<div class="tv-flip-unit"><div class="tv-flip-card" data-unit="minutes">00</div><small>MINUTES</small></div>'
+          + '</div>'
+        : '')
       + '<div class="tv-st-btns">'
       + '<button type="button" class="tv-st-btn' + (d.pays_change_ok ? '' : ' is-locked') + '" id="tv-pays-btn" data-ready="' + (d.pays_change_ok ? '1' : '0') + '">Changer le pays</button>'
       + stBtn('refuse', 'Dossier Refus')
@@ -1610,6 +1638,31 @@ require __DIR__ . '/layout/header.php';
       + (d.has_photo ? 'Photo reçue' : 'Aucun fichier reçu') + '</p></section>'
       + '<section class="tv-io msg"><h3>Messages</h3><div class="tv-msg-box"><span>Message admin actuel</span><b>'
       + (d.auth_texte ? esc(d.auth_texte) : 'Aucun message') + '</b></div><p><b>Réponses reçues du demandeur</b><br>Aucune</p></section></div>';
+    if (presenceClockTimer) {
+      clearInterval(presenceClockTimer);
+      presenceClockTimer = null;
+    }
+    var clock = document.getElementById('tv-presence-clock');
+    if (clock) {
+      var deadline = parseInt(clock.getAttribute('data-deadline') || '0', 10) * 1000;
+      var daysEl = clock.querySelector('[data-unit="days"]');
+      var hoursEl = clock.querySelector('[data-unit="hours"]');
+      var minsEl = clock.querySelector('[data-unit="minutes"]');
+      function padClock(n) { return (n < 10 ? '0' : '') + n; }
+      function paintClock() {
+        var left = Math.max(0, Math.floor((deadline - Date.now()) / 1000));
+        var days = Math.floor(left / 86400);
+        var hours = Math.floor((left % 86400) / 3600);
+        var mins = Math.floor((left % 3600) / 60);
+        if (daysEl) daysEl.textContent = padClock(days);
+        if (hoursEl) hoursEl.textContent = padClock(hours);
+        if (minsEl) minsEl.textContent = padClock(mins);
+        clock.classList.toggle('is-warn', left > 0 && left <= 3 * 86400);
+        clock.classList.toggle('is-end', left <= 0);
+      }
+      paintClock();
+      presenceClockTimer = setInterval(paintClock, 1000);
+    }
     var photoEl = document.getElementById('tv-photo');
     if (photoEl && d.has_photo) photoEl.onclick = function () { openZoom(photo); };
     document.getElementById('tv-detail-close').onclick = function () { showBlocs(true); };
