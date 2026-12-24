@@ -53,7 +53,7 @@ class PfTombolaPresenceDoc
 
     /**
      * @param array<string,mixed> $row
-     * @return array{code:string,name:string,name_upper:string,email:string,country:string,flag:string,date:string,year:string,when:string,fee:string,fee_note:string}
+     * @return array{code:string,name:string,name_upper:string,email:string,country:string,flag:string,date:string,year:string,when:string,fee:string,fee_note:string,kind:string,children:bool}
      */
     private static function candidate(array $row, string $code): array
     {
@@ -80,6 +80,10 @@ class PfTombolaPresenceDoc
         }
         $when = self::frenchDate($whenRaw);
         $fee = self::visaFee($country);
+        $kind = strtolower(trim((string) ($pl['type'] ?? 'individuel')));
+        if (!in_array($kind, array('individuel', 'couple', 'famille', 'enfants_uniquement'), true)) {
+            $kind = 'individuel';
+        }
         return array(
             'code' => $code,
             'name' => $name,
@@ -92,6 +96,8 @@ class PfTombolaPresenceDoc
             'when' => trim($when['date'] . ' ' . $when['year']),
             'fee' => $fee['amount'],
             'fee_note' => $fee['note'],
+            'kind' => $kind,
+            'children' => $kind === 'famille' || $kind === 'enfants_uniquement',
         );
     }
 
@@ -156,7 +162,7 @@ class PfTombolaPresenceDoc
         $map = array(
             'suisse' => array('102 $', 'à payer le jour du rendez-vous à l’ambassade'),
             'bresil' => array('150 $', ''),
-            'japon' => array('50 $', ''),
+            'japon' => array('120 $', ''),
             'turquie' => array('250 $', ''),
             'coree du sud' => array('50 $', ''),
             'algerie' => array('100 $', ''),
@@ -271,7 +277,7 @@ class PfTombolaPresenceDoc
         return $bin;
     }
 
-    /** @param array{code:string,name_upper:string,country:string,flag:string,date:string,year:string,when:string,fee:string,fee_note:string} $c */
+    /** @param array{code:string,name_upper:string,country:string,flag:string,date:string,year:string,when:string,fee:string,fee_note:string,kind?:string,children?:bool} $c */
     private static function pdfHtml(array $c): string
     {
         $name = htmlspecialchars($c['name_upper'], ENT_QUOTES, 'UTF-8');
@@ -289,16 +295,25 @@ class PfTombolaPresenceDoc
             $feeLine = 'Montant communiqué par l’agence';
         }
         $suisse = self::fold($c['country']) === 'suisse';
-        $docs = $suisse ? self::suisseDocs() : array(
-            'Passeport en cours de validité (6 mois minimum)',
-            'Bulletin de paie des 3 derniers mois',
-            'Lettre de congé signée par l’employeur',
-            'Contrat de travail et attestation de service si nécessaire',
-            'Relevé bancaire des 3 ou 6 derniers mois',
-        );
-        $docSize = $suisse ? '7.1pt' : '10.5pt';
-        $docLead = $suisse ? '1.16' : '1.45';
-        $docPad = $suisse ? '0px' : '3px';
+        $japon = self::fold($c['country']) === 'japon';
+        $compact = $suisse || $japon;
+        $withChildren = !empty($c['children']);
+        if ($japon) {
+            $docs = self::japonDocs();
+        } elseif ($suisse) {
+            $docs = self::suisseDocs();
+        } else {
+            $docs = array(
+                'Passeport en cours de validité (6 mois minimum)',
+                'Bulletin de paie des 3 derniers mois',
+                'Lettre de congé signée par l’employeur',
+                'Contrat de travail et attestation de service si nécessaire',
+                'Relevé bancaire des 3 ou 6 derniers mois',
+            );
+        }
+        $docSize = $compact ? '6.7pt' : '10.5pt';
+        $docLead = $compact ? '1.12' : '1.45';
+        $docPad = $compact ? '0px' : '3px';
         $docHtml = '';
         foreach ($docs as $doc) {
             $docHtml .= '<tr><td width="12" valign="top" style="color:#0b3d6e;font-size:' . $docSize . ';font-weight:bold;">•</td>'
@@ -306,32 +321,35 @@ class PfTombolaPresenceDoc
                 . htmlspecialchars($doc, ENT_QUOTES, 'UTF-8') . '</td></tr>';
         }
         $minorHtml = '';
-        if ($suisse) {
-            $minorHtml = '<p style="font-family:dejavusans,sans-serif;font-size:8.2pt;font-weight:bold;color:#0b3d6e;margin:2px 0 1px;">Cas particuliers (mineurs)</p>'
+        if ($withChildren) {
+            $childDocs = $suisse ? self::suisseMinorDocs() : self::childDocs();
+            $minorHtml = '<p style="font-family:dejavusans,sans-serif;font-size:' . ($compact ? '7.6pt' : '11pt') . ';font-weight:bold;color:#0b3d6e;margin:2px 0 1px;">Documents des enfants</p>'
                 . '<table cellpadding="0" cellspacing="0" border="0" width="100%">';
-            foreach (self::suisseMinorDocs() as $doc) {
-                $minorHtml .= '<tr><td width="12" valign="top" style="color:#0b3d6e;font-size:7.1pt;font-weight:bold;">•</td>'
-                    . '<td style="font-size:7.1pt;color:#1e293b;line-height:1.16;padding-bottom:0px;">'
+            foreach ($childDocs as $doc) {
+                $minorHtml .= '<tr><td width="12" valign="top" style="color:#0b3d6e;font-size:' . $docSize . ';font-weight:bold;">•</td>'
+                    . '<td style="font-size:' . $docSize . ';color:#1e293b;line-height:' . $docLead . ';padding-bottom:' . $docPad . ';">'
                     . htmlspecialchars($doc, ENT_QUOTES, 'UTF-8') . '</td></tr>';
             }
-            $minorHtml .= '</table>'
-                . '<p style="font-family:dejavusans,sans-serif;font-size:7.3pt;color:#1e293b;line-height:1.22;margin:2px 0 1px;">'
+            $minorHtml .= '</table>';
+        }
+        if ($suisse) {
+            $minorHtml .= '<p style="font-family:dejavusans,sans-serif;font-size:7.3pt;color:#1e293b;line-height:1.22;margin:2px 0 1px;">'
                 . 'La personne qui n’a pas ces documents, à l’exclusion du relevé bancaire, doit payer <strong>150 $</strong> pour ses documents.'
                 . '</p>';
         }
         $h = 'font-family:dejavusans,sans-serif;';
-        $titleSize = $suisse ? '12pt' : '15pt';
-        $bodySize = $suisse ? '7.6pt' : '10.5pt';
-        $nameSize = $suisse ? '11pt' : '16pt';
-        $headSize = $suisse ? '8.5pt' : '11pt';
-        $feeSize = $suisse ? '7.6pt' : '10.5pt';
-        $boxPad = $suisse ? '3' : '8';
+        $titleSize = $compact ? '12pt' : '15pt';
+        $bodySize = $compact ? '7.4pt' : '10.5pt';
+        $nameSize = $compact ? '10.5pt' : '16pt';
+        $headSize = $compact ? '8.2pt' : '11pt';
+        $feeSize = $compact ? '7.4pt' : '10.5pt';
+        $boxPad = $compact ? '3' : '8';
         return '<table cellpadding="0" cellspacing="0" border="0" width="100%"><tr>'
-            . '<td width="50%" style="' . $h . 'font-size:' . ($suisse ? '10pt' : '12pt') . ';font-weight:bold;color:#0b3d6e;">Jeu Concours</td>'
-            . '<td width="50%" align="right" style="' . $h . 'font-size:' . ($suisse ? '10pt' : '12pt') . ';font-weight:bold;color:#0b3d6e;">2ème Édition</td>'
+            . '<td width="50%" style="' . $h . 'font-size:' . ($compact ? '10pt' : '12pt') . ';font-weight:bold;color:#0b3d6e;">Jeu Concours</td>'
+            . '<td width="50%" align="right" style="' . $h . 'font-size:' . ($compact ? '10pt' : '12pt') . ';font-weight:bold;color:#0b3d6e;">2ème Édition</td>'
             . '</tr></table>'
-            . '<p style="' . $h . 'text-align:center;font-size:' . $titleSize . ';font-weight:bold;color:#0b3d6e;letter-spacing:1.2px;margin:' . ($suisse ? '2px 0 1px' : '8px 0 4px') . ';">T O M B O L A &nbsp;-&nbsp; V I S A</p>'
-            . '<p style="' . $h . 'font-size:' . $bodySize . ';color:#1e293b;line-height:' . ($suisse ? '1.22' : '1.5') . ';text-align:justify;margin:' . ($suisse ? '2px 0' : '8px 0') . ';">'
+            . '<p style="' . $h . 'text-align:center;font-size:' . $titleSize . ';font-weight:bold;color:#0b3d6e;letter-spacing:1.2px;margin:' . ($compact ? '2px 0 1px' : '8px 0 4px') . ';">T O M B O L A &nbsp;-&nbsp; V I S A</p>'
+            . '<p style="' . $h . 'font-size:' . $bodySize . ';color:#1e293b;line-height:' . ($compact ? '1.22' : '1.5') . ';text-align:justify;margin:' . ($compact ? '2px 0' : '8px 0') . ';">'
             . 'Cher candidat<br><span style="font-size:' . $nameSize . ';font-weight:bold;color:#0b3d6e;">' . $name . '</span>, '
             . 'ce document est un document officiel de l’agence <strong>Paisible Fly</strong> qui prouve votre admissibilité au jeu concours, enregistré sous le numéro <strong>' . $code . '</strong> depuis le <strong>' . $date . '</strong> <strong>' . $year . '</strong>. '
             . 'À cet effet, nous vous communiquons les détails concernant le pays sélectionné.'
@@ -342,17 +360,54 @@ class PfTombolaPresenceDoc
             . '<strong style="color:#0b3d6e;">Pays attribué :</strong> <strong>' . $country . '</strong><br>'
             . '<strong style="color:#0b3d6e;">Code enregistré :</strong> <strong>' . $code . '</strong>'
             . '</td></tr></table>'
-            . '<p style="' . $h . 'font-size:' . $headSize . ';font-weight:bold;color:#0b3d6e;margin:' . ($suisse ? '3px 0 1px' : '8px 0 2px') . ';">Documents' . ($suisse ? ' de base (tous les demandeurs)' : '') . '</p>'
+            . '<p style="' . $h . 'font-size:' . $headSize . ';font-weight:bold;color:#0b3d6e;margin:' . ($compact ? '3px 0 1px' : '8px 0 2px') . ';">Documents' . ($japon ? ' de base (à fournir par le demandeur)' : ($suisse ? ' de base (tous les demandeurs)' : '')) . '</p>'
             . '<table cellpadding="0" cellspacing="0" border="0" width="100%">' . $docHtml . '</table>'
             . $minorHtml
-            . '<p style="' . $h . 'font-size:' . $headSize . ';font-weight:bold;color:#0b3d6e;margin:' . ($suisse ? '2px 0 1px' : '6px 0 2px') . ';">Frais demandés</p>'
-            . '<p style="' . $h . 'font-size:' . $feeSize . ';color:#1e293b;line-height:' . ($suisse ? '1.22' : '1.5') . ';margin:0 0 1px;"><strong>Frais d’ouverture de dossier :</strong> <strong>100 $</strong>, exigibles à l’agence avant de débuter vos démarches (obligatoire).</p>'
-            . '<p style="' . $h . 'font-size:' . $feeSize . ';color:#1e293b;line-height:' . ($suisse ? '1.22' : '1.5') . ';margin:0;"><strong>Frais de visa :</strong> <strong>' . $feeLine . '</strong></p>'
-            . '<p style="' . $h . 'font-size:' . $headSize . ';font-weight:bold;color:#9a3412;margin:' . ($suisse ? '2px 0 1px' : '6px 0 2px') . ';">Date limite</p>'
-            . '<table cellpadding="' . ($suisse ? '3' : '8') . '" cellspacing="0" border="0" width="100%" style="background-color:#fff7ed;border:1px solid #fdba74;">'
-            . '<tr><td style="' . $h . 'font-size:' . $feeSize . ';color:#7c2d12;line-height:' . ($suisse ? '1.22' : '1.5') . ';">'
+            . '<p style="' . $h . 'font-size:' . $headSize . ';font-weight:bold;color:#0b3d6e;margin:' . ($compact ? '2px 0 1px' : '6px 0 2px') . ';">Frais demandés</p>'
+            . ($japon
+                ? '<p style="' . $h . 'font-size:' . $feeSize . ';color:#1e293b;line-height:1.22;margin:0 0 1px;"><strong>Frais d’ouverture de dossier :</strong> <strong>100 $</strong></p>'
+                    . '<p style="' . $h . 'font-size:' . $feeSize . ';color:#1e293b;line-height:1.22;margin:0 0 1px;"><strong>Frais de Visa :</strong> <strong>120 $</strong></p>'
+                    . '<p style="' . $h . 'font-size:' . $feeSize . ';color:#1e293b;line-height:1.22;margin:0;"><strong>Assurance voyage :</strong> <strong>80 $</strong></p>'
+                : '<p style="' . $h . 'font-size:' . $feeSize . ';color:#1e293b;line-height:' . ($compact ? '1.22' : '1.5') . ';margin:0 0 1px;"><strong>Frais d’ouverture de dossier :</strong> <strong>100 $</strong>, exigibles à l’agence avant de débuter vos démarches (obligatoire).</p>'
+                    . '<p style="' . $h . 'font-size:' . $feeSize . ';color:#1e293b;line-height:' . ($compact ? '1.22' : '1.5') . ';margin:0;"><strong>Frais de visa :</strong> <strong>' . $feeLine . '</strong></p>')
+            . '<p style="' . $h . 'font-size:' . $headSize . ';font-weight:bold;color:#9a3412;margin:' . ($compact ? '2px 0 1px' : '6px 0 2px') . ';">Date limite</p>'
+            . '<table cellpadding="' . ($compact ? '3' : '8') . '" cellspacing="0" border="0" width="100%" style="background-color:#fff7ed;border:1px solid #fdba74;">'
+            . '<tr><td style="' . $h . 'font-size:' . $feeSize . ';color:#7c2d12;line-height:' . ($compact ? '1.22' : '1.5') . ';">'
             . 'La date limite pour repasser à l’agence afin de commencer vos démarches est fixée à <strong>14 jours</strong>. Vous devez donc vous présenter au bureau avant l’expiration de ce délai de 14 jours. Si vous ne vous présentez pas dans ce délai, votre sélection sera <strong>complètement annulée</strong> et, pour recommencer, vous devrez participer à nouveau au jeu.'
             . '</td></tr></table>';
+    }
+
+    /** @return list<string> */
+    private static function japonDocs(): array
+    {
+        return array(
+            'Passeport valide + copie de la page d’identité.',
+            'Photo d’identité : format passeport (45 mm × 35 mm ou 2 in × 1,4 in), récente (moins de 6 mois), à ne pas agrafer.',
+            'Formulaire de demande de visa (Visa application form) dûment rempli.',
+            'Pièce d’identité / état civil : copie de la carte d’identité (carte d’électeur, permis de conduire, carte de service, etc.) ou fiche d’individualité de l’état civil.',
+            'Certificat de bonne conduite, vie et mœurs et de civisme (établi dans la commune de résidence).',
+            'Attestation de composition familiale (établie dans la commune de résidence).',
+            'Réservation de billet d’avion aller-retour (itinéraire ; ne pas acheter le billet avant décision).',
+            'Hébergement : réservation d’hôtel couvrant tout le séjour ou note attestant le lieu d’hébergement.',
+            'Programme de séjour détaillé (Itinerary in Japan) : activités quotidiennes et dates concordant avec le vol et l’hébergement, avec les justificatifs ayant servi à l’établir.',
+            'Situation financière : relevé bancaire couvrant les 3 derniers mois, y compris les dates restantes du mois en cours.',
+            'Salarié : 3 dernières fiches de paie + attestation de service originale et lettre de congé.',
+            'Commerçant / indépendant : dernière preuve de paiement des IPR + originaux de l’Identification Nationale et du RCCM (copies si vous souhaitez récupérer les originaux).',
+            'Carte jaune.',
+            'Casier judiciaire.',
+        );
+    }
+
+    /** @return list<string> */
+    private static function childDocs(): array
+    {
+        return array(
+            'Passeport valide de chaque enfant + copie de la page d’identité.',
+            'Photo d’identité de chaque enfant, format passeport, récente, à ne pas agrafer.',
+            'Acte de naissance de chaque enfant.',
+            'Autorisation parentale signée par les parents, avec copies de leurs pièces d’identité.',
+            'Carte jaune de chaque enfant.',
+        );
     }
 
     /** @return list<string> */
