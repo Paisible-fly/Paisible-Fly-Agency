@@ -1,0 +1,159 @@
+{
+  "fps": 30,
+  "voice": "fr-FR-DeniseNeural",
+  "provider": "edge-tts",
+  "scenes": [
+    {
+      "id": "intro",
+      "title": "Introduction",
+      "audio": "audio/scene-1-intro.mp3",
+      "durationSec": 5.928,
+      "durationInFrames": 188,
+      "captions": [
+        {
+          "text": "Bienvenue.",
+          "startMs": 100.0,
+          "endMs": 1651.0,
+          "timestampMs": 876,
+          "confidence": null
+        },
+        {
+          "text": " Voici comment remplir le formulaire du Jeu Tombola Visa.",
+          "startMs": 1601.0,
+          "endMs": 5872.0,
+          "timestampMs": 3736,
+          "confidence": null
+        }
+      ]
+    },
+    {
+      "id": "identite",
+      "title": "Identité complète",
+      "audio": "audio/scene-2-identite.mp3",
+      "durationSec": 13.872,
+      "durationInFrames": 427,
+      "captions": [
+        {
+          "text": "Commencez par votre identité.",
+          "startMs": 100.0,
+          "endMs": 2628.0,
+          "timestampMs": 1364,
+          "confidence": null
+        },
+        {
+          "text": " Indiquez votre nom, votre post-nom, votre prénom, puis votre date et votre lieu de naissance.",
+          "startMs": 2578.0,
+          "endMs": 9335.0,
+          "timestampMs": 5956,
+          "confidence": null
+        },
+        {
+          "text": " Écrivez exactement comme sur votre passeport ou pièce d'identité.",
+          "startMs": 9335.0,
+          "endMs": 13802.0,
+          "timestampMs": 11568,
+          "confidence": null
+        }
+      ]
+    },
+    {
+      "id": "contact",
+      "title": "Coordonnées et contact",
+      "audio": "audio/scene-3-contact.mp3",
+      "durationSec": 11.304,
+      "durationInFrames": 350,
+      "captions": [
+        {
+          "text": "Ajoutez votre numéro WhatsApp, votre adresse e-mail et votre ville ou commune.",
+          "startMs": 100.0,
+          "endMs": 5206.0,
+          "timestampMs": 2653,
+          "confidence": null
+        },
+        {
+          "text": " Le numéro doit être joignable, car c'est par là que nous vous contactons en cas de tirage au sort.",
+          "startMs": 5156.0,
+          "endMs": 11250.0,
+          "timestampMs": 8203,
+          "confidence": null
+        }
+      ]
+    },
+    {
+      "id": "document",
+      "title": "Document d'identité",
+      "audio": "audio/scene-4-document.mp3",
+      "durationSec": 11.424,
+      "durationInFrames": 353,
+      "captions": [
+        {
+          "text": "Téléversez ensuite une photo de votre pièce d'identité.",
+          "startMs": 100.0,
+          "endMs": 4073.0000000000005,
+          "timestampMs": 2086,
+          "confidence": null
+        },
+        {
+          "text": " L'image doit être nette, lisible, bien cadrée, et dans un format accepté, JPG ou PNG.",
+          "startMs": 4022.9999999999995,
+          "endMs": 11354.0,
+          "timestampMs": 7688,
+          "confidence": null
+        }
+      ]
+    },
+    {
+      "id": "validation",
+      "title": "Validation et confirmation",
+      "audio": "audio/scene-5-validation.mp3",
+      "durationSec": 10.824,
+      "durationInFrames": 335,
+      "captions": [
+        {
+          "text": "Cochez les conditions, puis cliquez sur Participer.",
+          "startMs": 100.0,
+          "endMs": 3995.0,
+          "timestampMs": 2048,
+          "confidence": null
+        },
+        {
+          "text": " Votre reçu apparaît avec votre numéro de ticket.",
+          "startMs": 3945.0,
+          "endMs": 7565.0,
+          "timestampMs": 5755,
+          "confidence": null
+        },
+        {
+          "text": " Conservez ce numéro jusqu'au tirage.",
+          "startMs": 7565.0,
+          "endMs": 10768.0,
+          "timestampMs": 9166,
+          "confidence": null
+        }
+      ]
+    },
+    {
+      "id": "outro",
+      "title": "Les erreurs à éviter",
+      "audio": "audio/scene-6-outro.mp3",
+      "durationSec": 12.192,
+      "durationInFrames": 376,
+      "captions": [
+        {
+          "text": "Trois erreurs à éviter : un nom différent de la pièce d'identité, un numéro injoignable, et une photo floue.",
+          "startMs": 100.0,
+          "endMs": 7211.0,
+          "timestampMs": 3656,
+          "confidence": null
+        },
+        {
+          "text": " Remplissez le formulaire avec soin, puis soumettez votre participation.",
+          "startMs": 7161.0,
+          "endMs": 12135.0,
+          "timestampMs": 9648,
+          "confidence": null
+        }
+      ]
+    }
+  ]
+}
